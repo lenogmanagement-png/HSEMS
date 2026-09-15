@@ -1,45 +1,38 @@
-# [Project name]
+# HSE Management System
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Lenog's HSE MS (safety reporting, manpower, PPE, inspections, toolbox meetings, risk register) split out of the Operation Department system (ODOS). Full details, setup and data import steps are in `README.md`.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
+- **Project** workflow runs both: web app `artifacts/data-app` (port 24452) and API `artifacts/api-server` (port 8080, `/api`)
+- `pnpm run typecheck` — full typecheck
 - `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `pnpm --filter @workspace/db run push` — create/update tables (needs user approval first)
+- DB env: `APP_DATABASE_URL` if set, otherwise Replit's `DATABASE_URL`
+- Sign-in secrets: `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_REDIRECT_URI`, optional `SSO_PORTAL_URL` — nobody can sign in until set
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
-
-## Where things live
-
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- Web: React + Vite; API: Express 5 (esbuild bundle)
+- DB: PostgreSQL + Drizzle ORM (`lib/db/src/schema`, 26 files)
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
-
-## Product
-
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Not linked to ODOS: separate copies of the data, no live sync
+- `contracts` is a read-only snapshot of ODOS contracts (re-import to refresh)
+- Training & Competency stays in ODOS; `employee_id` on HSE manpower, manpower database and PPE issuance is a plain integer with no foreign key
+- Public `/toolbox-attendance/:token` page is mounted before sign-in on web and API
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Ask the user before: db push, setting secrets, data import, adding Object Storage, publishing
+- No personal data, connection strings or passwords in chat or cross-session messages
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
-
-## Pointers
-
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- No post-merge step runs a db push — tables are only created when the user approves
+- Data import (`scripts/import-hse-data.sh`) needs `hse-data.dump` + `hse-contracts.csv` from ODOS and must target the published production database; both files carry NRIC numbers — never commit them
+- Uploads are on-disk files under `artifacts/api-server/uploads-*`, lost on autoscale redeploy until moved to App Storage
+- QR codes printed from ODOS still record attendance in ODOS
+- `PREVIEW_OPEN_ACCESS=true` gives a no-login guest in development only; never active when `NODE_ENV=production`

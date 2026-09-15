@@ -1,8 +1,66 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
+import authRouter from "./auth";
+import ssoAuthRouter from "./ssoAuth";
+import toolboxAttendanceRouter from "./toolboxAttendance";
+import adminUsersRouter from "./adminUsers";
+import subDepartmentsRouter from "./subDepartments";
+import contractsRouter from "./contracts";
+import hseManpowerRouter from "./hseManpower";
+import hseManpowerDatabaseRouter from "./hseManpowerDatabase";
+import uaucRouter from "./uauc";
+import safeManhoursRouter from "./safeManhours";
+import hseWeeklyActivitiesRouter from "./hseWeeklyActivities";
+import hseAwarenessProgramsRouter from "./hseAwarenessPrograms";
+import ppeInspectionsRouter from "./ppeInspections";
+import siteInspectionsRouter from "./siteInspections";
+import inspectionScheduleRouter from "./inspectionSchedule";
+import bocReportsRouter from "./bocReports";
+import openActionItemsRouter from "./openActionItems";
+import hseMeetingsRouter from "./hseMeetings";
+import incidentRegisterRouter from "./incidentRegister";
+import hseToolboxRouter from "./hseToolbox";
+import hseScheduledWasteRouter from "./hseScheduledWaste";
+import hseReferenceRouter from "./hseReference";
+import hseExternalProjectsRouter from "./hseExternalProjects";
+import hseRiskRegisterRouter from "./hseRiskRegister";
+import hsePpeRouter from "./hsePpe";
+import hseDashboardRouter from "./hseDashboard";
+import { requireAuth, enforceViewOnly } from "../middlewares/auth";
 
 const router: IRouter = Router();
-
+// Public — no session required. Sign-in is only through Lenog (ssoAuth).
 router.use(healthRouter);
-
+router.use(authRouter);
+router.use(ssoAuthRouter);
+// Toolbox attendance sign-in, reached by scanning a meeting's QR code. Public
+// on purpose — the site crew signing in have no account — and gated instead by
+// an unguessable per-meeting token.
+router.use(toolboxAttendanceRouter);
+// Everything below requires an approved, authenticated user.
+router.use(requireAuth);
+router.use(enforceViewOnly);
+router.use(adminUsersRouter);
+router.use(subDepartmentsRouter);
+router.use(contractsRouter);
+router.use(hseManpowerRouter);
+router.use(hseManpowerDatabaseRouter);
+router.use(uaucRouter);
+router.use(safeManhoursRouter);
+router.use(hseWeeklyActivitiesRouter);
+router.use(hseAwarenessProgramsRouter);
+router.use(ppeInspectionsRouter);
+router.use(siteInspectionsRouter);
+router.use(inspectionScheduleRouter);
+router.use(bocReportsRouter);
+router.use(openActionItemsRouter);
+router.use(hseMeetingsRouter);
+router.use(incidentRegisterRouter);
+router.use(hseToolboxRouter);
+router.use(hseScheduledWasteRouter);
+router.use(hseReferenceRouter);
+router.use(hseExternalProjectsRouter);
+router.use(hseRiskRegisterRouter);
+router.use(hsePpeRouter);
+router.use(hseDashboardRouter);
 export default router;
