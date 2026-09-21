@@ -58,11 +58,29 @@ export const parseYesNo = (v: string): boolean =>
 /**
  * Excel hands dates back as either a display string or a serial number,
  * depending on how the cell was typed. Both become YYYY-MM-DD.
+ *
+ * Real date cells never get here as display text — `isoDateCells` rewrites
+ * them first, because their display text follows the cell's format and the
+ * same day arrives as "9/5/26" or "05/09/2026" depending on it. What does
+ * arrive as slashed text was typed as text, and is read day-first, the way
+ * dates are written in Malaysia: 05/09/2026 is 5 September. Only when the
+ * second number cannot be a month (9/25/2026) is it read month-first.
  */
 export const parseDate = (v: string): string => {
   const raw = v.trim();
   if (!raw) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const slashed = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(raw);
+  if (slashed) {
+    let [a, b] = [Number(slashed[1]), Number(slashed[2])];
+    const y = slashed[3].length === 2 ? 2000 + Number(slashed[3]) : Number(slashed[3]);
+    if (b > 12 && a <= 12) [a, b] = [b, a];
+    const [day, month] = [a, b];
+    const d = new Date(y, month - 1, day);
+    if (d.getFullYear() === y && d.getMonth() === month - 1 && d.getDate() === day)
+      return `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    return raw;
+  }
   if (/^\d+(\.\d+)?$/.test(raw)) {
     const d = XLSX.SSF.parse_date_code(Number(raw));
     if (d) {
@@ -74,6 +92,25 @@ export const parseDate = (v: string): string => {
 };
 
 type ParsedRow = { _row: number; _error?: string } & Record<string, string>;
+
+/**
+ * Gives every real date cell the display text YYYY-MM-DD before the sheet is
+ * turned into rows. Otherwise a date cell's text follows its number format —
+ * Excel's default renders 5 Sep 2026 as "9/5/26", a dd/mm/yyyy cell as
+ * "05/09/2026" — and no reading of the text can tell those two apart. The
+ * underlying serial is unambiguous, so it is formatted directly.
+ */
+function isoDateCells(sheet: XLSX.WorkSheet) {
+  for (const [addr, cell] of Object.entries(sheet)) {
+    if (addr.startsWith("!")) continue;
+    const c = cell as XLSX.CellObject;
+    if (c.t === "n" && typeof c.v === "number" && c.z && XLSX.SSF.is_date(c.z)) {
+      c.w = XLSX.SSF.format("yyyy-mm-dd", c.v);
+    } else if (c.t === "d" && c.v instanceof Date) {
+      c.w = c.v.toISOString().slice(0, 10);
+    }
+  }
+}
 
 export function SpreadsheetImportDialog({
   title,
@@ -126,8 +163,11 @@ export function SpreadsheetImportDialog({
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const wb = XLSX.read(ev.target?.result, { type: "array" });
+        // cellNF keeps each cell's number format, which is how isoDateCells
+        // tells a date cell from an ordinary number.
+        const wb = XLSX.read(ev.target?.result, { type: "array", cellNF: true });
         const sheet = wb.Sheets[wb.SheetNames[0]];
+        isoDateCells(sheet);
         const raw: Record<string, unknown>[] = XLSX.utils.sheet_to_json(sheet, {
           defval: "",
           raw: false,

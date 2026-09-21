@@ -20,6 +20,13 @@ export const HSE_FORM_CODES = {
   scheduledWaste: "LENOG-ISO-HSE-F09",
   /** HSE meeting minutes — the Open Action Item meeting report. */
   meeting: "LENOG-ISO-HSE-F03",
+  // Scheduled Waste module forms. PROVISIONAL numbers — not yet assigned in
+  // the controlled document register; replace with the real codes once they
+  // are. Each record's reference number derives from these.
+  swLogbook: "LENOG-ISO-HSE-SW01",
+  swInspection: "LENOG-ISO-HSE-SW02",
+  swIncident: "LENOG-ISO-HSE-SW03",
+  swAction: "LENOG-ISO-HSE-SW04",
 } as const;
 
 /**

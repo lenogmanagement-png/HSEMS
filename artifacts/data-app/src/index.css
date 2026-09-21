@@ -288,6 +288,10 @@
   body.printing-payroll-summary .payroll-summary-print-area, body.printing-payroll-summary .payroll-summary-print-area * { visibility: visible !important; }
   body.printing-offer-letter .offer-letter-print-area, body.printing-offer-letter .offer-letter-print-area * { visibility: visible !important; }
   body.printing-capa-report .capa-report-print-area, body.printing-capa-report .capa-report-print-area * { visibility: visible !important; }
+  body.printing-sw-logbook .sw-logbook-print-area, body.printing-sw-logbook .sw-logbook-print-area * { visibility: visible !important; }
+  body.printing-sw-inspection .sw-inspection-print-area, body.printing-sw-inspection .sw-inspection-print-area * { visibility: visible !important; }
+  body.printing-sw-incident .sw-incident-print-area, body.printing-sw-incident .sw-incident-print-area * { visibility: visible !important; }
+  body.printing-sw-action .sw-action-print-area, body.printing-sw-action .sw-action-print-area * { visibility: visible !important; }
 
   /* Recharts keeps one tooltip wrapper per chart mounted at all times and
      hides it with an inline `visibility: hidden`, moving it into view only
@@ -509,6 +513,40 @@
     pointer-events: auto !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+  /* The Scheduled Waste forms: portalled to <body> and printed in normal
+     flow, the same arrangement as the toolbox form above, so a long logbook
+     or checklist runs onto a second sheet instead of being cut off. The
+     logbook alone is landscape — it is a dozen-column register. */
+  body.printing-sw-logbook > *:not(.sw-logbook-print-area) {
+    display: none !important;
+  }
+  body.printing-sw-inspection > *:not(.sw-inspection-print-area) {
+    display: none !important;
+  }
+  body.printing-sw-incident > *:not(.sw-incident-print-area) {
+    display: none !important;
+  }
+  body.printing-sw-action > *:not(.sw-action-print-area) {
+    display: none !important;
+  }
+  .sw-logbook-print-area,
+  .sw-inspection-print-area,
+  .sw-incident-print-area,
+  .sw-action-print-area {
+    position: static !important;
+    opacity: 1 !important;
+    z-index: auto !important;
+    pointer-events: auto !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .sw-logbook-print-area {
+    page: sw-logbook-a4;
+  }
+  @page sw-logbook-a4 {
+    size: A4 landscape;
+    margin: 6mm;
   }
   body.printing-site-inspection > *:not(.site-inspection-print-area) {
     display: none !important;

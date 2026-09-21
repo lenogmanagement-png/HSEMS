@@ -135,6 +135,32 @@ export function ssoStartUrl(returnTo = "/") {
   return `/api/auth/sso/start?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
+// ─── Developer sign-in (development server only) ───────────────────────
+// `enabled` is false on the published site, and the other two answer 404 there.
+export interface DevLoginUser {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: UserRole;
+}
+
+export function fetchDevLoginConfig() {
+  return request<{ enabled: boolean }>("/api/auth/dev/config");
+}
+
+export function fetchDevLoginUsers() {
+  return request<{ users: DevLoginUser[] }>("/api/auth/dev/users");
+}
+
+/** Omit `userId` to sign in as the built-in Developer super admin. */
+export function devLogin(userId?: number) {
+  return request<{ ok: true }>("/api/auth/dev/login", {
+    method: "POST",
+    body: JSON.stringify({ userId }),
+  });
+}
+
 export function adminListUsers(status?: UserStatus | "all") {
   const qs =
     status && status !== "all" ? `?status=${encodeURIComponent(status)}` : "";

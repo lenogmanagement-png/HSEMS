@@ -36,7 +36,11 @@ export type PrintAreaKind =
   | "payroll-summary"
   | "offer-letter"
   | "capa-report"
-  | "scheduled-waste";
+  | "scheduled-waste"
+  | "sw-logbook"
+  | "sw-inspection"
+  | "sw-incident"
+  | "sw-action";
 
 /**
  * Takes everything that is not the print area out of the page layout, by

@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import authRouter from "./auth";
 import ssoAuthRouter from "./ssoAuth";
+import devAuthRouter from "./devAuth";
 import toolboxAttendanceRouter from "./toolboxAttendance";
 import adminUsersRouter from "./adminUsers";
 import subDepartmentsRouter from "./subDepartments";
@@ -21,6 +22,7 @@ import hseMeetingsRouter from "./hseMeetings";
 import incidentRegisterRouter from "./incidentRegister";
 import hseToolboxRouter from "./hseToolbox";
 import hseScheduledWasteRouter from "./hseScheduledWaste";
+import hseSwRegistersRouter from "./hseSwRegisters";
 import hseReferenceRouter from "./hseReference";
 import hseExternalProjectsRouter from "./hseExternalProjects";
 import hseRiskRegisterRouter from "./hseRiskRegister";
@@ -33,6 +35,8 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(authRouter);
 router.use(ssoAuthRouter);
+// Development only — answers 404 on the published site (see devAuth.ts).
+router.use(devAuthRouter);
 // Toolbox attendance sign-in, reached by scanning a meeting's QR code. Public
 // on purpose — the site crew signing in have no account — and gated instead by
 // an unguessable per-meeting token.
@@ -58,6 +62,7 @@ router.use(hseMeetingsRouter);
 router.use(incidentRegisterRouter);
 router.use(hseToolboxRouter);
 router.use(hseScheduledWasteRouter);
+router.use(hseSwRegistersRouter);
 router.use(hseReferenceRouter);
 router.use(hseExternalProjectsRouter);
 router.use(hseRiskRegisterRouter);

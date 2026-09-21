@@ -3,6 +3,7 @@ import { Link, useLocation } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard,
+  ListTodo,
   FileText,
   LayoutGrid,
   History,
@@ -118,8 +119,11 @@ const NAV_COLLAPSE_ANIM =
   "data-[state=open]:animate-collapsible-down " +
   "data-[state=closed]:animate-collapsible-up";
 
+// The sidebar's top level. This system is the HSE MS, so these are not
+// wrapped in an "HSE MS" module — each is its own sidebar entry: a link, or
+// a toggle holding a few pages.
 const HSE_ITEMS: NavItem[] = [
-  { href: "/hse/dashboard", label: "HSE Dashboard", icon: ShieldAlert },
+  { href: "/hse/dashboard", label: "HSE Dashboard", icon: LayoutDashboard },
   // The administrative side of HSE — what is issued, tracked and reported
   // about the workforce, as opposed to what is observed on site.
   {
@@ -169,11 +173,6 @@ const HSE_ITEMS: NavItem[] = [
         icon: ShieldAlert,
       },
       {
-        href: "/hse/scheduled-waste",
-        label: "Scheduled Waste",
-        icon: Recycle,
-      },
-      {
         href: "/hse/awareness",
         label: "HSE Awareness Program Summary",
         icon: ShieldAlert,
@@ -186,6 +185,23 @@ const HSE_ITEMS: NavItem[] = [
         icon: ShieldAlert,
       },
       { href: "/hse/boc", label: "BOC Record", icon: ShieldAlert },
+    ],
+  },
+  // Its own module: a dashboard over six registers, plus the original
+  // printable disposal form. See lib/db/src/schema/hseSwRegisters.ts.
+  {
+    href: "",
+    label: "Scheduled Waste",
+    icon: Recycle,
+    items: [
+      { href: "/hse/sw/dashboard", label: "Scheduled Waste Dashboard", icon: LayoutDashboard },
+      { href: "/hse/sw/inventory", label: "Inventory Logbook", icon: Recycle },
+      { href: "/hse/sw/inspections", label: "Storage Inspection Checklist", icon: ClipboardCheck },
+      { href: "/hse/scheduled-waste", label: "Disposal Record", icon: Recycle },
+      { href: "/hse/sw/contractors", label: "Contractor & Facility Register", icon: Recycle },
+      { href: "/hse/sw/personnel", label: "Training & Competent Person", icon: Recycle },
+      { href: "/hse/sw/incidents", label: "Spill & Incident Log", icon: Recycle },
+      { href: "/hse/sw/actions", label: "Corrective & DOE Action Tracker", icon: Recycle },
     ],
   },
   // One register behind three entries: the register itself, plus a view per
@@ -203,7 +219,7 @@ const HSE_ITEMS: NavItem[] = [
   {
     href: "/hse/open-action-items",
     label: "Open Action Item",
-    icon: ShieldAlert,
+    icon: ListTodo,
   },
 ];
 
@@ -511,6 +527,104 @@ function NestedNavGroup({
   );
 }
 
+/**
+ * Top-level sidebar entries, not wrapped in a module header: links render as
+ * plain items and sub-groups as their own toggles. In the shrunken sidebar a
+ * link becomes an icon with a tooltip, and a sub-group becomes an icon with
+ * its pages in a dropdown, same as a whole module does.
+ */
+function TopLevelNavSection({
+  items,
+  isActive,
+  openItem,
+  onOpenItemChange,
+}: {
+  items: NavItem[];
+  isActive: (href: string) => boolean;
+  openItem: string | null;
+  onOpenItemChange: (label: string | null) => void;
+}) {
+  const { state, isMobile } = useSidebar();
+
+  if (state === "collapsed" && !isMobile) {
+    return (
+      <>
+        {items.map((item) =>
+          item.items && item.items.length > 0 ? (
+            <CollapsedNavGroup
+              key={item.label}
+              label={item.label}
+              icon={item.icon}
+              items={item.items}
+              isActive={isActive}
+            />
+          ) : (
+            <CollapsedNavLink
+              key={item.href}
+              item={item}
+              isActive={isActive(item.href)}
+            />
+          ),
+        )}
+      </>
+    );
+  }
+
+  return (
+    <SidebarGroup className="py-0.5">
+      <SidebarMenu>
+        {items.map((item) =>
+          item.items && item.items.length > 0 ? (
+            <NestedNavGroup
+              key={item.label}
+              item={item}
+              isActive={isActive}
+              open={openItem === item.label}
+              onOpenChange={(next) => onOpenItemChange(next ? item.label : null)}
+            />
+          ) : (
+            <NavLeafItem
+              key={item.href}
+              item={item}
+              isActive={isActive(item.href)}
+            />
+          ),
+        )}
+      </SidebarMenu>
+    </SidebarGroup>
+  );
+}
+
+function CollapsedNavLink({
+  item,
+  isActive,
+}: {
+  item: NavItem;
+  isActive: boolean;
+}) {
+  const Icon = item.icon;
+  return (
+    <SidebarGroup className="py-0.5 px-1.5">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Link
+            href={item.href}
+            aria-label={item.label}
+            className={`w-full flex items-center justify-center h-9 rounded-lg transition-colors ${
+              isActive
+                ? "bg-sidebar-foreground/15 text-sidebar-foreground"
+                : "text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-foreground/10"
+            }`}
+          >
+            <Icon className="w-4.5 h-4.5" />
+          </Link>
+        </TooltipTrigger>
+        <TooltipContent side="right">{item.label}</TooltipContent>
+      </Tooltip>
+    </SidebarGroup>
+  );
+}
+
 /* ─── Layout ─────────────────────────────────────────────────────────────────── */
 
 /**
@@ -584,19 +698,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
     variant?: "card" | "plain";
     visible: boolean;
   }[] = [
-    {
-      label: "HSE MS",
-      icon: ShieldAlert,
-      items: HSE_ITEMS,
-      variant: "card",
-      visible: canSeeHse,
-    },
     { label: "Admin", icon: ShieldCheck, items: ADMIN_ITEMS, visible: canSeeAdmin },
   ];
   const visibleNavGroups = navGroups.filter((g) => g.visible);
 
-  // One module open at a time; HSE MS starts open since it is the whole app.
-  const [openNavGroup, setOpenNavGroup] = useState<string | null>("HSE MS");
+  // One toggle open at a time across the whole sidebar — an HSE sub-group
+  // (HSE Admin, Site Reporting, Risk Assessment) or the Admin module. All
+  // start shut, so the list reads as a short index.
+  const [openNavGroup, setOpenNavGroup] = useState<string | null>(null);
 
   return (
     <SidebarProvider
@@ -635,6 +744,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
 
           <SidebarContent className="pt-2">
+            {canSeeHse && (
+              <TopLevelNavSection
+                items={HSE_ITEMS}
+                isActive={isActive}
+                openItem={openNavGroup}
+                onOpenItemChange={setOpenNavGroup}
+              />
+            )}
             {visibleNavGroups.map((group) => (
               <NavGroupSection
                 key={group.label}

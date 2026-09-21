@@ -17,6 +17,8 @@ import {
   Trash2,
   Share2,
   Search,
+  Upload,
+  ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -102,6 +104,25 @@ import {
 } from "@/lib/hse-ms-api";
 import { useHseContractOptions, useHseContractLabels } from "@/lib/hse-contract-options";
 import { PPE_PRESETS, ppeItemName } from "@/lib/ppe-catalogue";
+import { SpreadsheetImportDialog } from "@/components/spreadsheet-import-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { canImportHse } from "@/lib/hse-import-columns";
+import {
+  makeResolvers,
+  importPpeItem,
+  importPpeReceipt,
+  importPpeIssuance,
+  PPE_ITEM_IMPORT_COLUMNS,
+  PPE_RECEIPT_IMPORT_COLUMNS,
+  PPE_ISSUANCE_IMPORT_COLUMNS,
+} from "@/lib/ppe-import";
+
+type PpeImportKind = "items" | "receipts" | "issuance";
 import { useAuth } from "@/components/auth-provider";
 import { Badge } from "@/components/ui/badge";
 
@@ -1313,6 +1334,7 @@ export default function HsePpePage() {
     null,
   );
   const [showReturned, setShowReturned] = useState(false);
+  const [importKind, setImportKind] = useState<PpeImportKind | null>(null);
   // Scoped to the Stock tab, and separate from the page-level location
   // filter: that one changes which movements the numbers are derived from,
   // these only narrow which of the derived rows are shown.
@@ -1584,6 +1606,27 @@ export default function HsePpePage() {
           PPE Management
         </h1>
         <div className="ml-auto flex gap-2">
+          {canImportHse(user?.role) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" className="gap-1.5">
+                  <Upload className="w-3.5 h-3.5" /> Import
+                  <ChevronDown className="w-3 h-3 opacity-60" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem onSelect={() => setImportKind("items")}>
+                  <PackagePlus className="w-3.5 h-3.5 mr-2" /> Item catalogue
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setImportKind("receipts")}>
+                  <Plus className="w-3.5 h-3.5 mr-2" /> Stock received
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setImportKind("issuance")}>
+                  <UserPlus className="w-3.5 h-3.5 mr-2" /> Issuance register
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setAddItemOpen(true)}>
             <PackagePlus className="w-3.5 h-3.5" /> Register Item
           </Button>
@@ -2187,6 +2230,56 @@ export default function HsePpePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {importKind && (
+        <SpreadsheetImportDialog
+          key={importKind}
+          open
+          onOpenChange={(o) => !o && setImportKind(null)}
+          {...PPE_IMPORTS[importKind]}
+          createRow={(v) => {
+            const resolve = makeResolvers(items, locations);
+            return importKind === "items"
+              ? importPpeItem(v)
+              : importKind === "receipts"
+                ? importPpeReceipt(v, resolve)
+                : importPpeIssuance(v, resolve);
+          }}
+          onImported={() => {
+            qc.invalidateQueries({ queryKey: ["hse-ppe-items"] });
+            qc.invalidateQueries({ queryKey: ["hse-ppe-stock"] });
+            qc.invalidateQueries({ queryKey: ["hse-ppe-issuance"] });
+            qc.invalidateQueries({ queryKey: ["hse-ppe-verification"] });
+          }}
+        />
+      )}
     </div>
   );
 }
+
+/**
+ * Import templates. Receipts and holdings name their item exactly as the
+ * catalogue does, so the catalogue has to be in first — see lib/ppe-import.ts.
+ */
+const PPE_IMPORTS = {
+  items: {
+    title: "Import PPE Item Catalogue",
+    description:
+      "One row per item type. Leave Item Name blank to build it from Category — Variant (Size), the same way Register Item does. Class is consumable or returnable; Unit is pcs, pair or box. A name already in the catalogue is skipped and reported.",
+    fileName: "PPE_Item_Catalogue_Import_Template",
+    columns: PPE_ITEM_IMPORT_COLUMNS,
+  },
+  receipts: {
+    title: "Import Stock Received",
+    description:
+      "One row per delivery. Item must match a catalogue item name exactly (case doesn't matter); Location is a name or short code from the Location Register, or blank. Each row adds to on-hand stock.",
+    fileName: "PPE_Stock_Received_Import_Template",
+    columns: PPE_RECEIPT_IMPORT_COLUMNS,
+  },
+  issuance: {
+    title: "Import Issuance Register",
+    description:
+      "One row per item handed to a person. Item must match a catalogue item name; Condition is Good, Fair or Poor. Each row counts against on-hand stock. Rows import as separate holdings — they are not grouped into multi-item loans.",
+    fileName: "PPE_Issuance_Import_Template",
+    columns: PPE_ISSUANCE_IMPORT_COLUMNS,
+  },
+} as const;

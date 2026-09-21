@@ -9,6 +9,7 @@ export * from "./hsePpe";
 export * from "./hseReference";
 export * from "./hseRiskRegister";
 export * from "./hseScheduledWaste";
+export * from "./hseSwRegisters";
 export * from "./hseToolboxMeetings";
 export * from "./hseWeeklyActivities";
 export * from "./incidentRegister";

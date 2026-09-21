@@ -1,5 +1,6 @@
 import { useSearch } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   Card,
   CardHeader,
@@ -8,7 +9,16 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { fetchSsoConfig, ssoStartUrl } from "@/lib/auth-api";
+import { Separator } from "@/components/ui/separator";
+import { SearchableSelect } from "@/components/searchable-select";
+import { useAuth } from "@/components/auth-provider";
+import {
+  fetchSsoConfig,
+  ssoStartUrl,
+  fetchDevLoginConfig,
+  fetchDevLoginUsers,
+  devLogin,
+} from "@/lib/auth-api";
 import logoUrl from "@assets/logo_lenog_1783142058982.jpeg";
 
 // Why a Lenog sign-in bounced back here — the `sso_error` values the server's
@@ -73,8 +83,77 @@ export default function Login() {
               <a href={sso.portalUrl}>Go to Lenog</a>
             </Button>
           )}
+          <DevLogin />
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+// The built-in super admin, chosen when no specific account is picked.
+const DEVELOPER = "developer";
+
+/**
+ * Development server only: sign in as any approved account, or as the
+ * built-in Developer super admin, without Lenog. Renders nothing on the
+ * published site, where the server also refuses the sign-in itself.
+ */
+function DevLogin() {
+  const { refresh } = useAuth();
+  const [selected, setSelected] = useState(DEVELOPER);
+  const { data: config } = useQuery({
+    queryKey: ["dev-login-config"],
+    queryFn: fetchDevLoginConfig,
+    staleTime: Infinity,
+  });
+  const enabled = config?.enabled === true;
+  const { data: users } = useQuery({
+    queryKey: ["dev-login-users"],
+    queryFn: fetchDevLoginUsers,
+    enabled,
+  });
+  const signIn = useMutation({
+    mutationFn: () =>
+      devLogin(selected === DEVELOPER ? undefined : Number(selected)),
+    onSuccess: () => refresh(),
+  });
+
+  if (!enabled) return null;
+
+  const options = [
+    { value: DEVELOPER, label: "Developer (super admin)" },
+    ...(users?.users ?? [])
+      .filter((u) => u.email !== "developer@localhost")
+      .map((u) => ({
+        value: String(u.id),
+        label: `${u.firstName} ${u.lastName} · ${u.email} · ${u.role}`,
+      })),
+  ];
+
+  return (
+    <div className="space-y-2 pt-2">
+      <Separator />
+      <p className="pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        Developer sign-in · dev server only
+      </p>
+      <SearchableSelect
+        value={selected}
+        onChange={setSelected}
+        options={options}
+        searchPlaceholder="Search accounts…"
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        className="w-full"
+        disabled={signIn.isPending}
+        onClick={() => signIn.mutate()}
+      >
+        {signIn.isPending ? "Signing in…" : "Sign in as developer"}
+      </Button>
+      {signIn.error && (
+        <p className="text-sm text-destructive">{signIn.error.message}</p>
+      )}
     </div>
   );
 }

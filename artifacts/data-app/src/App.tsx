@@ -31,6 +31,15 @@ import HseAwarenessPage from "@/pages/hse-awareness";
 import InspectionSchedulePage from "@/pages/inspection-schedule";
 import HseToolbox from "@/pages/hse-toolbox";
 import HseScheduledWaste from "@/pages/hse-scheduled-waste";
+import SwDashboardPage from "@/pages/hse-sw-dashboard";
+import {
+  SwInventoryPage,
+  SwInspectionPage,
+  SwContractorPage,
+  SwPersonnelPage,
+  SwIncidentPage,
+  SwActionPage,
+} from "@/pages/hse-sw-registers";
 import BocPage from "@/pages/boc";
 import OpenActionItemsPage from "@/pages/open-action-items";
 
@@ -149,6 +158,27 @@ function AuthenticatedRouter() {
         </Route>
         <Route path="/hse/scheduled-waste">
           <HseRoute component={HseScheduledWaste} />
+        </Route>
+        <Route path="/hse/sw/dashboard">
+          <HseRoute component={SwDashboardPage} />
+        </Route>
+        <Route path="/hse/sw/inventory">
+          <HseRoute component={SwInventoryPage} />
+        </Route>
+        <Route path="/hse/sw/inspections">
+          <HseRoute component={SwInspectionPage} />
+        </Route>
+        <Route path="/hse/sw/contractors">
+          <HseRoute component={SwContractorPage} />
+        </Route>
+        <Route path="/hse/sw/personnel">
+          <HseRoute component={SwPersonnelPage} />
+        </Route>
+        <Route path="/hse/sw/incidents">
+          <HseRoute component={SwIncidentPage} />
+        </Route>
+        <Route path="/hse/sw/actions">
+          <HseRoute component={SwActionPage} />
         </Route>
         <Route path="/hse/boc">
           <HseRoute component={BocPage} />
