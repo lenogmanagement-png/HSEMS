@@ -42,6 +42,24 @@ const buttonVariants = cva(
   }
 )
 
+/**
+ * ODOS's 2026-09 refresh, layered on top of the variants above: shadows and
+ * hover only. Never a background — pages set their own button colours, and a
+ * background here would paint over them. Applied before `className` so a
+ * page's own classes still win.
+ */
+const REFRESH: Record<NonNullable<VariantProps<typeof buttonVariants>["variant"]>, string> = {
+  default:
+    "transition-all duration-150 shadow-sm shadow-primary/20 hover:shadow-md hover:shadow-primary/25 hover:brightness-110 active:brightness-95",
+  destructive:
+    "transition-all duration-150 shadow-destructive/20 hover:shadow-md hover:brightness-110 active:brightness-95",
+  outline:
+    "transition-all duration-150 bg-card/70 backdrop-blur-sm hover:bg-card hover:[border-color:hsl(var(--primary)/0.35)]",
+  secondary: "transition-all duration-150",
+  ghost: "transition-all duration-150",
+  link: "",
+}
+
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
@@ -53,7 +71,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const Comp = asChild ? Slot : "button"
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={cn(buttonVariants({ variant, size }), REFRESH[variant ?? "default"], className)}
         ref={ref}
         {...props}
       />

@@ -392,7 +392,7 @@ function ExpandedNavGroup({
         onOpenChange={onOpenChange}
         className={
           isCard
-            ? "rounded-xl border border-sidebar-border/70 bg-sidebar-accent/[0.06] overflow-hidden"
+            ? "rounded-xl border border-white/[0.07] bg-white/[0.035] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors hover:bg-white/[0.05]"
             : ""
         }
       >
@@ -459,7 +459,10 @@ function NavLeafItem({ item, isActive }: { item: NavItem; isActive: boolean }) {
       <SidebarMenuButton
         asChild
         isActive={isActive}
-        className="justify-start text-left text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-foreground/10 data-[active=true]:bg-sidebar-foreground/15 data-[active=true]:text-sidebar-foreground data-[active=true]:font-semibold rounded-md mx-1 h-8 text-[12px]"
+        // ODOS refresh: the active page gets a soft white wash and a thin
+        // emerald bar on its left edge, drawn as an inset shadow so it takes
+        // no width and cannot shift the label.
+        className="justify-start text-left text-sidebar-foreground/80 hover:text-sidebar-foreground hover:bg-sidebar-foreground/10 data-[active=true]:bg-white/[0.12] data-[active=true]:text-sidebar-foreground data-[active=true]:font-semibold data-[active=true]:shadow-[inset_2px_0_0_hsl(var(--sidebar-ring))] rounded-lg mx-1 h-8 text-[12px]"
       >
         <Link href={item.href}>
           <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -789,7 +792,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </Sidebar>
 
         <div className="flex-1 flex flex-col overflow-hidden">
-          <header className="h-14 border-b border-border bg-card flex items-center px-4 gap-3 shrink-0">
+          {/* Frosted, as in ODOS: the canvas glow shows faintly through. */}
+          <header className="h-14 border-b border-border/60 bg-card/70 backdrop-blur-xl supports-[backdrop-filter]:bg-card/55 shadow-[0_1px_0_hsl(var(--foreground)/0.02)] flex items-center px-4 gap-3 shrink-0 relative z-10">
             <SidebarTrigger className="shrink-0" />
             {ssoConfig?.portalUrl && (
               <a
