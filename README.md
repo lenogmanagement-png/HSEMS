@@ -80,3 +80,73 @@ Afterwards it prints row counts — compare, then delete both files.
 - HSE access: `hse_super_admin`, an `hse` module grant, or a Lenog-company user
   in the Operation department. `moduleAccess = null` means full access.
 - Only `super_admin` / `hse_super_admin` may delete HSE records outright.
+
+## Release Letters
+
+HSE Admin → Release Letters is below Manpower Database, at
+`/hse/release-letters`. Drafts support manual personnel entry and selection from
+the Manpower Database, automatic single/multiple template selection, status
+filtering, name/reference search, optimistic edit locking, and append-only audit
+history. ICs are masked in registers/audits and for view-only users; full ICs and
+PDFs require HSE edit access. HSE super admins approve, issue and void. A creator
+cannot approve their own letter. Issued/voided records cannot be edited or deleted.
+
+Apply only the new module's additive migration to the intended database:
+
+```bash
+node scripts/migrate-release-letters.mjs
+```
+
+This creates the three Release Letter tables, module indexes and immutable-audit
+trigger without changing existing HSE records. It does not run on server startup.
+Apply the same migration to production only after verifying the production target
+and before deploying this module; never assume the workspace database is production.
+
+Run functional tests with:
+
+```bash
+pnpm --filter @workspace/api-server run test:release-letters
+```
+
+Tests use synthetic personnel and a randomly named isolated PostgreSQL schema,
+which is removed afterward. They do not create public HSE records or allocate real
+official references. PDF fixtures are explicitly test-only.
+
+The original official Templates 1 and 2 and assigned reference code are missing.
+Draft saving/submission works, but approval/issuance and official PDF preview are
+blocked until verified originals are installed. Template requirements are in
+`artifacts/api-server/release-letter-templates/README.md`. No provisional Release
+Letter code or final layout has been invented.
+
+Letter Date, Effective Date, inclusive calendar-day Effective Period, and derived
+Validity Expiry are separate values. The editor states the expiry rule explicitly.
+Running Number (Reference) is the first editor field. A manually entered unique
+reference (for example `2026/LSB/HSE/216`) is reserved on Save Draft and appears
+in the register, saved preview and issued letter. Approver Name and Approver
+Position/Designation are manually editable and stored in the existing PostgreSQL
+`document` JSONB snapshot along with the running number. Existing records need
+no backfill. The `reference` column remains the unique authoritative register key.
+Leaving Running Number blank retains automatic references in the configured
+`<official prefix>-YYMM_XXX` format, using Letter Date, allocated transactionally
+on issuance. Automatic allocation skips manually reserved references.
+Voided references are retained and never reused.
+Verified templates and issued PDFs are stored in PostgreSQL, independent of local
+upload disks. Production readiness requires approved originals, full acceptance
+testing, production migration verification and a known deployment workflow.
+
+The migration command applies both `001_release_letters.sql` and the additive
+`002_release_letter_details.sql`. The second migration permits draft references
+without changing existing rows, issued PDF bytes, counters or audit history.
+For production, install both verified official templates with `approverName`
+and `approverPosition` signature mappings, apply the migration to the verified
+production database, build/deploy both the API and frontend, then verify manual
+reference uniqueness, draft edits after refresh and both templates' previews and
+issued PDFs on the published app. A successful local build is not publication.
+
+Browser acceptance tests also use an isolated schema and clearly marked test
+templates, never official or public records. Start the Vite development frontend
+on port 24452, then run:
+
+```bash
+pnpm --filter @workspace/api-server run test:release-letters:browser
+```

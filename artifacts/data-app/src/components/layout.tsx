@@ -142,6 +142,7 @@ const HSE_ITEMS: NavItem[] = [
         label: "Manpower Database",
         icon: ShieldAlert,
       },
+      { href: "/hse/release-letters", label: "Release Letters", icon: ClipboardCheck },
       { href: "/hse/safe-manhours", label: "Safe Manhours", icon: ShieldAlert },
       {
         href: "/hse/external-projects",

@@ -21,6 +21,7 @@ import HseRiskRegister from "@/pages/hse-risk-register";
 import HsePpe from "@/pages/hse-ppe";
 import HseManpowerPage from "@/pages/hse-manpower";
 import HseManpowerDatabasePage from "@/pages/hse-manpower-database";
+import ReleaseLettersPage from "@/pages/hse-release-letters";
 import UaucPage from "@/pages/uauc";
 import IncidentRegisterPage from "@/pages/incident-register";
 import SafeManhoursPage from "@/pages/hse-safe-manhours";
@@ -128,6 +129,9 @@ function AuthenticatedRouter() {
         </Route>
         <Route path="/hse/manpower-database">
           <HseRoute component={HseManpowerDatabasePage} />
+        </Route>
+        <Route path="/hse/release-letters">
+          <HseRoute component={ReleaseLettersPage} />
         </Route>
         <Route path="/hse/uauc">
           <HseRoute component={UaucPage} />

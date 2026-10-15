@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import fs from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import pg from "pg";
+import { PDFDocument } from "pdf-lib";
+import { ReleaseLetterService, releasePermissions, type ReleaseActor } from "./release-letter-service";
+import { releaseDocument, maskIc, type ReleaseLetterInput } from "./release-letter-document";
+import { OfficialTemplateProvider, renderReleaseLetter, type TemplateBundle, type TemplateProvider } from "./release-letter-pdf";
+import { fixture, fixtures } from "./release-letter.fixtures";
+
+const author: ReleaseActor = { id: 101, firstName: "Test", lastName: "Author", role: "user", status: "approved", companyType: "lenog", department: "Operation", moduleAccess: ["hse"], moduleViewOnly: [] };
+const approver: ReleaseActor = { ...author, id: 102, role: "hse_super_admin", lastName: "Approver" };
+const reader: ReleaseActor = { ...author, id: 103, department: null, moduleViewOnly: ["hse"] };
+const outsider: ReleaseActor = { ...author, id: 104, department: "Finance", moduleAccess: [] };
+const input = (count = 1): ReleaseLetterInput => ({ runningNumber: "", approverName: "", approverPosition: "", letterDate: "2026-10-15", effectiveDate: "2026-12-31", effectivePeriodDays: 2, manpower: Array.from({ length: count }, (_, i) => ({ sourceId: null, fullName: `SYNTHETIC PERSON ${i + 1}`, icNumber: `TEST-IC-${i + 1}`, position: "Test Position" })) });
+
+test("release document validation, dates and permissions", () => {
+  assert.equal(releaseDocument({ ...input(), runningNumber: " 2026/LSB/HSE/216 " }).runningNumber, "2026/LSB/HSE/216");
+  assert.throws(() => releaseDocument({ ...input(), runningNumber: "invalid reference" }));
+  assert.throws(() => releaseDocument({ ...input(), approverName: "A".repeat(201) }));
+  assert.throws(() => releaseDocument({ ...input(), approverPosition: "A".repeat(151) }));
+  const { runningNumber, approverName, approverPosition, ...legacyInput } = input();
+  assert.equal(releaseDocument(legacyInput).approverName, "");
+  assert.equal(releaseDocument(input()).validityExpiry, "2027-01-01");
+  assert.equal(releaseDocument(input()).template, 1);
+  assert.equal(releaseDocument(input(2)).template, 2);
+  assert.equal(releaseDocument({ ...input(), effectiveDate: "2028-02-28", effectivePeriodDays: 2 }).validityExpiry, "2028-02-29");
+  assert.throws(() => releaseDocument({ ...input(), letterDate: "2026-02-30" }));
+  assert.throws(() => releaseDocument({ ...input(), effectivePeriodDays: 0 }));
+  assert.throws(() => releaseDocument({ ...input(), manpower: [] }));
+  assert.throws(() => releaseDocument({ ...input(), manpower: [input().manpower[0], input().manpower[0]] }));
+  assert.equal(releasePermissions(reader).write, false);
+  assert.equal(releasePermissions(outsider).read, false);
+  assert.equal(releasePermissions({ ...approver, status: "rejected" }).read, false);
+  assert.equal(releasePermissions({ ...approver, id: 0 }).read, false);
+  assert.equal(maskIc("1234"), "••••");
+  assert.equal(maskIc("X"), "••••");
+});
+
+test("both PDF fixtures, A4 pagination and missing originals", async () => {
+  const oneBytes = await renderReleaseLetter(await fixture(1), releaseDocument(input()), "TEST-ONLY-2610_001");
+  const one = await PDFDocument.load(oneBytes);
+  assert.equal(one.getPageCount(), 1); assert.equal(one.getPage(0).getWidth(), 595.28);
+  const manyBytes = await renderReleaseLetter(await fixture(2), releaseDocument(input(7)), "TEST-ONLY-2610_002");
+  const many = await PDFDocument.load(manyBytes);
+  assert.equal(many.getPageCount(), 4); many.getPages().forEach(p => assert.equal(p.getHeight(), 841.89));
+  for (const [bytes, reference, count] of [[oneBytes, "TEST-ONLY-2610_001", 1], [manyBytes, "TEST-ONLY-2610_002", 7]] as const) {
+    const extracted = spawnSync("pdftotext", ["-", "-"], { input: bytes, encoding: "utf8" });
+    assert.equal(extracted.status, 0, "PDF text extraction must succeed");
+    assert.ok(extracted.stdout.includes("TEST ONLY - NOT AN OFFICIAL LENOG TEMPLATE"));
+    assert.ok(extracted.stdout.includes(reference));
+    assert.ok(extracted.stdout.includes("15/10/2026"));
+    assert.ok(extracted.stdout.includes("31/12/2026"));
+    assert.ok(extracted.stdout.includes("01/01/2027"));
+    for (let i = 1; i <= count; i++) assert.ok(extracted.stdout.includes(`SYNTHETIC PERSON ${i}`));
+  }
+  const missing = new OfficialTemplateProvider("/nonexistent-release-letter-originals");
+  assert.equal((await missing.config()).ready, false);
+  await assert.rejects(() => missing.get(1));
+  const noContinuation = await fixture(2); delete noContinuation.snapshot.continuation; delete noContinuation.snapshot.continuationPage;
+  await assert.rejects(() => renderReleaseLetter(noContinuation, releaseDocument(input(3)), null), /continuation/);
+  const oldMapping = await fixture(1);
+  oldMapping.snapshot.fields = oldMapping.snapshot.fields.filter(f => !f.key.startsWith("approver"));
+  await assert.rejects(() => renderReleaseLetter(oldMapping, releaseDocument({ ...input(), approverName: "TEST APPROVER" }), null), /signature section/);
+});
+
+test("verified template manifests support and require both signature fields", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "release-template-test-"));
+  try {
+    const templates: Record<string, TemplateBundle["snapshot"]> = {};
+    for (const type of [1, 2] as const) {
+      const bundle = await fixture(type);
+      const snapshot = { ...bundle.snapshot, pdfFile: `test-${type}.pdf`, sha256: createHash("sha256").update(bundle.pdf).digest("hex") };
+      delete snapshot.continuation; delete snapshot.continuationPage;
+      templates[String(type)] = snapshot;
+      await fs.writeFile(path.join(directory, snapshot.pdfFile), bundle.pdf);
+    }
+    const manifest = { verifiedBy: "TEST FIXTURE ONLY", verifiedAt: "2026-10-15", referencePrefix: "TEST-ONLY", sequenceMode: "continuous", effectivePeriodConvention: "inclusive_calendar_days", templates };
+    const save = () => fs.writeFile(path.join(directory, "manifest.json"), JSON.stringify(manifest));
+    await save();
+    const provider = new OfficialTemplateProvider(directory);
+    assert.equal((await provider.config()).ready, true);
+    for (const type of [1, 2] as const) {
+      const bytes = await renderReleaseLetter(await provider.get(type), releaseDocument({ ...input(type), approverName: "MANIFEST APPROVER", approverPosition: "MANIFEST MANAGER" }), "2026/LSB/HSE/216");
+      const text = spawnSync("pdftotext", ["-", "-"], { input: bytes, encoding: "utf8" });
+      assert.equal(text.status, 0);
+      assert.ok(text.stdout.includes("MANIFEST APPROVER"));
+      assert.ok(text.stdout.includes("MANIFEST MANAGER"));
+    }
+    templates["2"].fields = templates["2"].fields.filter(f => f.key !== "approverPosition");
+    await save();
+    assert.equal((await provider.config()).ready, false);
+    await assert.rejects(() => provider.get(2), /required letter field/);
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", async t => {
+  const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
+  assert.ok(connectionString, "An isolated test schema requires a configured development PostgreSQL connection");
+  const schema = `release_test_${randomBytes(8).toString("hex")}`;
+  const admin = new pg.Pool({ connectionString, connectionTimeoutMillis: 10000 });
+  let pool: pg.Pool | undefined;
+  try {
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+    pool = new pg.Pool({ connectionString, options: `-c search_path=${schema},pg_catalog`, max: 12, connectionTimeoutMillis: 10000 });
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/001_release_letters.sql", import.meta.url), "utf8"));
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/002_release_letter_details.sql", import.meta.url), "utf8"));
+    await pool.query("CREATE TABLE hse_manpower_database(id integer PRIMARY KEY,name text,nric text,position text,archived_at timestamptz)");
+    await pool.query("INSERT INTO hse_manpower_database VALUES(1,'SYNTHETIC DATABASE PERSON','TEST-SELECTED-IC','Test Position',NULL)");
+    const service = new ReleaseLetterService(pool, fixtures);
+    let letter = await service.save(author, input());
+    await t.test("draft persists across service instances and consumes no number", async () => {
+      assert.equal(letter.reference, null);
+      assert.equal((await pool!.query("SELECT count(*)::int n FROM hse_release_letter_counters")).rows[0].n, 0);
+      const reloaded = await new ReleaseLetterService(pool!, fixtures).detail(author, letter.id);
+      assert.equal(reloaded.document.manpower[0].icNumber, "TEST-IC-1");
+      assert.equal((await service.detail(reader, letter.id)).document.manpower[0].icNumber.includes("TEST-IC-1"), false);
+      assert.equal((await service.list(author, "SYNTHETIC", "Draft", 1)).total, 1);
+      assert.equal((await service.list(author, "TEST-IC", "", 1)).total, 0);
+      assert.equal((await service.manpower(author, "DATABASE"))[0].icNumber, "TEST-SELECTED-IC");
+      await assert.rejects(() => service.detail(outsider, letter.id), /permission/);
+      await assert.rejects(() => service.manpower(reader, ""), /permission/);
+      await assert.rejects(() => service.save(reader, input()), /permission/);
+      await assert.rejects(() => service.pdf(reader, letter.id, "preview"), /permission/);
+      await assert.rejects(() => service.save(author, { ...input(), manpower: [{ ...input().manpower[0], sourceId: 999 }] }), /no longer exists/);
+    });
+    await t.test("optimistic editing, approval separation and legal transitions", async () => {
+      letter = await service.save(author, input(2), letter.id, letter.version);
+      await assert.rejects(() => service.save(author, input(), letter.id, 1), /changed/);
+      await assert.rejects(() => service.transition(approver, letter.id, "issue", letter.version), /approved/);
+      letter = await service.transition(author, letter.id, "submit", letter.version);
+      assert.equal(letter.reference, null);
+      await assert.rejects(() => service.save(author, input(), letter.id, letter.version), /Only drafts/);
+      await assert.rejects(() => service.transition(author, letter.id, "approve", letter.version), /super admin/);
+      await assert.rejects(() => service.transition({ ...approver, id: author.id }, letter.id, "approve", letter.version), /different/);
+      letter = await service.transition(approver, letter.id, "approve", letter.version);
+      assert.equal(letter.reference, null);
+      letter = await service.transition(approver, letter.id, "return", letter.version, "Test revision");
+      assert.equal(letter.templateVersion, null);
+      letter = await service.transition(author, letter.id, "submit", letter.version);
+      letter = await service.transition(approver, letter.id, "approve", letter.version);
+      letter = await service.transition(approver, letter.id, "issue", letter.version);
+      assert.equal(letter.reference, "TEST-ONLY-2610_001");
+      await assert.rejects(() => service.save(author, input(), letter.id, letter.version), /Only drafts/);
+      await assert.rejects(() => service.transition(approver, letter.id, "return", letter.version, "test"), /unissued/);
+      const pdf = await service.pdf(author, letter.id, "download");
+      assert.equal((await PDFDocument.load(pdf.bytes)).getPageCount(), 1);
+      const unavailable = new ReleaseLetterService(pool!, new OfficialTemplateProvider("/missing-originals"));
+      assert.deepEqual((await unavailable.pdf(author, letter.id, "download")).bytes, pdf.bytes);
+    });
+    await t.test("concurrent issuance allocates unique numbers without duplicate issuance", async () => {
+      const approved = await Promise.all(Array.from({ length: 10 }, async () => {
+        let row = await service.save(author, input()); row = await service.transition(author, row.id, "submit", row.version); return service.transition(approver, row.id, "approve", row.version);
+      }));
+      const issued = await Promise.all(approved.map(row => service.transition(approver, row.id, "issue", row.version)));
+      assert.equal(new Set(issued.map(row => row.reference)).size, 10);
+      assert.equal((await pool!.query("SELECT max(value)::int n FROM hse_release_letter_counters")).rows[0].n, 11);
+      let row = await service.save(author, input()); row = await service.transition(author, row.id, "submit", row.version); row = await service.transition(approver, row.id, "approve", row.version);
+      const results = await Promise.allSettled([service.transition(approver, row.id, "issue", row.version), service.transition(approver, row.id, "issue", row.version)]);
+      assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+      assert.equal((await pool!.query("SELECT max(value)::int n FROM hse_release_letter_counters")).rows[0].n, 12);
+    });
+    await t.test("void preserves PDF/reference and audit cannot be erased", async () => {
+      const original = (await pool!.query("SELECT issued_pdf FROM hse_release_letters WHERE id=$1", [letter.id])).rows[0].issued_pdf;
+      await assert.rejects(() => service.transition(approver, letter.id, "void", letter.version, ""), /reason/);
+      letter = await service.transition(approver, letter.id, "void", letter.version, "Synthetic test void");
+      assert.equal(letter.reference, "TEST-ONLY-2610_001");
+      assert.deepEqual((await pool!.query("SELECT issued_pdf FROM hse_release_letters WHERE id=$1", [letter.id])).rows[0].issued_pdf, original);
+      assert.ok((await service.pdf(author, letter.id, "download")).filename.includes("VOIDED"));
+      const history = (await service.detail(author, letter.id)).audit;
+      assert.ok(history.some(event => event.event === "Created")); assert.ok(history.some(event => event.event === "Edited")); assert.ok(history.some(event => event.event === "Voided"));
+      assert.ok(!JSON.stringify(history).includes("TEST-IC-1"));
+      await assert.rejects(() => pool!.query("DELETE FROM hse_release_letter_audit WHERE letter_id=$1", [letter.id]), /immutable/);
+    });
+    await t.test("missing official templates block approval without allocating a number", async () => {
+      const unavailable = new ReleaseLetterService(pool!, new OfficialTemplateProvider("/missing-originals"));
+      let row = await unavailable.save(author, input()); row = await unavailable.transition(author, row.id, "submit", row.version);
+      await assert.rejects(() => unavailable.transition(approver, row.id, "approve", row.version), /templates|Templates/);
+      assert.equal((await unavailable.detail(author, row.id)).status, "Pending Approval");
+      assert.equal((await pool!.query("SELECT max(value)::int n FROM hse_release_letter_counters")).rows[0].n, 12);
+    });
+    await t.test("failed issuance rolls back counter allocation and keeps approval", async () => {
+      let row = await service.save(author, input()); row = await service.transition(author, row.id, "submit", row.version); row = await service.transition(approver, row.id, "approve", row.version);
+      await pool!.query("UPDATE hse_release_letters SET template_snapshot=jsonb_set(template_snapshot,'{fields,0,width}','10000'::jsonb) WHERE id=$1", [row.id]);
+      await assert.rejects(() => service.transition(approver, row.id, "issue", row.version), /outside/);
+      assert.equal((await service.detail(author, row.id)).status, "Approved");
+      assert.equal((await pool!.query("SELECT value FROM hse_release_letter_counters WHERE series='TEST-ONLY'")).rows[0].value, 12);
+    });
+    await t.test("verified monthly sequence resets without duplicate references", async () => {
+      const monthly: TemplateProvider = { config: fixtures.config, get: async type => { const bundle = await fixture(type); bundle.snapshot.referencePrefix = "TEST-MONTH"; bundle.snapshot.sequenceMode = "monthly"; return bundle; } };
+      const monthlyService = new ReleaseLetterService(pool!, monthly);
+      const issue = async (date: string) => { let row = await monthlyService.save(author, { ...input(), letterDate: date }); row = await monthlyService.transition(author, row.id, "submit", row.version); row = await monthlyService.transition(approver, row.id, "approve", row.version); return monthlyService.transition(approver, row.id, "issue", row.version); };
+      assert.equal((await issue("2026-10-15")).reference, "TEST-MONTH-2610_001");
+      assert.equal((await issue("2026-10-20")).reference, "TEST-MONTH-2610_002");
+      assert.equal((await issue("2026-11-01")).reference, "TEST-MONTH-2611_001");
+    });
+    await t.test("manual reference and approver details persist, edit, preview and issue in both templates", async () => {
+      const countersBefore = (await pool!.query("SELECT * FROM hse_release_letter_counters ORDER BY series")).rows;
+      for (const count of [1, 3]) {
+        const document = { ...input(count), runningNumber: `2026/LSB/HSE/${215 + count}`, approverName: "SYNTHETIC APPROVER", approverPosition: "HSE Test Manager" };
+        let row = await service.save(author, document);
+        assert.equal(row.reference, document.runningNumber);
+        assert.equal(row.document.template, count === 1 ? 1 : 2);
+        assert.equal((await service.list(author, document.runningNumber, "Draft", 1)).letters[0].reference, document.runningNumber);
+        row = await service.save(author, { ...document, approverName: "UPDATED APPROVER", approverPosition: "Updated HSE Manager" }, row.id, row.version);
+        const reloaded = await new ReleaseLetterService(pool!, fixtures).detail(author, row.id);
+        assert.equal(reloaded.document.runningNumber, document.runningNumber);
+        assert.equal(reloaded.document.approverName, "UPDATED APPROVER");
+        assert.equal(reloaded.document.approverPosition, "Updated HSE Manager");
+        const stored = (await pool!.query("SELECT reference,document FROM hse_release_letters WHERE id=$1", [row.id])).rows[0];
+        assert.equal(stored.reference, document.runningNumber);
+        assert.equal(stored.document.approverName, "UPDATED APPROVER");
+        const preview = await service.pdf(author, row.id, "preview");
+        row = await service.transition(author, row.id, "submit", row.version);
+        row = await service.transition(approver, row.id, "approve", row.version);
+        row = await service.transition(approver, row.id, "issue", row.version);
+        assert.equal(row.reference, document.runningNumber);
+        for (const pdf of [preview, await service.pdf(author, row.id, "download")]) {
+          const extracted = spawnSync("pdftotext", ["-", "-"], { input: pdf.bytes, encoding: "utf8" });
+          assert.equal(extracted.status, 0);
+          for (const value of [document.runningNumber, "UPDATED APPROVER", "Updated HSE Manager"]) assert.ok(extracted.stdout.includes(value), value);
+        }
+        await assert.rejects(() => service.save(author, document), /already in use/);
+        row = await service.transition(approver, row.id, "void", row.version, "Test reference retention");
+        await assert.rejects(() => service.save(author, document), /already in use/);
+      }
+      assert.deepEqual((await pool!.query("SELECT * FROM hse_release_letter_counters ORDER BY series")).rows, countersBefore);
+    });
+    await t.test("duplicate draft creates and edits roll back with a conflict, including concurrent saves", async () => {
+      const document = { ...input(), runningNumber: "2026/LSB/HSE/999" };
+      const results = await Promise.allSettled(Array.from({ length: 5 }, () => service.save(author, document)));
+      assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+      for (const result of results) if (result.status === "rejected") assert.equal(result.reason.status, 409);
+      const other = await service.save(author, { ...document, runningNumber: "2026/LSB/HSE/1000" });
+      await assert.rejects(() => service.save(author, document, other.id, other.version), /already in use/);
+      assert.equal((await service.detail(author, other.id)).reference, "2026/LSB/HSE/1000");
+      assert.equal((await service.detail(author, other.id)).version, other.version);
+      const edited = await service.save(author, { ...document, runningNumber: "2026/LSB/HSE/1001" }, other.id, other.version);
+      assert.equal(edited.reference, "2026/LSB/HSE/1001");
+      assert.equal((await service.list(author, "2026/LSB/HSE/1000", "", 1)).total, 0);
+      const cleared = await service.save(author, { ...document, runningNumber: "" }, edited.id, edited.version);
+      assert.equal(cleared.reference, null);
+    });
+    await t.test("automatic numbering skips manually reserved automatic references", async () => {
+      const provider: TemplateProvider = { config: fixtures.config, get: async type => { const bundle = await fixture(type); bundle.snapshot.referencePrefix = "TEST-SKIP"; return bundle; } };
+      const skipService = new ReleaseLetterService(pool!, provider);
+      await skipService.save(author, { ...input(), runningNumber: "TEST-SKIP-2610_001" });
+      let row = await skipService.save(author, input());
+      row = await skipService.transition(author, row.id, "submit", row.version);
+      row = await skipService.transition(approver, row.id, "approve", row.version);
+      row = await skipService.transition(approver, row.id, "issue", row.version);
+      assert.equal(row.reference, "TEST-SKIP-2610_002");
+    });
+    await t.test("repeat migration preserves legacy documents and issued PDF bytes", async () => {
+      const { runningNumber, approverName, approverPosition, ...legacyInput } = input();
+      const old = (await pool!.query("INSERT INTO hse_release_letters(document,created_by) VALUES($1::jsonb,$2) RETURNING *", [JSON.stringify({ ...legacyInput, template: 1, validityExpiry: "2027-01-01" }), author.id])).rows[0];
+      const before = (await pool!.query("SELECT * FROM hse_release_letters ORDER BY id")).rows;
+      for (let i = 0; i < 2; i++) await pool!.query(await fs.readFile(new URL("../../../../lib/db/migrations/002_release_letter_details.sql", import.meta.url), "utf8"));
+      assert.deepEqual((await pool!.query("SELECT * FROM hse_release_letters ORDER BY id")).rows, before);
+      const reloaded = await service.detail(author, old.id);
+      assert.equal(reloaded.document.runningNumber, "");
+      assert.equal(reloaded.document.approverName, "");
+      assert.equal(reloaded.document.approverPosition, "");
+      const edited = await service.save(author, { ...legacyInput, approverName: "New approver", approverPosition: "Manager" }, old.id, old.version);
+      assert.equal(edited.document.approverName, "New approver");
+    });
+  } finally {
+    await pool?.end();
+    // Only this randomly named test schema is removed; public HSE records are untouched.
+    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await admin.end();
+  }
+});

@@ -22,6 +22,8 @@
 
 # Database dumps — never needed by the running app.
 *.sql
+!lib/db/migrations/001_release_letters.sql
+!lib/db/migrations/002_release_letter_details.sql
 
 # Tooling state, not application code.
 .claude-config

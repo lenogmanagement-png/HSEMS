@@ -1,0 +1,176 @@
+import type { Pool, PoolClient } from "pg";
+import { releaseDocument, redactedDocument, type ReleaseLetterDocument } from "./release-letter-document";
+import { renderReleaseLetter, watermarkIssuedPdf, TemplateUnavailable, type TemplateProvider, type TemplateBundle } from "./release-letter-pdf";
+
+export class ReleaseError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+export type ReleaseActor = { id: number; firstName: string; lastName: string; role: string; status: string; companyType: string; department: string | null; moduleAccess: string[] | null; moduleViewOnly: string[] | null };
+export function releasePermissions(user: ReleaseActor) {
+  const administrator = user.role === "super_admin" || user.role === "hse_super_admin";
+  const read = user.id > 0 && user.status === "approved" && (administrator || user.moduleAccess == null || user.moduleAccess.includes("hse") || (user.companyType === "lenog" && user.department === "Operation"));
+  return { read, write: read && (administrator || !user.moduleViewOnly?.includes("hse")), approve: read && administrator };
+}
+type LetterRow = { id: number; version: number; status: string; reference: string | null; document: ReleaseLetterDocument; template_snapshot: TemplateBundle["snapshot"] | null; template_pdf: Buffer | null; issued_pdf: Buffer | null; has_issued_pdf?: boolean; created_by: number; approved_by: number | null; approved_at: Date | null; issued_by: number | null; issued_at: Date | null; void_reason: string | null; created_at: Date; updated_at: Date };
+
+export class ReleaseLetterService {
+  constructor(private pool: Pick<Pool, "connect" | "query">, private templates: TemplateProvider) {}
+  private permit(actor: ReleaseActor, action: "read" | "write" | "approve") {
+    if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "approve" ? "Approval and issuance require an HSE super admin." : "You do not have permission for this action.");
+  }
+  async config(actor: ReleaseActor) {
+    this.permit(actor, "read");
+    const check = await this.pool.query("SELECT to_regclass('hse_release_letters') IS NOT NULL AS ready");
+    return { ...await this.templates.config(), databaseReady: check.rows[0].ready, permissions: releasePermissions(actor), effectivePeriodConvention: "inclusive_calendar_days" };
+  }
+  private async transaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try { await client.query("BEGIN"); const result = await fn(client); await client.query("COMMIT"); return result; }
+    catch (error) {
+      await client.query("ROLLBACK");
+      const databaseError = error as { code?: string; constraint?: string };
+      if (databaseError.code === "23505" && databaseError.constraint === "hse_release_letters_reference_key") {
+        throw new ReleaseError(409, "This Running Number (Reference) is already in use. Enter a unique reference number.");
+      }
+      throw error;
+    }
+    finally { client.release(); }
+  }
+  private async row(client: Pick<PoolClient, "query">, id: number, lock = false): Promise<LetterRow> {
+    const result = await client.query(`SELECT * FROM hse_release_letters WHERE id=$1${lock ? " FOR UPDATE" : ""}`, [id]);
+    if (!result.rows[0]) throw new ReleaseError(404, "Release letter not found.");
+    return result.rows[0];
+  }
+  private shape(row: LetterRow, fullIc: boolean) {
+    const { template_pdf, issued_pdf, template_snapshot, ...rest } = row;
+    const document = { ...row.document, approverName: row.document.approverName ?? "", approverPosition: row.document.approverPosition ?? "", runningNumber: row.reference ?? row.document.runningNumber ?? "" };
+    return { ...rest, document: fullIc ? document : redactedDocument(document), templateVersion: template_snapshot?.version ?? null, hasIssuedPdf: row.has_issued_pdf ?? !!issued_pdf };
+  }
+  private async audit(client: Pick<PoolClient, "query">, actor: ReleaseActor, id: number, event: string, details: unknown) {
+    await client.query("INSERT INTO hse_release_letter_audit(letter_id,actor_id,actor_name,event,details) VALUES($1,$2,$3,$4,$5::jsonb)", [id, actor.id, `${actor.firstName} ${actor.lastName}`.trim(), event, JSON.stringify(details)]);
+  }
+  async list(actor: ReleaseActor, search: string, status: string, page: number) {
+    this.permit(actor, "read");
+    if (search.length > 200) throw new ReleaseError(400, "Search is too long.");
+    // ICs are neither searchable nor returned on the register surface.
+    const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+    const where = `($1='' OR reference ILIKE $2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(document->'manpower') p WHERE p->>'fullName' ILIKE $2 OR p->>'position' ILIKE $2)) AND ($3='' OR status=$3)`;
+    const parameters = [search, pattern, status];
+    const rows = await this.pool.query(`SELECT id,version,status,reference,document,template_snapshot,created_by,approved_by,approved_at,issued_by,issued_at,void_reason,created_at,updated_at,issued_pdf IS NOT NULL AS has_issued_pdf FROM hse_release_letters WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET $4`, [...parameters, (page - 1) * 25]);
+    const count = await this.pool.query(`SELECT count(*)::int AS total FROM hse_release_letters WHERE ${where}`, parameters);
+    return { letters: rows.rows.map(row => this.shape(row, false)), total: count.rows[0].total, page, pageSize: 25 };
+  }
+  async detail(actor: ReleaseActor, id: number) {
+    this.permit(actor, "read");
+    const row = await this.row(this.pool, id);
+    const history = await this.pool.query("SELECT id,actor_id,actor_name,event,details,created_at FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [id]);
+    return { ...this.shape(row, releasePermissions(actor).write), audit: history.rows };
+  }
+  async manpower(actor: ReleaseActor, search: string) {
+    this.permit(actor, "write");
+    const rows = await this.pool.query("SELECT id,name AS \"fullName\",nric AS \"icNumber\",position FROM hse_manpower_database WHERE archived_at IS NULL AND ($1='' OR name ILIKE $2) ORDER BY name,id LIMIT 50", [search, `%${search.replace(/[\\%_]/g, "\\$&")}%`]);
+    return rows.rows;
+  }
+  private async validateSources(client: PoolClient, document: ReleaseLetterDocument) {
+    const ids = [...new Set(document.manpower.map(person => person.sourceId).filter((id): id is number => id != null))];
+    if (!ids.length) return;
+    const rows = await client.query("SELECT id FROM hse_manpower_database WHERE id=ANY($1::int[])", [ids]);
+    if (rows.rowCount !== ids.length) throw new ReleaseError(400, "A selected manpower record no longer exists. Use a valid record or manual entry.");
+  }
+  async save(actor: ReleaseActor, input: unknown, id?: number, version?: number) {
+    this.permit(actor, "write");
+    const document = releaseDocument(input);
+    return this.transaction(async client => {
+      await this.validateSources(client, document);
+      // Serialize reference reservation and automatic issuance in the same order.
+      await client.query("SELECT pg_advisory_xact_lock(784930123)");
+      let row: LetterRow;
+      if (id == null) {
+        row = (await client.query("INSERT INTO hse_release_letters(document,created_by,reference) VALUES($1::jsonb,$2,$3) RETURNING *", [JSON.stringify(document), actor.id, document.runningNumber || null])).rows[0];
+        await this.audit(client, actor, row.id, "Created", { version: row.version, after: redactedDocument(document) });
+      } else {
+        const previous = await this.row(client, id, true);
+        if (previous.version !== version) throw new ReleaseError(409, "This letter changed. Reload it before saving.");
+        if (previous.status !== "Draft") throw new ReleaseError(409, "Only drafts can be edited. Return an unissued letter to Draft first.");
+        row = (await client.query("UPDATE hse_release_letters SET document=$1::jsonb,reference=$3,version=version+1,updated_at=now() WHERE id=$2 RETURNING *", [JSON.stringify(document), id, document.runningNumber || null])).rows[0];
+        await this.audit(client, actor, id, "Edited", { version: row.version, before: redactedDocument(previous.document), after: redactedDocument(document), icChangedPersonnel: document.manpower.map((p, i) => p.icNumber !== previous.document.manpower[i]?.icNumber ? i + 1 : null).filter(Boolean) });
+      }
+      return this.shape(row, true);
+    });
+  }
+  async transition(actor: ReleaseActor, id: number, action: "submit" | "approve" | "issue" | "return" | "void", version: number, reason?: string) {
+    this.permit(actor, action === "approve" || action === "issue" || action === "void" ? "approve" : "write");
+    return this.transaction(async client => {
+      if (action === "issue") await client.query("SELECT pg_advisory_xact_lock(784930123)");
+      const previous = await this.row(client, id, true);
+      if (previous.version !== version) throw new ReleaseError(409, "This letter changed. Reload it before continuing.");
+      let status: string; let event: string; let extra: Record<string, unknown> = {};
+      if (action === "submit") {
+        if (previous.status !== "Draft") throw new ReleaseError(409, "Only drafts can be submitted.");
+        status = "Pending Approval"; event = "Submitted";
+      } else if (action === "return") {
+        if (!["Pending Approval", "Approved"].includes(previous.status)) throw new ReleaseError(409, "Only pending or approved, unissued letters can return to Draft.");
+        if (previous.status === "Approved") this.permit(actor, "approve");
+        if (!reason?.trim()) throw new ReleaseError(400, "A reason is required.");
+        status = "Draft"; event = "Returned to Draft";
+        extra = { approved_by: null, approved_at: null, template_snapshot: null, template_pdf: null };
+      } else if (action === "approve") {
+        if (previous.status !== "Pending Approval") throw new ReleaseError(409, "Only pending letters can be approved.");
+        if (actor.id === previous.created_by) throw new ReleaseError(403, "A different HSE super admin must approve the letter.");
+        const config = await this.templates.config();
+        if (!config.ready) throw new TemplateUnavailable(config.blockers.join(" "));
+        const bundle = await this.templates.get(previous.document.template);
+        await renderReleaseLetter(bundle, previous.document, previous.reference, "NOT ISSUED — PREVIEW");
+        status = "Approved"; event = "Approved";
+        extra = { approved_by: actor.id, approved_at: new Date(), template_snapshot: bundle.snapshot, template_pdf: bundle.pdf };
+      } else if (action === "issue") {
+        if (previous.status !== "Approved") throw new ReleaseError(409, "Only approved letters can be issued.");
+        const bundle = { snapshot: previous.template_snapshot!, pdf: previous.template_pdf! };
+        const period = previous.document.letterDate.slice(2, 7).replace("-", "");
+        const series = bundle.snapshot.referencePrefix + (bundle.snapshot.sequenceMode === "monthly" ? `:${period}` : "");
+        let reference = previous.reference;
+        if (!reference) {
+          // Manual entries may reserve numbers in the automatic format. Skip
+          // those reservations, including voided letters, rather than reuse them.
+          do {
+            const count = await client.query("INSERT INTO hse_release_letter_counters(series,value) VALUES($1,1) ON CONFLICT(series) DO UPDATE SET value=hse_release_letter_counters.value+1 RETURNING value", [series]);
+            reference = `${bundle.snapshot.referencePrefix}-${period}_${String(count.rows[0].value).padStart(3, "0")}`;
+          } while ((await client.query("SELECT 1 FROM hse_release_letters WHERE reference=$1", [reference])).rowCount);
+        }
+        const pdf = await renderReleaseLetter(bundle, previous.document, reference);
+        status = "Issued"; event = "Issued"; extra = { reference, issued_pdf: pdf, issued_at: new Date(), issued_by: actor.id };
+      } else {
+        if (previous.status === "Voided") throw new ReleaseError(409, "This letter is already voided.");
+        if (!reason?.trim()) throw new ReleaseError(400, "A void reason is required.");
+        status = "Voided"; event = "Voided"; extra = { void_reason: reason.trim() };
+      }
+      const assignments = ["status=$1", "version=version+1", "updated_at=now()"];
+      const parameters: unknown[] = [status];
+      for (const [key, value] of Object.entries(extra)) {
+        parameters.push(key === "template_snapshot" && value ? JSON.stringify(value) : value);
+        assignments.push(`${key}=$${parameters.length}${key === "template_snapshot" ? "::jsonb" : ""}`);
+      }
+      parameters.push(id);
+      const row: LetterRow = (await client.query(`UPDATE hse_release_letters SET ${assignments.join(",")} WHERE id=$${parameters.length} RETURNING *`, parameters)).rows[0];
+      await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null });
+      return this.shape(row, true);
+    });
+  }
+  async pdf(actor: ReleaseActor, id: number, purpose: "preview" | "download" | "print") {
+    this.permit(actor, "write");
+    // The row lock makes export and void serialize: an export cannot read an
+    // unvoided snapshot after the void has already committed.
+    return this.transaction(async client => {
+      const row = await this.row(client, id, true);
+      if (purpose !== "preview" && !row.issued_pdf) throw new ReleaseError(409, "Download and print are available after issuance.");
+      let bytes: Buffer;
+      if (row.issued_pdf) bytes = row.status === "Voided" ? await watermarkIssuedPdf(row.issued_pdf, "VOIDED") : row.issued_pdf;
+      else {
+        const bundle = row.template_pdf && row.template_snapshot ? { pdf: row.template_pdf, snapshot: row.template_snapshot } : await this.templates.get(row.document.template);
+        bytes = await renderReleaseLetter(bundle, row.document, row.reference, row.status === "Voided" ? "VOIDED — NOT ISSUED" : "NOT ISSUED — PREVIEW");
+      }
+      await this.audit(client, actor, id, `PDF ${purpose}`, { version: row.version, reference: row.reference, status: row.status });
+      return { bytes, filename: `${row.reference ?? `Draft-${row.id}`}${row.status === "Voided" ? "-VOIDED" : ""}.pdf` };
+    });
+  }
+}

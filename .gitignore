@@ -52,6 +52,8 @@ Thumbs.db
 # password hashes), live session tokens, and HSE manpower NRIC numbers.
 # Never commit one; keep backups outside the repo.
 *.sql
+!lib/db/migrations/001_release_letters.sql
+!lib/db/migrations/002_release_letter_details.sql
 production_backup_*.sql
 
 # Staff export for Lenog's user import — carries emails and password hashes.

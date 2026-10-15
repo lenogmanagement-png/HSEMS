@@ -4,6 +4,7 @@ export * from "./fields";
 export * from "./hseAwarenessPrograms";
 export * from "./hseManpower";
 export * from "./hseManpowerDatabase";
+export * from "./hseReleaseLetters";
 export * from "./hseMeetings";
 export * from "./hsePpe";
 export * from "./hseReference";

@@ -1,0 +1,38 @@
+export const RELEASE_STATUSES = ["Draft", "Pending Approval", "Approved", "Issued", "Voided"] as const;
+export type ReleaseStatus = typeof RELEASE_STATUSES[number];
+export type ReleasePerson = { sourceId: number | null; fullName: string; icNumber: string; position: string };
+export type ReleaseInput = { runningNumber: string; approverName: string; approverPosition: string; letterDate: string; effectiveDate: string; effectivePeriodDays: number; manpower: ReleasePerson[] };
+export type ReleaseDocument = ReleaseInput & { validityExpiry: string; template: 1 | 2 };
+export type ReleaseAudit = { id: number; actor_name: string; event: string; details: Record<string, unknown>; created_at: string };
+export type ReleaseLetter = { id: number; version: number; status: ReleaseStatus; reference: string | null; document: ReleaseDocument; created_by: number; approved_by: number | null; approved_at: string | null; issued_at: string | null; void_reason: string | null; created_at: string; updated_at: string; templateVersion: string | null; hasIssuedPdf: boolean; audit?: ReleaseAudit[] };
+export type ReleaseConfig = { ready: boolean; databaseReady: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string; permissions: { read: boolean; write: boolean; approve: boolean }; effectivePeriodConvention: string };
+const base = "/api/hse/release-letters";
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(base + path, { credentials: "include", cache: "no-store", ...init, headers: { "content-type": "application/json", ...init?.headers } });
+  const body = response.headers.get("content-type")?.includes("application/json") ? await response.json() : null;
+  if (!response.ok) throw new Error(body?.error || `Request failed (${response.status})`);
+  if (!body) throw new Error("The Release Letter API did not return JSON. Check this environment's API routing.");
+  return body as T;
+}
+export const getReleaseConfig = () => request<ReleaseConfig>("/config");
+export const listReleaseLetters = (search: string, status: string, page: number) => request<{ letters: ReleaseLetter[]; total: number; pageSize: number }>(`?${new URLSearchParams({ search, status, page: String(page) })}`);
+export const getReleaseLetter = (id: number) => request<ReleaseLetter>(`/${id}`);
+export const searchReleaseManpower = (search: string) => request<(Omit<ReleasePerson, "sourceId"> & { id: number })[]>(`/manpower?${new URLSearchParams({ search })}`);
+export const saveReleaseLetter = (document: ReleaseInput, letter?: ReleaseLetter | null) => request<ReleaseLetter>(letter ? `/${letter.id}` : "", { method: letter ? "PATCH" : "POST", body: JSON.stringify(letter ? { document, version: letter.version } : document) });
+export const changeReleaseStatus = (letter: ReleaseLetter, action: "submit" | "approve" | "issue" | "return" | "void", reason?: string) => request<ReleaseLetter>(`/${letter.id}/transition`, { method: "POST", body: JSON.stringify({ action, version: letter.version, reason }) });
+export async function releasePdf(id: number, purpose: "preview" | "download" | "print") {
+  const response = await fetch(`${base}/${id}/pdf?purpose=${purpose}`, { credentials: "include", cache: "no-store" });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.error || "The letter PDF could not be generated.");
+  }
+  if (!response.headers.get("content-type")?.includes("application/pdf")) throw new Error("The server did not return a PDF.");
+  return response.blob();
+}
+export function releaseExpiry(date: string, days: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(days) || days < 1 || days > 3650) return "";
+  const value = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(value.getTime())) return "";
+  value.setUTCDate(value.getUTCDate() + days - 1);
+  return value.toISOString().slice(0, 10);
+}

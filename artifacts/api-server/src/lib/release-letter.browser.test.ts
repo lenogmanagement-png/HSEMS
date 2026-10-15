@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import fs from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import express from "express";
+import pg from "pg";
+import { chromium } from "playwright-core";
+import { releaseLetterRouter } from "../routes/hseReleaseLetters";
+import { ReleaseLetterService, type ReleaseActor } from "./release-letter-service";
+import { fixtures } from "./release-letter.fixtures";
+
+test("browser: navigation, personnel selection, template switching, draft persistence, submission, read-only permissions", async () => {
+  const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
+  assert.ok(connectionString);
+  const schema = `release_ui_test_${randomBytes(8).toString("hex")}`;
+  const admin = new pg.Pool({ connectionString });
+  let pool: pg.Pool | undefined;
+  let server: ReturnType<express.Express["listen"]> | undefined;
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  const actor: ReleaseActor = { id: 201, firstName: "Synthetic", lastName: "Editor", role: "hse_super_admin", status: "approved", companyType: "lenog", department: "Operation", moduleAccess: ["hse"], moduleViewOnly: [] };
+  try {
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+    pool = new pg.Pool({ connectionString, options: `-c search_path=${schema},pg_catalog` });
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/001_release_letters.sql", import.meta.url), "utf8"));
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/002_release_letter_details.sql", import.meta.url), "utf8"));
+    await pool.query("CREATE TABLE hse_manpower_database(id integer PRIMARY KEY,name text,nric text,position text,archived_at timestamptz)");
+    await pool.query("INSERT INTO hse_manpower_database VALUES(1,'SYNTHETIC DATABASE WORKER','TEST-UI-IC','Test Operator',NULL)");
+    const app = express(); app.use(express.json());
+    app.get("/api/auth/me", (_req, res) => res.json({ user: { ...actor, email: "test@example.invalid" } }));
+    app.get("/api/auth/sso/config", (_req, res) => res.json({ enabled: false, portalUrl: null }));
+    app.use((req, _res, next) => { req.user = actor as typeof req.user; next(); });
+    app.use("/api", releaseLetterRouter(new ReleaseLetterService(pool, fixtures)));
+    // Reuse the existing Vite frontend. Only /api is supplied by this isolated
+    // test server; no public HSE records or authentication sessions are changed.
+    app.use(async (req, res) => {
+      const response = await fetch(`http://127.0.0.1:24452${req.originalUrl}`);
+      res.status(response.status); res.set("Content-Type", response.headers.get("content-type") ?? "text/plain");
+      res.send(Buffer.from(await response.arrayBuffer()));
+    });
+    server = app.listen(0, "127.0.0.1");
+    await new Promise<void>(resolve => server!.once("listening", resolve));
+    const port = (server.address() as { port: number }).port;
+    browser = await chromium.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox"] });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const verifyPdf = async () => {
+      const response = await page.request.get(`http://127.0.0.1:${port}/api/hse/release-letters/1/pdf`);
+      assert.equal(response.status(), 200);
+      const extracted = spawnSync("pdftotext", ["-", "-"], { input: await response.body(), encoding: "utf8" });
+      assert.equal(extracted.status, 0);
+      for (const text of ["2026/LSB/HSE/216", "SYNTHETIC UI APPROVER", "UI HSE Manager"]) assert.ok(extracted.stdout.includes(text), text);
+    };
+    const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
+    await page.goto(`http://127.0.0.1:${port}/hse/release-letters`);
+    await page.getByRole("button", { name: "New Release Letter", exact: true }).waitFor();
+    await page.getByRole("button", { name: "HSE Admin", exact: true }).click();
+    const links = await page.locator('a[href^="/hse/"]').allTextContents();
+    assert.ok(links.findIndex(s => s.includes("Release Letters")) === links.findIndex(s => s.includes("Manpower Database")) + 1);
+    await page.getByRole("button", { name: "New Release Letter", exact: true }).click();
+    assert.equal(await page.locator('form input').first().getAttribute("id"), "release-running-number");
+    await page.getByLabel("Running Number (Reference)", { exact: true }).fill("2026/LSB/HSE/216");
+    await page.getByLabel("Approver Name", { exact: true }).fill("SYNTHETIC UI APPROVER");
+    await page.getByLabel("Approver Position/Designation", { exact: true }).fill("UI HSE Manager");
+    await page.getByLabel("Letter Date", { exact: true }).fill("2026-10-15");
+    await page.getByLabel("Effective Date", { exact: true }).fill("2026-12-31");
+    await page.getByLabel("Effective Period (calendar days)", { exact: true }).fill("2");
+    assert.equal(await page.getByLabel("Calculated Validity Expiry").inputValue(), "2027-01-01");
+    await page.getByRole("button", { name: "Select manpower", exact: true }).click();
+    await page.getByRole("button", { name: "SYNTHETIC DATABASE WORKER · Test Operator", exact: true }).click();
+    assert.equal(await page.getByLabel("Full Name 1", { exact: true }).inputValue(), "SYNTHETIC DATABASE WORKER");
+    assert.equal(await page.getByLabel("IC Number 1", { exact: true }).inputValue(), "TEST-UI-IC");
+    await page.getByRole("button", { name: "Add Manpower", exact: true }).click();
+    assert.ok(await page.getByText("Draft · Template 2 · Numbered personnel table", { exact: true }).isVisible());
+    await page.getByLabel("Full Name 2", { exact: true }).fill("SYNTHETIC MANUAL WORKER");
+    await page.getByLabel("IC Number 2", { exact: true }).fill("TEST-UI-IC-2");
+    await page.getByLabel("Position 2", { exact: true }).fill("Test Technician");
+    await page.getByRole("button", { name: "Save Draft", exact: true }).click();
+    await page.getByRole("button", { name: "Submit saved draft", exact: true }).waitFor();
+    assert.equal((await pool.query("SELECT count(*)::int n FROM hse_release_letter_counters")).rows[0].n, 0);
+    assert.equal((await pool.query("SELECT document->>'template' t FROM hse_release_letters")).rows[0].t, "2");
+    assert.equal(await page.getByRole("button", { name: "PDF Preview", exact: true }).isEnabled(), true);
+    await verifyPdf();
+    await page.reload();
+    await page.getByRole("cell", { name: "2026/LSB/HSE/216", exact: true }).waitFor();
+    await page.getByRole("button", { name: "View / Edit", exact: true }).click();
+    assert.equal(await page.getByLabel("Running Number (Reference)", { exact: true }).inputValue(), "2026/LSB/HSE/216");
+    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "SYNTHETIC UI APPROVER");
+    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "UI HSE Manager");
+    await page.getByRole("button", { name: "Remove personnel 2", exact: true }).click();
+    assert.ok(await page.getByText("Draft · Template 1 · Single manpower", { exact: true }).isVisible());
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith("/api/hse/release-letters/1") && r.request().method() === "GET"),
+      page.getByRole("button", { name: "Save Draft", exact: true }).click(),
+    ]);
+    await page.reload();
+    await page.getByRole("button", { name: "View / Edit", exact: true }).click();
+    assert.equal(await page.getByLabel("IC Number 1", { exact: true }).inputValue(), "TEST-UI-IC");
+    assert.equal(await page.getByLabel("Running Number (Reference)", { exact: true }).inputValue(), "2026/LSB/HSE/216");
+    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "SYNTHETIC UI APPROVER");
+    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "UI HSE Manager");
+    await verifyPdf();
+    await page.screenshot({ path: "/home/runner/workspace/.cache/release-letter-form.png" });
+    await page.getByRole("button", { name: "PDF Preview", exact: true }).click();
+    await page.getByTitle("Release Letter PDF", { exact: true }).waitFor();
+    await page.getByRole("dialog", { name: "Release Letter PDF Preview", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
+    // Wait for the preview's closing animation to restore editor accessibility.
+    await page.getByRole("button", { name: "Submit saved draft", exact: true }).waitFor();
+    // Exercise the same API error used by the form's save handler.
+    const saved = (await pool.query("SELECT document FROM hse_release_letters WHERE id=1")).rows[0].document;
+    const { template, validityExpiry, ...duplicateDocument } = saved;
+    const duplicate = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters`, { data: duplicateDocument });
+    assert.equal(duplicate.status(), 409);
+    assert.match((await duplicate.json()).error, /already in use/);
+    await page.getByRole("button", { name: "Submit saved draft", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await page.getByText("Pending Approval · Template 1 · Single manpower", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Approve", exact: true }).isDisabled(), true);
+    const currentVersion = (await pool.query("SELECT version FROM hse_release_letters WHERE id=1")).rows[0].version;
+    const unauthorised = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/1/transition`, { data: { action: "approve", version: currentVersion } });
+    assert.equal(unauthorised.status(), 403);
+    actor.id = 202; actor.lastName = "Reader"; actor.role = "user"; actor.moduleViewOnly = ["hse"];
+    await page.reload();
+    assert.equal(await page.getByRole("button", { name: "New Release Letter", exact: true }).isDisabled(), true);
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    assert.ok(!(await page.getByLabel("IC Number 1", { exact: true }).inputValue()).includes("TEST-UI-IC"));
+    assert.equal(await page.getByRole("button", { name: "PDF Preview", exact: true }).count(), 0);
+    const forbidden = await page.request.get(`http://127.0.0.1:${port}/api/hse/release-letters/1/pdf`);
+    assert.equal(forbidden.status(), 403);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await new Promise<void>(resolve => server ? server.close(() => resolve()) : resolve());
+    await pool?.end();
+    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.end();
+  }
+});
