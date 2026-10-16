@@ -166,7 +166,8 @@ Apply `004_release_letter_soft_delete.sql` through the migration runner to a
 verified Development target to enable deletion. The API remains compatible with
 the older schema for listing, editing, transitions and PDFs; deletion is disabled
 until both deletion metadata columns exist. The migration is additive and repeatable. Never infer that a remote workspace database is separate
-from Production. This feature has not been published.
+from Production. Inspect the target's schema and authenticated configuration
+before deciding whether the Production database needs migration.
 
 The red Delete action appears only for HSE administrators and Draft/Voided rows.
 Its confirmation includes the reference (or Draft ID), the active-register warning,
@@ -207,9 +208,54 @@ A failed listing displays "Letter count unavailable", never a fabricated zero.
 The register uses the existing ghost-style Trash2 icon beside View/Edit; personnel
 removal in the form is unchanged.
 
-Verified on the local Development API after restart: configuration and listing
-returned HTTP 200; the configured public schema had zero stored Release Letter
-rows and no deletion metadata. This does not establish the state of any other
-Development or Live database, or imply historical records were deleted. Migration
-004 has not been applied to that unconfirmed remote target; deletion is tested in
-isolated schemas and awaits database-target confirmation for normal-register use.
+### Delete-button correction verified 2026-10-16
+
+The main register already had its Delete icon, confirmation and DELETE API.
+The configured workspace database (`helium`, `public`) lacked both deletion
+columns. Configuration intentionally returned `permissions.delete=false` until
+migration 004 was applied; this hid every trash icon even for administrators.
+The existing additive migration runner has now been applied successfully to that
+configured database. Its approved super-admin account resolves to
+`databaseReady=true`, `deletionReady=true`, `permissions.delete=true`.
+The register had zero records before and after migration; no saved letters were
+removed or test letters added to the public register. No user roles were changed.
+
+The configuration query now refreshes on window focus. The setup notice also
+offers **Check availability**, so administrators can recheck after migration
+without reloading. The existing soft-delete implementation is reused throughout.
+
+Development browser acceptance uses the actual Vite listing and API/service
+against isolated PostgreSQL schemas with synthetic authenticated principals;
+it does not log into real staff accounts or exercise the external SSO provider.
+It verifies red, visible Draft/Voided trash icons, reference confirmation,
+Cancel, deletion, count refresh, persistence after reload, protected statuses,
+and administrator versus regular-user authorization. Backend tests also verify
+audit/PDF/document/reference preservation and reference-number non-reuse.
+Screenshots are generated under `.cache/release-letter-delete-*.png`.
+
+**Production handoff:** the public LIVE JavaScript at
+`https://hse-management-system.replit.app/assets/index-BxYW3e17.js` already
+contained the Delete icon, permission gate, confirmation and database-update
+notice when inspected. A missing frontend implementation is therefore not the
+observed LIVE bundle's cause. The LIVE config endpoint requires authentication
+(HTTP 401 without a session); its database migration state and current staff
+session cannot be established from that public bundle. The workspace database
+must not be assumed to be the LIVE database.
+
+1. On the verified Production database, check whether both `deleted_at` and
+   `deleted_by` exist on the resolved `hse_release_letters` table. If missing,
+   apply the existing additive migration runner above (or migration 004 alone
+   in a transaction when migrations 001–003 are already installed). Preserve
+   all existing tables and data; do not use schema reset/import commands.
+2. Publish the prepared frontend correction using the existing Replit publishing
+   flow. The existing DELETE backend requires no duplicate endpoint. A frontend
+   redeployment alone cannot fix missing database columns.
+3. Sign in on LIVE as an approved `super_admin` or `hse_super_admin`, check config
+   for `deletionReady=true` and `permissions.delete=true`, and verify a designated
+   test Draft and Voided letter show the icons. Check Cancel and Confirm Delete,
+   audit retention and updated count, then verify regular users cannot delete
+   and protected statuses have no icons. Use test records, not existing letters.
+
+LIVE was not modified or republished during this correction. Production database
+verification and publishing of the configuration-refresh change remain pending;
+Development success does not establish LIVE success.

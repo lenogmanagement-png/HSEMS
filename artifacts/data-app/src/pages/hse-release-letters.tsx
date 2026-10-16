@@ -31,7 +31,7 @@ export default function ReleaseLettersPage() {
   const [reason, setReason] = useState(""); const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
-  const config = useQuery({ queryKey: ["release-config", user?.id], queryFn: getReleaseConfig });
+  const config = useQuery({ queryKey: ["release-config", user?.id], queryFn: getReleaseConfig, staleTime: 0, refetchOnWindowFocus: true });
   const register = useQuery({ queryKey: ["release-letters", user?.id, search, status, page], queryFn: () => listReleaseLetters(search, status, page), enabled: config.data?.databaseReady === true });
   const canWrite = config.data?.permissions.write === true; const canApprove = config.data?.permissions.approve === true;
   const canDelete = config.data?.permissions.delete === true;
@@ -107,7 +107,7 @@ export default function ReleaseLettersPage() {
     {config.isLoading && <p className="text-sm">Checking module availability…</p>}
     {config.isError && <div role="alert" className="border border-destructive rounded-lg p-4 text-sm">{config.error.message}<Button variant="outline" className="ml-3" onClick={() => config.refetch()}>Retry</Button></div>}
     {config.data && !config.data.databaseReady && <div role="alert" className="border border-destructive rounded-lg p-4 text-sm">Release Letter database setup has not been applied in this environment.</div>}
-    {canApprove && config.data?.deletionReady === false && <p role="status" className="text-sm text-muted-foreground">Release Letter deletion requires a database update in this environment. Existing letters remain available.</p>}
+    {canApprove && config.data?.deletionReady === false && <div role="status" className="text-sm text-muted-foreground">Release Letter deletion requires a database update in this environment. Existing letters remain available.<Button variant="outline" size="sm" className="ml-3" disabled={config.isFetching} onClick={() => config.refetch()}>Check availability</Button></div>}
     {config.data && !config.data.ready && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm"><strong>PDF generation unavailable.</strong> {config.data.blockers.join(" ")}</div>}
     {config.data?.referencePrefix && <p className="text-xs text-muted-foreground">Automatic reference format: {config.data.referencePrefix}-YYMM_XXX · {config.data.sequenceMode === "monthly" ? "Monthly" : "Continuous"} running sequence · allocated on issuance.</p>}
     <Card><CardContent className="p-4 space-y-4"><div className="flex flex-wrap gap-3"><div className="relative flex-1 min-w-56"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Search release letters" className="pl-9" placeholder="Reference, full name or position…" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></div><select aria-label="Filter by letter status" className="rounded-md border bg-background px-3 text-sm" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">All statuses</option>{RELEASE_STATUSES.map(s => <option key={s}>{s}</option>)}</select></div>
