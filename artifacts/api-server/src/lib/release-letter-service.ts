@@ -10,14 +10,15 @@ export type ReleaseActor = { id: number; firstName: string; lastName: string; ro
 export function releasePermissions(user: ReleaseActor) {
   const administrator = user.role === "super_admin" || user.role === "hse_super_admin";
   const read = user.id > 0 && user.status === "approved" && (administrator || user.moduleAccess == null || user.moduleAccess.includes("hse") || (user.companyType === "lenog" && user.department === "Operation"));
-  return { read, write: read && (administrator || !user.moduleViewOnly?.includes("hse")), delete: read && administrator, approve: read && administrator };
+  const write = read && (administrator || !user.moduleViewOnly?.includes("hse"));
+  return { read, write, delete: write, approve: read && administrator };
 }
 type LetterRow = { id: number; version: number; status: string; reference: string | null; document: ReleaseLetterDocument; template_snapshot: TemplateBundle["snapshot"] | null; template_pdf: Buffer | null; issued_pdf: Buffer | null; has_issued_pdf?: boolean; created_by: number; approved_by: number | null; approved_at: Date | null; issued_by: number | null; issued_at: Date | null; void_reason: string | null; created_at: Date; updated_at: Date };
 
 export class ReleaseLetterService {
   constructor(private pool: Pick<Pool, "connect" | "query">, private templates: TemplateProvider) {}
   private permit(actor: ReleaseActor, action: "read" | "write" | "approve" | "delete") {
-    if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "delete" ? "Deleting and restoring Release Letters require an HSE administrator." : action === "approve" ? "Approval and issuance require an HSE super admin." : "You do not have permission for this action.");
+    if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "delete" ? "Deleting Release Letters requires HSE write/edit access." : action === "approve" ? "Approval and issuance require an HSE super admin." : "You do not have permission for this action.");
   }
   private async deletionSchema(client: Pick<PoolClient, "query"> = this.pool) {
     // Use the relation resolved by this connection's search_path. Do not cache:
@@ -124,7 +125,7 @@ export class ReleaseLetterService {
   }
   // Recovery retains the original status, documents and reference reservation.
   async restore(actor: ReleaseActor, id: number, version: number) {
-    this.permit(actor, "delete");
+    if (!releasePermissions(actor).approve) throw new ReleaseError(403, "Restoring Release Letters requires an HSE administrator.");
     return this.transaction(async client => {
       await this.requireDeletionSchema(client);
       const previous = await this.row(client, id, true, true);

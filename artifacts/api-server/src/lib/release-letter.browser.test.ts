@@ -196,7 +196,14 @@ test("browser: navigation, personnel selection, template switching, draft persis
     const voidDummy = await createDummy("TEST-UI-DELETE-002");
     const voidResponse = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/${voidDummy.id}/transition`, { data: { action: "void", version: voidDummy.version, reason: "Synthetic dummy" } });
     assert.equal(voidResponse.status(), 200);
+    // Exercise the main register as an ordinary HSE editor, without an admin role.
+    actor.id = 202; actor.lastName = "Editor"; actor.role = "user";
     await page.reload();
+    const editorConfig = await page.request.get(`http://127.0.0.1:${port}/api/hse/release-letters/config`);
+    const editorPermissions = (await editorConfig.json()).permissions;
+    assert.equal(editorPermissions.write, true);
+    assert.equal(editorPermissions.delete, true);
+    assert.equal(editorPermissions.approve, false);
     const dummyRow = page.getByRole("row").filter({ hasText: "TEST-UI-DELETE-001" });
     const voidRow = page.getByRole("row").filter({ hasText: "TEST-UI-DELETE-002" });
     for (const row of [dummyRow, voidRow]) {
@@ -212,17 +219,20 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await page.reload();
     await dummyRow.getByRole("button", { name: "Delete", exact: true }).waitFor({ state: "visible" });
     assert.ok(await voidRow.getByRole("button", { name: "Delete", exact: true }).isVisible());
-    actor.role = "hse_super_admin";
+    actor.role = "user";
+    await page.reload();
+    await dummyRow.getByRole("button", { name: "Delete", exact: true }).waitFor({ state: "visible" });
     await dummyRow.getByRole("button", { name: "Delete", exact: true }).click();
     const deletion = page.getByRole("dialog", { name: "Delete Release Letter", exact: true });
     assert.ok(await deletion.getByText("TEST-UI-DELETE-001", { exact: true }).isVisible());
     await page.screenshot({ path: "/home/runner/workspace/.cache/release-letter-delete-confirmation.png" });
-    assert.ok(await deletion.getByText("Are you sure you want to delete this Release Letter? This action will remove it from the active register.", { exact: false }).isVisible());
+    assert.ok(await deletion.getByText("Are you sure you want to delete this Release Letter?", { exact: false }).isVisible());
     await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
     assert.equal((await pool.query("SELECT deleted_at FROM hse_release_letters WHERE id=$1", [dummy.id])).rows[0].deleted_at, null);
     await dummyRow.getByRole("button", { name: "Delete", exact: true }).click();
     await deletion.getByRole("button", { name: "Confirm Delete", exact: true }).click();
     await dummyRow.waitFor({ state: "detached" });
+    assert.equal((await pool.query("SELECT deleted_by FROM hse_release_letters WHERE id=$1", [dummy.id])).rows[0].deleted_by, actor.id);
     await page.getByText("2 letters · Page 1", { exact: true }).waitFor();
     await voidRow.getByRole("button", { name: "Delete", exact: true }).click();
     await deletion.getByRole("button", { name: "Confirm Delete", exact: true }).click();
@@ -230,15 +240,15 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await page.getByText("1 letters · Page 1", { exact: true }).waitFor();
     await page.reload();
     assert.equal(await page.getByRole("button", { name: "Delete", exact: true }).count(), 0);
-    // Keep an eligible draft in the register to verify the regular-user UI gate.
+    // Keep an eligible draft to verify editor visibility and the view-only gate.
     const regularDummy = await createDummy("TEST-UI-REGULAR-001");
     actor.id = 202; actor.lastName = "Editor"; actor.role = "user";
     await page.reload();
     await page.getByRole("row").filter({ hasText: "TEST-UI-REGULAR-001" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "New Release Letter", exact: true }).isEnabled(), true);
-    assert.equal(await page.getByRole("button", { name: "Delete", exact: true }).count(), 0);
-    const editorDelete = await page.request.delete(`http://127.0.0.1:${port}/api/hse/release-letters/${regularDummy.id}`, { data: { version: regularDummy.version } });
-    assert.equal(editorDelete.status(), 403);
+    await page.getByRole("row").filter({ hasText: "TEST-UI-REGULAR-001" }).getByRole("button", { name: "Delete", exact: true }).waitFor({ state: "visible" });
+    const editorProtectedDelete = await page.request.delete(`http://127.0.0.1:${port}/api/hse/release-letters/1`, { data: { version: protectedVersion } });
+    assert.equal(editorProtectedDelete.status(), 409);
     actor.id = 202; actor.lastName = "Reader"; actor.role = "user"; actor.moduleViewOnly = ["hse"];
     await page.reload();
     await page.getByRole("row").filter({ hasText: "TEST-UI-REGULAR-001" }).waitFor();

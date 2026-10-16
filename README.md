@@ -89,8 +89,8 @@ the Manpower Database, automatic single/multiple template selection, status
 filtering, name/reference search, optimistic edit locking, and append-only audit
 history. ICs are masked in registers/audits and for view-only users; full ICs and
 PDFs require HSE edit access. HSE super admins approve, issue and void. A creator
-cannot approve their own letter. Issued/voided records cannot be edited. Only approved accounts with the
-`super_admin` or `hse_super_admin` role may soft-delete Draft or Voided letters.
+cannot approve their own letter. Issued/voided records cannot be edited. Approved accounts with Release Letter write/edit access may soft-delete Draft
+or Voided letters. Read-only users cannot delete.
 Pending Approval, Approved and Issued letters cannot be deleted.
 
 Apply only the new module's additive migration to the intended database:
@@ -169,8 +169,9 @@ until both deletion metadata columns exist. The migration is additive and repeat
 from Production. Inspect the target's schema and authenticated configuration
 before deciding whether the Production database needs migration.
 
-The red Delete action appears only for HSE administrators and Draft/Voided rows.
-Its confirmation includes the reference (or Draft ID), the active-register warning,
+The red Delete action appears for HSE users with Release Letter write/edit access
+and Draft/Voided rows. Its confirmation includes the reference (or Draft ID),
+"Are you sure you want to delete this Release Letter?",
 Cancel and Confirm Delete. Deletion locks the row, validates its current status and
 version, records `deleted_at`/`deleted_by`, increments its version and appends an
 immutable Deleted audit event in one transaction. Normal lists, search, filters,
@@ -233,29 +234,22 @@ and administrator versus regular-user authorization. Backend tests also verify
 audit/PDF/document/reference preservation and reference-number non-reuse.
 Screenshots are generated under `.cache/release-letter-delete-*.png`.
 
-**Production handoff:** the public LIVE JavaScript at
-`https://hse-management-system.replit.app/assets/index-BxYW3e17.js` already
-contained the Delete icon, permission gate, confirmation and database-update
-notice when inspected. A missing frontend implementation is therefore not the
-observed LIVE bundle's cause. The LIVE config endpoint requires authentication
-(HTTP 401 without a session); its database migration state and current staff
-session cannot be established from that public bundle. The workspace database
-must not be assumed to be the LIVE database.
+**Current Production handoff — editor deletion:** authenticated LIVE API values
+reported by the user confirm `databaseReady=true`, `deletionReady=true`,
+`permissions.write=true`, and `permissions.delete=false`. The blocking condition
+was the backend administrator-only deletion predicate, not database readiness.
+Deletion now uses the existing write/edit predicate. Approval, issuance, voiding,
+approver configuration and recovery retain their existing administrator rules.
+No new role, permission setting, table, migration or endpoint is needed.
 
-1. On the verified Production database, check whether both `deleted_at` and
-   `deleted_by` exist on the resolved `hse_release_letters` table. If missing,
-   apply the existing additive migration runner above (or migration 004 alone
-   in a transaction when migrations 001–003 are already installed). Preserve
-   all existing tables and data; do not use schema reset/import commands.
-2. Publish the prepared frontend correction using the existing Replit publishing
-   flow. The existing DELETE backend requires no duplicate endpoint. A frontend
-   redeployment alone cannot fix missing database columns.
-3. Sign in on LIVE as an approved `super_admin` or `hse_super_admin`, check config
-   for `deletionReady=true` and `permissions.delete=true`, and verify a designated
-   test Draft and Voided letter show the icons. Check Cancel and Confirm Delete,
-   audit retention and updated count, then verify regular users cannot delete
-   and protected statuses have no icons. Use test records, not existing letters.
+Publish the updated API and frontend together through the existing Replit flow.
+Then reload the LIVE register as the same HSE editor and confirm configuration
+returns `permissions.delete=true`. Draft and Voided rows must show red trash icons
+beside View/Edit and View; Pending Approval, Approved and Issued rows must not.
+Verify Cancel, Confirm Delete, table/count refresh and audit retention using
+explicitly designated test records. View-only users must receive HTTP 403 on
+DELETE requests. Development browser tests cover these behaviors with isolated
+synthetic records; they do not establish LIVE success.
 
-LIVE was not modified or republished during this correction. Production database
-verification and publishing of the configuration-refresh change remain pending;
-Development success does not establish LIVE success.
+This correction does not modify or republish LIVE or alter its database schema.
+The changed backend permission rule requires publication before it affects LIVE.

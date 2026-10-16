@@ -34,6 +34,10 @@ test("release document validation, dates and permissions", () => {
   assert.throws(() => releaseDocument({ ...input(), manpower: [] }));
   assert.throws(() => releaseDocument({ ...input(), manpower: [input().manpower[0], input().manpower[0]] }));
   assert.equal(releasePermissions(reader).write, false);
+  assert.equal(releasePermissions(author).delete, true);
+  assert.equal(releasePermissions(author).approve, false);
+  assert.equal(releasePermissions(reader).delete, false);
+  assert.equal(releasePermissions(outsider).delete, false);
   assert.equal(releasePermissions(outsider).read, false);
   assert.equal(releasePermissions({ ...approver, status: "rejected" }).read, false);
   assert.equal(releasePermissions({ ...approver, id: 0 }).read, false);
@@ -389,18 +393,20 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
     await t.test("soft deletion enforces roles and statuses, preserves history and supports recovery", async () => {
       const document = { ...input(), runningNumber: "TEST-DELETE-2610_001" };
       let draft = await service.save(author, document);
-      for (const user of [author, reader, outsider, { ...approver, status: "pending" }, { ...approver, role: "dc_super_admin" }]) {
+      assert.equal((await service.config(author)).permissions.delete, true);
+      for (const user of [reader, outsider, { ...approver, status: "pending" }, { ...outsider, role: "dc_super_admin" }, { ...author, id: 0 }]) {
         await assert.rejects(service.remove(user, draft.id, draft.version), { status: 403 });
         await assert.rejects(service.restore(user, draft.id, draft.version), { status: 403 });
       }
-      await assert.rejects(service.remove(approver, draft.id, draft.version + 1), { status: 409 });
+      await assert.rejects(service.restore(author, draft.id, draft.version), { status: 403 });
+      await assert.rejects(service.remove(author, draft.id, draft.version + 1), { status: 409 });
       const before = (await pool!.query("SELECT * FROM hse_release_letters WHERE id=$1", [draft.id])).rows[0];
       const counters = (await pool!.query("SELECT * FROM hse_release_letter_counters ORDER BY series")).rows;
       const total = (await service.list(author, "", "", 1)).total;
-      const results = await Promise.allSettled([service.remove(approver, draft.id, draft.version), service.remove(approver, draft.id, draft.version)]);
+      const results = await Promise.allSettled([service.remove(author, draft.id, draft.version), service.remove(author, draft.id, draft.version)]);
       assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
       const deleted = (await pool!.query("SELECT * FROM hse_release_letters WHERE id=$1", [draft.id])).rows[0];
-      assert.ok(deleted.deleted_at); assert.equal(deleted.deleted_by, approver.id);
+      assert.ok(deleted.deleted_at); assert.equal(deleted.deleted_by, author.id);
       for (const key of ["document", "reference", "status", "issued_pdf", "template_pdf", "created_at"]) assert.deepEqual(deleted[key], before[key]);
       assert.equal((await service.list(author, "", "", 1)).total, total - 1);
       assert.equal((await service.list(author, document.runningNumber, "Draft", 1)).total, 0);
@@ -413,16 +419,17 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       draft = await service.restore(approver, draft.id, deleted.version);
       assert.equal((await service.detail(author, draft.id)).reference, document.runningNumber);
       const audit = (await service.detail(approver, draft.id)).audit;
-      assert.ok(audit.some(e => e.event === "Deleted" && e.actor_id === approver.id));
+      assert.ok(audit.some(e => e.event === "Deleted" && e.actor_id === author.id));
       assert.ok(audit.some(e => e.event === "Restored"));
       await assert.rejects(service.restore(approver, draft.id, draft.version), { status: 409 });
       for (const action of ["submit", "approve", "issue"] as const) {
         draft = await service.transition(action === "submit" ? author : approver, draft.id, action, draft.version);
         await assert.rejects(service.remove(approver, draft.id, draft.version), { status: 409 });
+        await assert.rejects(service.remove(author, draft.id, draft.version), { status: 409 });
       }
       draft = await service.transition(approver, draft.id, "void", draft.version, "Synthetic deletion test");
       const issued = (await pool!.query("SELECT issued_pdf FROM hse_release_letters WHERE id=$1", [draft.id])).rows[0].issued_pdf;
-      await service.remove(approver, draft.id, draft.version);
+      await service.remove(author, draft.id, draft.version);
       const voided = (await pool!.query("SELECT * FROM hse_release_letters WHERE id=$1", [draft.id])).rows[0];
       assert.deepEqual(voided.issued_pdf, issued);
       assert.equal((await service.list(author, document.runningNumber, "Voided", 1)).total, 0);
