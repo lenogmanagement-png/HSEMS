@@ -12,6 +12,7 @@ try {
   await client.query(await fs.readFile(new URL("../lib/db/migrations/001_release_letters.sql", import.meta.url), "utf8"));
   await client.query(await fs.readFile(new URL("../lib/db/migrations/002_release_letter_details.sql", import.meta.url), "utf8"));
   await client.query(await fs.readFile(new URL("../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
+  await client.query(await fs.readFile(new URL("../lib/db/migrations/004_release_letter_soft_delete.sql", import.meta.url), "utf8"));
   await client.query("COMMIT");
   console.log("Release Letter additive migration applied successfully.");
 } catch (error) {

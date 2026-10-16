@@ -21,9 +21,13 @@ export const hseReleaseLettersTable = pgTable("hse_release_letters", {
   issuedBy: integer("issued_by"),
   issuedAt: timestamp("issued_at", { withTimezone: true }),
   voidReason: text("void_reason"),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  deletedBy: integer("deleted_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [
+  check("release_letter_soft_delete", sql`(${table.deletedAt} IS NULL AND ${table.deletedBy} IS NULL) OR (${table.deletedAt} IS NOT NULL AND ${table.deletedBy} IS NOT NULL AND ${table.status} IN ('Draft','Voided'))`),
+  index("hse_release_letters_active_date_idx").on(table.createdAt.desc(), table.id.desc()).where(sql`${table.deletedAt} IS NULL`),
   check("hse_release_letters_version_check", sql`${table.version} > 0`),
   check("hse_release_letters_status_check", sql`${table.status} IN ('Draft','Pending Approval','Approved','Issued','Voided')`),
   check("release_letter_issuance", sql`(${table.issuedAt} IS NULL AND ${table.issuedPdf} IS NULL AND ${table.status} <> 'Issued') OR (${table.reference} IS NOT NULL AND ${table.issuedAt} IS NOT NULL AND ${table.issuedPdf} IS NOT NULL AND ${table.status} IN ('Issued','Voided'))`),

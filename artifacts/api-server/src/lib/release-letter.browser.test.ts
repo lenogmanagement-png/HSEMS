@@ -30,6 +30,7 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text,company_type text,status text,position text)");
     await pool.query("INSERT INTO users VALUES(301,'Dwayne','SYNTHETIC UI APPROVER','lenog','approved','UI HSE Manager')");
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/004_release_letter_soft_delete.sql", import.meta.url), "utf8"));
     const app = express(); app.use(express.json());
     app.get("/api/auth/me", (_req, res) => res.json({ user: { ...actor, email: "test@example.invalid" } }));
     app.get("/api/auth/sso/config", (_req, res) => res.json({ enabled: false, portalUrl: null }));
@@ -157,10 +158,43 @@ test("browser: navigation, personnel selection, template switching, draft persis
     const currentVersion = (await pool.query("SELECT version FROM hse_release_letters WHERE id=1")).rows[0].version;
     const unauthorised = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/1/transition`, { data: { action: "approve", version: currentVersion } });
     assert.equal(unauthorised.status(), 403);
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    assert.equal(await page.getByRole("button", { name: "Delete", exact: true }).count(), 0);
+    const protectedDelete = await page.request.delete(`http://127.0.0.1:${port}/api/hse/release-letters/1`, { data: { version: currentVersion } });
+    assert.equal(protectedDelete.status(), 409);
+    const createDummy = async (reference: string) => {
+      const response = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters`, { data: { ...duplicateDocument, runningNumber: reference } });
+      assert.equal(response.status(), 201); return response.json();
+    };
+    const dummy = await createDummy("TEST-UI-DELETE-001");
+    const voidDummy = await createDummy("TEST-UI-DELETE-002");
+    const voidResponse = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/${voidDummy.id}/transition`, { data: { action: "void", version: voidDummy.version, reason: "Synthetic dummy" } });
+    assert.equal(voidResponse.status(), 200);
+    await page.reload();
+    const dummyRow = page.getByRole("row").filter({ hasText: "TEST-UI-DELETE-001" });
+    await dummyRow.getByRole("button", { name: "Delete", exact: true }).click();
+    const deletion = page.getByRole("dialog", { name: "Delete Release Letter", exact: true });
+    assert.ok(await deletion.getByText("TEST-UI-DELETE-001", { exact: true }).isVisible());
+    assert.ok(await deletion.getByText("Are you sure you want to delete this Release Letter? This action will remove it from the active register.", { exact: false }).isVisible());
+    await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+    assert.equal((await pool.query("SELECT deleted_at FROM hse_release_letters WHERE id=$1", [dummy.id])).rows[0].deleted_at, null);
+    await dummyRow.getByRole("button", { name: "Delete", exact: true }).click();
+    await deletion.getByRole("button", { name: "Confirm Delete", exact: true }).click();
+    await dummyRow.waitFor({ state: "detached" });
+    await page.getByText("2 letters · Page 1", { exact: true }).waitFor();
+    const voidRow = page.getByRole("row").filter({ hasText: "TEST-UI-DELETE-002" });
+    await voidRow.getByRole("button", { name: "Delete", exact: true }).click();
+    await deletion.getByRole("button", { name: "Confirm Delete", exact: true }).click();
+    await voidRow.waitFor({ state: "detached" });
+    await page.getByText("1 letters · Page 1", { exact: true }).waitFor();
+    await page.reload();
+    assert.equal(await page.getByRole("button", { name: "Delete", exact: true }).count(), 0);
+    // Keep an eligible draft in the register to verify the regular-user UI gate.
+    const regularDummy = await createDummy("TEST-UI-REGULAR-001");
     actor.id = 202; actor.lastName = "Reader"; actor.role = "user"; actor.moduleViewOnly = ["hse"];
     await page.reload();
     assert.equal(await page.getByRole("button", { name: "New Release Letter", exact: true }).isDisabled(), true);
-    await page.getByRole("button", { name: "View", exact: true }).click();
+    await page.getByRole("button", { name: "View", exact: true }).first().click();
     assert.ok(!(await page.getByLabel("IC Number 1", { exact: true }).inputValue()).includes("TEST-UI-IC"));
     assert.equal(await page.getByRole("button", { name: "Preview PDF", exact: true }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Approver Settings", exact: true }).count(), 0);
@@ -168,6 +202,9 @@ test("browser: navigation, personnel selection, template switching, draft persis
     assert.equal(forbiddenSettings.status(), 403);
     const forbidden = await page.request.get(`http://127.0.0.1:${port}/api/hse/release-letters/1/pdf`);
     assert.equal(forbidden.status(), 403);
+    assert.equal(await page.getByRole("button", { name: "Delete", exact: true }).count(), 0);
+    const forbiddenDelete = await page.request.delete(`http://127.0.0.1:${port}/api/hse/release-letters/${regularDummy.id}`, { data: { version: regularDummy.version } });
+    assert.equal(forbiddenDelete.status(), 403);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

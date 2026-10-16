@@ -10,14 +10,14 @@ export type ReleaseActor = { id: number; firstName: string; lastName: string; ro
 export function releasePermissions(user: ReleaseActor) {
   const administrator = user.role === "super_admin" || user.role === "hse_super_admin";
   const read = user.id > 0 && user.status === "approved" && (administrator || user.moduleAccess == null || user.moduleAccess.includes("hse") || (user.companyType === "lenog" && user.department === "Operation"));
-  return { read, write: read && (administrator || !user.moduleViewOnly?.includes("hse")), approve: read && administrator };
+  return { read, write: read && (administrator || !user.moduleViewOnly?.includes("hse")), delete: read && administrator, approve: read && administrator };
 }
 type LetterRow = { id: number; version: number; status: string; reference: string | null; document: ReleaseLetterDocument; template_snapshot: TemplateBundle["snapshot"] | null; template_pdf: Buffer | null; issued_pdf: Buffer | null; has_issued_pdf?: boolean; created_by: number; approved_by: number | null; approved_at: Date | null; issued_by: number | null; issued_at: Date | null; void_reason: string | null; created_at: Date; updated_at: Date };
 
 export class ReleaseLetterService {
   constructor(private pool: Pick<Pool, "connect" | "query">, private templates: TemplateProvider) {}
-  private permit(actor: ReleaseActor, action: "read" | "write" | "approve") {
-    if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "approve" ? "Approval and issuance require an HSE super admin." : "You do not have permission for this action.");
+  private permit(actor: ReleaseActor, action: "read" | "write" | "approve" | "delete") {
+    if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "delete" ? "Deleting and restoring Release Letters require an HSE administrator." : action === "approve" ? "Approval and issuance require an HSE super admin." : "You do not have permission for this action.");
   }
   private async approvers(client: Pick<PoolClient, "query"> = this.pool, includeInactive = false) {
     const result = await client.query(`SELECT id,code,name,position,user_id AS "userId",active,version
@@ -66,8 +66,8 @@ export class ReleaseLetterService {
     }
     finally { client.release(); }
   }
-  private async row(client: Pick<PoolClient, "query">, id: number, lock = false): Promise<LetterRow> {
-    const result = await client.query(`SELECT * FROM hse_release_letters WHERE id=$1${lock ? " FOR UPDATE" : ""}`, [id]);
+  private async row(client: Pick<PoolClient, "query">, id: number, lock = false, includeDeleted = false): Promise<LetterRow> {
+    const result = await client.query(`SELECT * FROM hse_release_letters WHERE id=$1${includeDeleted ? "" : " AND deleted_at IS NULL"}${lock ? " FOR UPDATE" : ""}`, [id]);
     if (!result.rows[0]) throw new ReleaseError(404, "Release letter not found.");
     return result.rows[0];
   }
@@ -84,7 +84,7 @@ export class ReleaseLetterService {
     if (search.length > 200) throw new ReleaseError(400, "Search is too long.");
     // ICs are neither searchable nor returned on the register surface.
     const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
-    const where = `($1='' OR reference ILIKE $2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(document->'manpower') p WHERE p->>'fullName' ILIKE $2 OR p->>'position' ILIKE $2)) AND ($3='' OR status=$3)`;
+    const where = `deleted_at IS NULL AND ($1='' OR reference ILIKE $2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(document->'manpower') p WHERE p->>'fullName' ILIKE $2 OR p->>'position' ILIKE $2)) AND ($3='' OR status=$3)`;
     const parameters = [search, pattern, status];
     const rows = await this.pool.query(`SELECT id,version,status,reference,document,template_snapshot,created_by,approved_by,approved_at,issued_by,issued_at,void_reason,created_at,updated_at,issued_pdf IS NOT NULL AS has_issued_pdf FROM hse_release_letters WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET $4`, [...parameters, (page - 1) * 25]);
     const count = await this.pool.query(`SELECT count(*)::int AS total FROM hse_release_letters WHERE ${where}`, parameters);
@@ -95,6 +95,29 @@ export class ReleaseLetterService {
     const row = await this.row(this.pool, id);
     const history = await this.pool.query("SELECT id,actor_id,actor_name,event,details,created_at FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [id]);
     return { ...this.shape(row, releasePermissions(actor).write), audit: history.rows };
+  }
+  async remove(actor: ReleaseActor, id: number, version: number) {
+    this.permit(actor, "delete");
+    return this.transaction(async client => {
+      const previous = await this.row(client, id, true);
+      if (previous.version !== version) throw new ReleaseError(409, "This letter changed. Reload it before deleting.");
+      if (!["Draft", "Voided"].includes(previous.status)) throw new ReleaseError(409, "Only Draft or Voided Release Letters can be deleted.");
+      const result = await client.query("UPDATE hse_release_letters SET deleted_at=now(),deleted_by=$2,version=version+1,updated_at=now() WHERE id=$1 RETURNING version", [id, actor.id]);
+      await this.audit(client, actor, id, "Deleted", { version: result.rows[0].version, reference: previous.reference, status: previous.status });
+      return { id, deleted: true };
+    });
+  }
+  // Recovery retains the original status, documents and reference reservation.
+  async restore(actor: ReleaseActor, id: number, version: number) {
+    this.permit(actor, "delete");
+    return this.transaction(async client => {
+      const previous = await this.row(client, id, true, true);
+      if (previous.version !== version) throw new ReleaseError(409, "This letter changed. Reload it before restoring.");
+      const result = await client.query("UPDATE hse_release_letters SET deleted_at=NULL,deleted_by=NULL,version=version+1,updated_at=now() WHERE id=$1 AND deleted_at IS NOT NULL RETURNING *", [id]);
+      if (!result.rowCount) throw new ReleaseError(409, "This letter is not deleted.");
+      await this.audit(client, actor, id, "Restored", { version: result.rows[0].version, reference: previous.reference, status: previous.status });
+      return this.shape(result.rows[0], true);
+    });
   }
   async manpower(actor: ReleaseActor, search: string) {
     this.permit(actor, "write");

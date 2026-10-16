@@ -100,7 +100,7 @@ test("verified template manifests support and require both signature fields", as
   }
 });
 
-test("migration runner applies 001–003 atomically and preserves existing approvers on repeat", async () => {
+test("migration runner applies 001–004 atomically and preserves existing approvers on repeat", async () => {
   const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
   assert.ok(connectionString, "An isolated test schema requires a configured development PostgreSQL connection");
   const schema = `release_runner_test_${randomBytes(8).toString("hex")}`;
@@ -152,6 +152,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
     await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text,company_type text,status text,position text)");
     await pool.query(`INSERT INTO users VALUES(301,'Dwayne Marshall','Labangka','lenog','pending','Account Title'),(302,'Muhammad Fa''iq Aim Bin','Jusnih','other','pending',NULL)`);
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/004_release_letter_soft_delete.sql", import.meta.url), "utf8"));
     const service = new ReleaseLetterService(pool, fixtures);
     let letter = await service.save(author, input());
     await t.test("draft persists across service instances and consumes no number", async () => {
@@ -289,7 +290,8 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
     await t.test("automatic numbering skips manually reserved automatic references", async () => {
       const provider: TemplateProvider = { config: fixtures.config, get: async type => { const bundle = await fixture(type); bundle.snapshot.referencePrefix = "TEST-SKIP"; return bundle; } };
       const skipService = new ReleaseLetterService(pool!, provider);
-      await skipService.save(author, { ...input(), runningNumber: "TEST-SKIP-2610_001" });
+      const reserved = await skipService.save(author, { ...input(), runningNumber: "TEST-SKIP-2610_001" });
+      await skipService.remove(approver, reserved.id, reserved.version);
       let row = await skipService.save(author, input());
       row = await skipService.transition(author, row.id, "submit", row.version);
       row = await skipService.transition(approver, row.id, "approve", row.version);
@@ -338,6 +340,53 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       await assert.rejects(service.save(author, { ...input(), approverRecordId: 2 }), /active/);
       assert.equal((await service.config(author)).approvers.length, 1);
       assert.equal((await service.detail(author, saved.id)).document.approverName, "Muhammad Fa'iq Aim Bin Jusnih");
+    });
+    await t.test("soft deletion enforces roles and statuses, preserves history and supports recovery", async () => {
+      const document = { ...input(), runningNumber: "TEST-DELETE-2610_001" };
+      let draft = await service.save(author, document);
+      for (const user of [author, reader, outsider, { ...approver, status: "pending" }, { ...approver, role: "dc_super_admin" }]) {
+        await assert.rejects(service.remove(user, draft.id, draft.version), { status: 403 });
+        await assert.rejects(service.restore(user, draft.id, draft.version), { status: 403 });
+      }
+      await assert.rejects(service.remove(approver, draft.id, draft.version + 1), { status: 409 });
+      const before = (await pool!.query("SELECT * FROM hse_release_letters WHERE id=$1", [draft.id])).rows[0];
+      const counters = (await pool!.query("SELECT * FROM hse_release_letter_counters ORDER BY series")).rows;
+      const total = (await service.list(author, "", "", 1)).total;
+      const results = await Promise.allSettled([service.remove(approver, draft.id, draft.version), service.remove(approver, draft.id, draft.version)]);
+      assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+      const deleted = (await pool!.query("SELECT * FROM hse_release_letters WHERE id=$1", [draft.id])).rows[0];
+      assert.ok(deleted.deleted_at); assert.equal(deleted.deleted_by, approver.id);
+      for (const key of ["document", "reference", "status", "issued_pdf", "template_pdf", "created_at"]) assert.deepEqual(deleted[key], before[key]);
+      assert.equal((await service.list(author, "", "", 1)).total, total - 1);
+      assert.equal((await service.list(author, document.runningNumber, "Draft", 1)).total, 0);
+      await assert.rejects(service.detail(author, draft.id), { status: 404 });
+      await assert.rejects(service.pdf(approver, draft.id, "preview"), { status: 404 });
+      await assert.rejects(service.save(author, input(), draft.id, deleted.version), { status: 404 });
+      await assert.rejects(service.transition(approver, draft.id, "submit", deleted.version), { status: 404 });
+      await assert.rejects(service.save(author, document), /already in use/);
+      await assert.rejects(service.restore(approver, draft.id, draft.version), { status: 409 });
+      draft = await service.restore(approver, draft.id, deleted.version);
+      assert.equal((await service.detail(author, draft.id)).reference, document.runningNumber);
+      const audit = (await service.detail(approver, draft.id)).audit;
+      assert.ok(audit.some(e => e.event === "Deleted" && e.actor_id === approver.id));
+      assert.ok(audit.some(e => e.event === "Restored"));
+      await assert.rejects(service.restore(approver, draft.id, draft.version), { status: 409 });
+      for (const action of ["submit", "approve", "issue"] as const) {
+        draft = await service.transition(action === "submit" ? author : approver, draft.id, action, draft.version);
+        await assert.rejects(service.remove(approver, draft.id, draft.version), { status: 409 });
+      }
+      draft = await service.transition(approver, draft.id, "void", draft.version, "Synthetic deletion test");
+      const issued = (await pool!.query("SELECT issued_pdf FROM hse_release_letters WHERE id=$1", [draft.id])).rows[0].issued_pdf;
+      await service.remove(approver, draft.id, draft.version);
+      const voided = (await pool!.query("SELECT * FROM hse_release_letters WHERE id=$1", [draft.id])).rows[0];
+      assert.deepEqual(voided.issued_pdf, issued);
+      assert.equal((await service.list(author, document.runningNumber, "Voided", 1)).total, 0);
+      await assert.rejects(service.save(author, document), /already in use/);
+      await pool!.query(await fs.readFile(new URL("../../../../lib/db/migrations/004_release_letter_soft_delete.sql", import.meta.url), "utf8"));
+      assert.deepEqual((await pool!.query("SELECT * FROM hse_release_letters WHERE id=$1", [draft.id])).rows[0], voided);
+      const restored = await service.restore({ ...approver, role: "super_admin" }, draft.id, voided.version);
+      assert.equal(restored.status, "Voided");
+      assert.deepEqual((await pool!.query("SELECT * FROM hse_release_letter_counters ORDER BY series")).rows, counters);
     });
     await t.test("repeat migration preserves legacy documents and issued PDF bytes", async () => {
       const { runningNumber, approverName, approverPosition, ...legacyInput } = input();

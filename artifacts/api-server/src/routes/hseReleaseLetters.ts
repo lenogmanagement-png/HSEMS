@@ -38,6 +38,14 @@ export function releaseLetterRouter(service: ReleaseLetterService) {
     const body = z.object({ version: z.number().int().positive(), document: z.unknown() }).strict().parse(req.body);
     res.json(await service.save(req.user!, body.document, id(req), body.version));
   }));
+  router.delete(`${base}/:id`, handle(async (req, res) => {
+    const body = z.object({ version: z.number().int().positive() }).strict().parse(req.body);
+    res.json(await service.remove(req.user!, id(req), body.version));
+  }));
+  router.post(`${base}/:id/restore`, handle(async (req, res) => {
+    const body = z.object({ version: z.number().int().positive() }).strict().parse(req.body);
+    res.json(await service.restore(req.user!, id(req), body.version));
+  }));
   router.post(`${base}/:id/transition`, handle(async (req, res) => {
     const body = z.object({ action: z.enum(["submit", "approve", "issue", "return", "void"]), version: z.number().int().positive(), reason: z.string().trim().max(2000).optional() }).strict().parse(req.body);
     res.json(await service.transition(req.user!, id(req), body.action, body.version, body.reason));

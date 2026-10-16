@@ -89,7 +89,9 @@ the Manpower Database, automatic single/multiple template selection, status
 filtering, name/reference search, optimistic edit locking, and append-only audit
 history. ICs are masked in registers/audits and for view-only users; full ICs and
 PDFs require HSE edit access. HSE super admins approve, issue and void. A creator
-cannot approve their own letter. Issued/voided records cannot be edited or deleted.
+cannot approve their own letter. Issued/voided records cannot be edited. Only approved accounts with the
+`super_admin` or `hse_super_admin` role may soft-delete Draft or Voided letters.
+Pending Approval, Approved and Issued letters cannot be deleted.
 
 Apply only the new module's additive migration to the intended database:
 
@@ -97,8 +99,9 @@ Apply only the new module's additive migration to the intended database:
 node scripts/migrate-release-letters.mjs
 ```
 
-This creates the three Release Letter tables, module indexes and immutable-audit
-trigger without changing existing HSE records. It does not run on server startup.
+This applies migrations 001–004, creating Release Letter tables, indexes and the
+immutable-audit trigger and adding nullable deletion metadata. Existing letters,
+PDFs, documents, references and counters are preserved. It does not run on server startup.
 Apply the same migration to production only after verifying the production target
 and before deploying this module; never assume the workspace database is production.
 
@@ -156,3 +159,39 @@ on port 24452, then run:
 ```bash
 pnpm --filter @workspace/api-server run test:release-letters:browser
 ```
+
+### Release Letter soft deletion and recovery
+
+Apply `004_release_letter_soft_delete.sql` through the migration runner to a
+verified Development target before running the updated API. The migration is
+additive and repeatable. Never infer that a remote workspace database is separate
+from Production. This feature has not been published.
+
+The red Delete action appears only for HSE administrators and Draft/Voided rows.
+Its confirmation includes the reference (or Draft ID), the active-register warning,
+Cancel and Confirm Delete. Deletion locks the row, validates its current status and
+version, records `deleted_at`/`deleted_by`, increments its version and appends an
+immutable Deleted audit event in one transaction. Normal lists, search, filters,
+counts, detail, editing, transitions and PDF routes exclude deleted records.
+References remain reserved and automatic issuance skips deleted reservations.
+
+Recovery is supported through an administrator-only API, without a new register
+screen. An authorized database administrator can locate a deleted record using:
+
+```sql
+SELECT id, reference, status, version, deleted_at, deleted_by
+FROM hse_release_letters WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC;
+```
+
+With an authenticated HSE administrator session, send
+`POST /api/hse/release-letters/:id/restore` with JSON `{"version": <current version>}`.
+Recovery validates the version, retains the original status/reference/documents,
+clears deletion metadata and appends a Restored audit event atomically. Do not
+remove audit events or change references to recover records.
+
+Validation: backend tests cover all protected statuses, unauthorized roles,
+stale/concurrent requests, immutable audit retention, PDF/document preservation,
+recovery, repeat migration and reference-number non-reuse. The browser regression
+uses a synthetic isolated schema and exercises confirmation, Cancel, Draft/Voided
+deletion, table/count refresh, persistence after reload and regular-user restrictions.
+No existing register records are deleted by these tests.
