@@ -7,6 +7,8 @@ const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
 }, "Use a valid calendar date");
 export const releaseLetterInput = z.object({
   runningNumber: z.string().trim().max(120).regex(/^$|^[A-Z0-9][A-Z0-9/_-]*$/, "Use uppercase letters, numbers, slashes, hyphens or underscores for the reference").default(""),
+  approverRecordId: z.number().int().positive().nullable().optional(),
+  approverId: z.number().int().positive().nullable().optional(),
   approverName: z.string().trim().max(200).default(""),
   approverPosition: z.string().trim().max(150).default(""),
   letterDate: calendarDate,

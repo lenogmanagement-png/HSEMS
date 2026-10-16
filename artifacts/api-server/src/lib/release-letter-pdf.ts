@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { PDFDocument, StandardFonts, rgb, degrees } from "pdf-lib";
 import { z } from "zod/v4";
 import { ARTIFACT_ROOT } from "./paths";
+import { checkConverter, docxBundle, renderDocx } from "./release-letter-docx";
 import type { ReleaseLetterDocument } from "./release-letter-document";
 
 const field = z.object({ key: z.enum(["reference", "letterDate", "effectiveDate", "effectivePeriod", "validityExpiry", "fullName", "icNumber", "position", "approverName", "approverPosition"]), page: z.number().int().min(0), x: z.number().min(0), y: z.number().min(0), width: z.number().positive(), fontSize: z.number().min(8).max(16).default(11) });
@@ -16,16 +17,17 @@ const manifestSchema = z.object({
   effectivePeriodConvention: z.literal("inclusive_calendar_days"),
   templates: z.object({ "1": template, "2": template }),
 });
-export type TemplateSnapshot = z.infer<typeof template> & { mainPageCount: number; continuationPage?: number; verifiedBy: string; verifiedAt: string; referencePrefix: string; sequenceMode: "continuous" | "monthly" };
+export type TemplateSnapshot = z.infer<typeof template> & { format?: "docx-v1"; mainPageCount: number; continuationPage?: number; verifiedBy: string; verifiedAt: string; referencePrefix: string; sequenceMode: "continuous" | "monthly" };
 export type TemplateBundle = { snapshot: TemplateSnapshot; pdf: Buffer };
 export interface TemplateProvider {
-  config(): Promise<{ ready: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string }>;
+  config(): Promise<{ ready: boolean; blockers: string[]; requiresRunningNumber?: boolean; referencePrefix?: string; sequenceMode?: string }>;
   get(type: 1 | 2): Promise<TemplateBundle>;
 }
 export class TemplateUnavailable extends Error {}
 
 export class OfficialTemplateProvider implements TemplateProvider {
-  constructor(private directory = path.join(ARTIFACT_ROOT, "release-letter-templates")) {}
+  constructor(private directory = path.resolve(ARTIFACT_ROOT, "../../server/templates/release-letters")) {}
+  private async legacy() { return fs.access(path.join(this.directory, "manifest.json")).then(() => true, () => false); }
   private async read() {
     try { return manifestSchema.parse(JSON.parse(await fs.readFile(path.join(this.directory, "manifest.json"), "utf8"))); }
     catch { throw new TemplateUnavailable("Original Release Letter Templates 1 and 2, the official reference code, and a verified template manifest are required."); }
@@ -39,12 +41,17 @@ export class OfficialTemplateProvider implements TemplateProvider {
   }
   async config() {
     try {
+      if (!await this.legacy()) {
+        await this.get(1); await this.get(2); await checkConverter();
+        return { ready: true, blockers: [], requiresRunningNumber: true };
+      }
       const m = await this.read();
       await this.get(1); await this.get(2);
       return { ready: true, blockers: [], referencePrefix: m.referencePrefix, sequenceMode: m.sequenceMode };
-    } catch { return { ready: false, blockers: ["Official Templates 1 and 2 and their verified reference numbering configuration are not installed."] }; }
+    } catch (error) { return { ready: false, blockers: [(error as Error).message] }; }
   }
   async get(type: 1 | 2): Promise<TemplateBundle> {
+    if (!await this.legacy()) return docxBundle(this.directory, type);
     const m = await this.read(); const t = m.templates[String(type) as "1" | "2"];
     const required = ["reference", "letterDate", "effectiveDate", "effectivePeriod", "validityExpiry", "approverName", "approverPosition", ...(type === 1 ? ["fullName", "icNumber", "position"] : [])];
     if (required.some(key => !t.fields.some(f => f.key === key))) throw new TemplateUnavailable("The verified template must map every required letter field separately");
@@ -70,6 +77,10 @@ export class OfficialTemplateProvider implements TemplateProvider {
 }
 
 export async function renderReleaseLetter(bundle: TemplateBundle, document: ReleaseLetterDocument, reference: string | null, watermark?: string): Promise<Buffer> {
+  if (bundle.snapshot.format === "docx-v1") {
+    const bytes = await renderDocx(bundle, document, reference);
+    return watermark ? watermarkIssuedPdf(bytes, watermark) : bytes;
+  }
   for (const key of ["approverName", "approverPosition"] as const) {
     if (document[key] && !bundle.snapshot.fields.some(f => f.key === key)) {
       throw new TemplateUnavailable("The approved template needs an approver name and position mapping in its signature section. Return the letter to Draft and approve it with the updated template.");

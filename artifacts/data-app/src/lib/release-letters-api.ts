@@ -1,11 +1,12 @@
 export const RELEASE_STATUSES = ["Draft", "Pending Approval", "Approved", "Issued", "Voided"] as const;
 export type ReleaseStatus = typeof RELEASE_STATUSES[number];
 export type ReleasePerson = { sourceId: number | null; fullName: string; icNumber: string; position: string };
-export type ReleaseInput = { runningNumber: string; approverName: string; approverPosition: string; letterDate: string; effectiveDate: string; effectivePeriodDays: number; manpower: ReleasePerson[] };
+export type ReleaseInput = { approverRecordId?: number | null; approverId?: number | null; runningNumber: string; approverName: string; approverPosition: string; letterDate: string; effectiveDate: string; effectivePeriodDays: number; manpower: ReleasePerson[] };
 export type ReleaseDocument = ReleaseInput & { validityExpiry: string; template: 1 | 2 };
 export type ReleaseAudit = { id: number; actor_name: string; event: string; details: Record<string, unknown>; created_at: string };
 export type ReleaseLetter = { id: number; version: number; status: ReleaseStatus; reference: string | null; document: ReleaseDocument; created_by: number; approved_by: number | null; approved_at: string | null; issued_at: string | null; void_reason: string | null; created_at: string; updated_at: string; templateVersion: string | null; hasIssuedPdf: boolean; audit?: ReleaseAudit[] };
-export type ReleaseConfig = { ready: boolean; databaseReady: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string; permissions: { read: boolean; write: boolean; approve: boolean }; effectivePeriodConvention: string };
+export type ReleaseApprover = { id: number; code: string; name: string; position: string; userId: number | null; active: boolean; version: number };
+export type ReleaseConfig = { approversReady: boolean; approvers: ReleaseApprover[]; ready: boolean; databaseReady: boolean; requiresRunningNumber?: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string; permissions: { read: boolean; write: boolean; approve: boolean }; effectivePeriodConvention: string };
 const base = "/api/hse/release-letters";
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(base + path, { credentials: "include", cache: "no-store", ...init, headers: { "content-type": "application/json", ...init?.headers } });
@@ -36,3 +37,13 @@ export function releaseExpiry(date: string, days: number): string {
   value.setUTCDate(value.getUTCDate() + days - 1);
   return value.toISOString().slice(0, 10);
 }
+
+export async function previewReleasePdf(document: ReleaseInput) {
+  const response = await fetch(`${base}/preview`, { method: "POST", credentials: "include", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(document) });
+  if (!response.ok) { const error = await response.json().catch(() => null); throw new Error(error?.error || "Draft preview failed."); }
+  if (!response.headers.get("content-type")?.includes("application/pdf")) throw new Error("The server did not return a PDF.");
+  return response.blob();
+}
+
+export const getReleaseApprovers = () => request<ReleaseApprover[]>("/approvers");
+export const updateReleaseApprover = (approver: ReleaseApprover) => request<ReleaseApprover[]>(`/approvers/${approver.id}`, { method: "PATCH", body: JSON.stringify({ name: approver.name, position: approver.position, active: approver.active, version: approver.version }) });

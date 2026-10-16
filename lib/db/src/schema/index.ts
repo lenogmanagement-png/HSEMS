@@ -26,3 +26,5 @@ export * from "./ssoIdentities";
 export * from "./subDepartments";
 export * from "./uaucReports";
 export * from "./users";
+
+export * from "./hseReleaseLetterApprovers";

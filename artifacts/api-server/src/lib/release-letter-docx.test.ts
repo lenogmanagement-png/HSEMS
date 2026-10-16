@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { randomBytes } from "node:crypto";
+import pg from "pg";
+import { ReleaseLetterService, type ReleaseActor } from "./release-letter-service";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import PizZip from "pizzip";
+import { PDFDocument } from "pdf-lib";
+import { ARTIFACT_ROOT } from "./paths";
+import { OfficialTemplateProvider, renderReleaseLetter } from "./release-letter-pdf";
+import { releaseDocument } from "./release-letter-document";
+
+const directory = path.resolve(ARTIFACT_ROOT, "../../server/templates/release-letters");
+test("uploaded LENOG originals: mapping, untouched package parts, conversion and table expansion", async () => {
+  const provider = new OfficialTemplateProvider();
+  const output = path.join(ARTIFACT_ROOT, "release-letter-samples");
+  await fs.mkdir(output, { recursive: true });
+  for (const count of [1, 2, 35]) {
+    const type = count === 1 ? 1 : 2;
+    const name = type === 1 ? "single-manpower.docx" : "mulitple-manpower.docx";
+    const before = await fs.readFile(path.join(directory, name));
+    const bundle = await provider.get(type);
+    const original = new PizZip(before); const working = new PizZip(bundle.pdf);
+    for (const entry of Object.keys(original.files)) if (entry !== "word/document.xml" && !original.files[entry].dir) assert.deepEqual(working.file(entry)!.asNodeBuffer(), original.file(entry)!.asNodeBuffer(), entry);
+    assert.ok(working.file("word/document.xml")!.asText().includes("{approverName}"));
+    const document = releaseDocument({ runningNumber: `SAMPLE/2026/${count}`, letterDate: "2026-10-16", effectiveDate: "2026-12-31", effectivePeriodDays: 2, approverName: "SAMPLE APPROVER", approverPosition: "Sample Designation", manpower: Array.from({ length: count }, (_, i) => ({ fullName: `SAMPLE WORKER ${i + 1} & Co`, icNumber: `SAMPLE-IC-${i + 1}`, position: "Sample Technician", sourceId: null })) });
+    const pdf = await renderReleaseLetter(bundle, document, document.runningNumber, "DRAFT - NOT ISSUED");
+    const loaded = await PDFDocument.load(pdf); assert.ok(loaded.getPageCount() >= 1);
+    loaded.getPages().forEach(p => { assert.ok(Math.abs(p.getWidth() - 595.28) < 3); assert.ok(Math.abs(p.getHeight() - 841.89) < 3); });
+    if (count === 35) assert.ok(loaded.getPageCount() > 1);
+    const extracted = execFileSync("pdftotext", ["-", "-"], { input: pdf }).toString();
+    for (const value of [document.runningNumber, "16/10/2026", "31/12/2026", "01/01/2027", "2 calendar days", "SAMPLE APPROVER", "Sample Designation", `SAMPLE WORKER ${count} & Co`, `SAMPLE-IC-${count}`, "Lenog Sdn. Bhd."]) assert.ok(extracted.includes(value), value);
+    assert.ok(!extracted.includes("one (1) month"));
+    assert.ok(!/\{(?:reference|fullName|approverName)\}/.test(extracted));
+    assert.deepEqual(await fs.readFile(path.join(directory, name)), before);
+    await fs.writeFile(path.join(output, `${count === 1 ? "single" : count === 2 ? "multiple" : "multiple-35"}-DRAFT.pdf`), pdf);
+  }
+});
+test("missing required DOCX names are actionable and never replaced", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "lenog-missing-"));
+  try {
+    const provider = new OfficialTemplateProvider(directory);
+    await assert.rejects(provider.get(1), /single-manpower.docx/);
+    await assert.rejects(provider.get(2), /multiple-manpower.docx/);
+    assert.equal((await provider.config()).ready, false);
+  } finally { await fs.rm(directory, { recursive: true, force: true }); }
+});
+
+test("DOCX saved records: approval snapshot, regeneration and immutable issued exports", async () => {
+  const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
+  assert.ok(connectionString, "Development database is required for isolated integration tests");
+  const schema = `release_docx_test_${randomBytes(8).toString("hex")}`;
+  const admin = new pg.Pool({ connectionString }); let pool: pg.Pool | undefined;
+  const author: ReleaseActor = { id: 901, firstName: "Sample", lastName: "Author", role: "hse_super_admin", companyType: "lenog", department: "Operation", status: "approved", moduleAccess: ["hse"], moduleViewOnly: [] };
+  const approver: ReleaseActor = { ...author, id: 902, lastName: "Approver" };
+  try {
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+    pool = new pg.Pool({ connectionString, options: `-c search_path=${schema},pg_catalog` });
+    for (const name of ["001_release_letters.sql", "002_release_letter_details.sql"]) await pool.query(await fs.readFile(path.resolve(ARTIFACT_ROOT, "../../lib/db/migrations", name), "utf8"));
+    await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text,company_type text,status text,position text)");
+    await pool.query("INSERT INTO users VALUES(903,'Dwayne','Sample','lenog','approved','Sample Manager'),(904,'Faiq','Sample','lenog','approved','Sample Director')");
+    await pool.query(await fs.readFile(path.resolve(ARTIFACT_ROOT, "../../lib/db/migrations/003_release_letter_approvers.sql"), "utf8"));
+    const service = new ReleaseLetterService(pool, new OfficialTemplateProvider());
+    assert.equal((await service.config(author)).ready, true);
+    for (const count of [1, 2]) {
+      const input = { runningNumber: `SAMPLE/DB/${count}`, letterDate: "2026-10-16", effectiveDate: "2026-10-17", effectivePeriodDays: 10, approverRecordId: count === 1 ? 1 : 2, manpower: Array.from({ length: count }, (_, i) => ({ fullName: `SAMPLE SAVED WORKER ${i + 1}`, icNumber: `SAMPLE-SAVED-IC-${i + 1}`, position: "Sample Technician", sourceId: null })) };
+      let letter = await service.save(author, input);
+      assert.equal(letter.document.approverPosition, count === 1 ? "Chief Project Officer" : "Assistant Operation Manager");
+      const preview = await service.pdf(author, letter.id, "preview");
+      await fs.mkdir(path.join(ARTIFACT_ROOT, "release-letter-samples"), { recursive: true });
+      await fs.writeFile(path.join(ARTIFACT_ROOT, "release-letter-samples", count === 1 ? "approver-dwayne-DRAFT.pdf" : "approver-faiq-DRAFT.pdf"), preview.bytes);
+      assert.ok(execFileSync("pdftotext", ["-", "-"], { input: preview.bytes }).toString().includes(`SAMPLE SAVED WORKER ${count}`));
+      await assert.rejects(service.pdf(author, letter.id, "download"), /after issuance/);
+      letter = await service.transition(author, letter.id, "submit", letter.version);
+      letter = await service.transition(approver, letter.id, "approve", letter.version);
+      assert.ok(letter.templateVersion?.startsWith("docx-v1-"));
+      // An approved record can render from its saved DOCX even without source templates.
+      const unavailable: ReleaseLetterService = new ReleaseLetterService(pool, new OfficialTemplateProvider("/nonexistent-sample-templates"));
+      assert.ok((await unavailable.pdf(author, letter.id, "preview")).bytes.length > 1000);
+      letter = await unavailable.transition(approver, letter.id, "issue", letter.version);
+      const download: { bytes: Buffer; filename: string } = await unavailable.pdf(author, letter.id, "download");
+      assert.deepEqual((await unavailable.pdf(author, letter.id, "print")).bytes, download.bytes);
+      const extracted = execFileSync("pdftotext", ["-", "-"], { input: download.bytes }).toString();
+      assert.ok(extracted.includes(input.runningNumber));
+      assert.ok(extracted.includes(count === 1 ? "Dwayne Marshall Labangka" : "Muhammad Fa'iq Aim Bin Jusnih"));
+      assert.ok(extracted.includes(count === 1 ? "Chief Project Officer" : "Assistant Operation Manager"));
+      assert.equal(letter.document.approverRecordId, count === 1 ? 1 : 2);
+      assert.ok(!extracted.includes("DRAFT - NOT ISSUED"));
+      assert.equal((await new ReleaseLetterService(pool, new OfficialTemplateProvider()).detail(author, letter.id)).status, "Issued");
+    }
+  } finally {
+    await pool?.end(); await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.end();
+  }
+});

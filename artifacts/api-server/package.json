@@ -9,10 +9,12 @@
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:release-letters": "tsx --test src/lib/release-letter.test.ts",
-    "test:release-letters:browser": "tsx --test src/lib/release-letter.browser.test.ts"
+    "test:release-letters:browser": "tsx --test src/lib/release-letter.browser.test.ts",
+    "test:release-letters:docx": "tsx --test src/lib/release-letter-docx.test.ts"
   },
   "dependencies": {
     "@workspace/db": "workspace:*",
+    "@xmldom/xmldom": "^0.9.12",
     "cookie-parser": "^1.4.7",
     "cors": "^2",
     "drizzle-orm": "catalog:",
@@ -23,6 +25,7 @@
     "pg": "8.23.0",
     "pino": "^9",
     "pino-http": "^10",
+    "pizzip": "^3.3.0",
     "zod": "catalog:"
   },
   "devDependencies": {

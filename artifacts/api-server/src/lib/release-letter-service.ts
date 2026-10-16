@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { z } from "zod/v4";
 import { releaseDocument, redactedDocument, type ReleaseLetterDocument } from "./release-letter-document";
 import { renderReleaseLetter, watermarkIssuedPdf, TemplateUnavailable, type TemplateProvider, type TemplateBundle } from "./release-letter-pdf";
 
@@ -18,10 +19,39 @@ export class ReleaseLetterService {
   private permit(actor: ReleaseActor, action: "read" | "write" | "approve") {
     if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "approve" ? "Approval and issuance require an HSE super admin." : "You do not have permission for this action.");
   }
+  private async approvers(client: Pick<PoolClient, "query"> = this.pool, includeInactive = false) {
+    const result = await client.query(`SELECT id,code,name,position,user_id AS "userId",active,version
+      FROM hse_release_letter_approvers WHERE ($1 OR active) ORDER BY id`, [includeInactive]);
+    return result.rows as { id: number; code: string; name: string; position: string; userId: number | null; active: boolean; version: number }[];
+  }
+  async manageApprovers(actor: ReleaseActor) {
+    this.permit(actor, "approve");
+    return this.approvers(this.pool, true);
+  }
+  async updateApprover(actor: ReleaseActor, id: number, input: unknown) {
+    this.permit(actor, "approve");
+    const value = z.object({ name: z.string().trim().min(1).max(200), position: z.string().trim().min(1).max(150), active: z.boolean(), version: z.number().int().positive() }).strict().parse(input);
+    const updated = await this.pool.query(`UPDATE hse_release_letter_approvers
+      SET name=$1,position=$2,active=$3,version=version+1,updated_by=$4,updated_at=now()
+      WHERE id=$5 AND version=$6 RETURNING id`, [value.name, value.position, value.active, actor.id, id, value.version]);
+    if (!updated.rowCount) throw new ReleaseError(409, "This approver changed or no longer exists. Reload the approver settings before saving.");
+    return this.approvers(this.pool, true);
+  }
+  private async resolveApprover(document: ReleaseLetterDocument, client: Pick<PoolClient, "query"> = this.pool) {
+    if (!document.approverRecordId && !document.approverId) return document; // Historical manual snapshots remain readable.
+    const options = await this.approvers(client);
+    const approver = document.approverRecordId
+      ? options.find(p => p.id === document.approverRecordId)
+      : options.find(p => p.userId === document.approverId);
+    // An unmatched historical Users ID is retained for reading; new configured selections must be valid.
+    if (!approver && !document.approverRecordId) return document;
+    if (!approver) throw new ReleaseError(400, "Select an active Release Letter approver from the configured options.");
+    return { ...document, approverRecordId: approver.id, approverId: approver.userId, approverName: approver.name, approverPosition: approver.position };
+  }
   async config(actor: ReleaseActor) {
     this.permit(actor, "read");
-    const check = await this.pool.query("SELECT to_regclass('hse_release_letters') IS NOT NULL AS ready");
-    return { ...await this.templates.config(), databaseReady: check.rows[0].ready, permissions: releasePermissions(actor), effectivePeriodConvention: "inclusive_calendar_days" };
+    const check = await this.pool.query("SELECT to_regclass('hse_release_letters') IS NOT NULL AS ready, to_regclass('hse_release_letter_approvers') IS NOT NULL AS approvers_ready");
+    return { ...await this.templates.config(), approversReady: check.rows[0].approvers_ready, approvers: check.rows[0].approvers_ready ? await this.approvers() : [], databaseReady: check.rows[0].ready, permissions: releasePermissions(actor), effectivePeriodConvention: "inclusive_calendar_days" };
   }
   private async transaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
@@ -79,7 +109,7 @@ export class ReleaseLetterService {
   }
   async save(actor: ReleaseActor, input: unknown, id?: number, version?: number) {
     this.permit(actor, "write");
-    const document = releaseDocument(input);
+    const document = await this.resolveApprover(releaseDocument(input));
     return this.transaction(async client => {
       await this.validateSources(client, document);
       // Serialize reference reservation and automatic issuance in the same order.
@@ -120,12 +150,18 @@ export class ReleaseLetterService {
         const config = await this.templates.config();
         if (!config.ready) throw new TemplateUnavailable(config.blockers.join(" "));
         const bundle = await this.templates.get(previous.document.template);
-        await renderReleaseLetter(bundle, previous.document, previous.reference, "NOT ISSUED — PREVIEW");
+        const document = await this.resolveApprover(previous.document, client);
+        if (bundle.snapshot.format === "docx-v1") {
+          if (!previous.reference) throw new ReleaseError(400, "Enter a Running Number before approval. Automatic numbering has not been configured for the uploaded DOCX templates.");
+          if (!document.approverRecordId) throw new ReleaseError(400, "Select a configured Release Letter approver before approval.");
+        }
+        await renderReleaseLetter(bundle, document, previous.reference, "DRAFT - NOT ISSUED");
         status = "Approved"; event = "Approved";
-        extra = { approved_by: actor.id, approved_at: new Date(), template_snapshot: bundle.snapshot, template_pdf: bundle.pdf };
+        extra = { document, approved_by: actor.id, approved_at: new Date(), template_snapshot: bundle.snapshot, template_pdf: bundle.pdf };
       } else if (action === "issue") {
         if (previous.status !== "Approved") throw new ReleaseError(409, "Only approved letters can be issued.");
         const bundle = { snapshot: previous.template_snapshot!, pdf: previous.template_pdf! };
+        if (bundle.snapshot.format === "docx-v1" && !previous.reference) throw new ReleaseError(400, "Enter a Running Number before approval. Automatic numbering has not been configured for the uploaded DOCX templates.");
         const period = previous.document.letterDate.slice(2, 7).replace("-", "");
         const series = bundle.snapshot.referencePrefix + (bundle.snapshot.sequenceMode === "monthly" ? `:${period}` : "");
         let reference = previous.reference;
@@ -147,14 +183,19 @@ export class ReleaseLetterService {
       const assignments = ["status=$1", "version=version+1", "updated_at=now()"];
       const parameters: unknown[] = [status];
       for (const [key, value] of Object.entries(extra)) {
-        parameters.push(key === "template_snapshot" && value ? JSON.stringify(value) : value);
-        assignments.push(`${key}=$${parameters.length}${key === "template_snapshot" ? "::jsonb" : ""}`);
+        parameters.push((key === "template_snapshot" || key === "document") && value ? JSON.stringify(value) : value);
+        assignments.push(`${key}=$${parameters.length}${(key === "template_snapshot" || key === "document") ? "::jsonb" : ""}`);
       }
       parameters.push(id);
       const row: LetterRow = (await client.query(`UPDATE hse_release_letters SET ${assignments.join(",")} WHERE id=$${parameters.length} RETURNING *`, parameters)).rows[0];
       await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null });
       return this.shape(row, true);
     });
+  }
+  async preview(actor: ReleaseActor, input: unknown) {
+    this.permit(actor, "write");
+    const document = await this.resolveApprover(releaseDocument(input));
+    return renderReleaseLetter(await this.templates.get(document.template), document, document.runningNumber || null, "DRAFT - NOT ISSUED");
   }
   async pdf(actor: ReleaseActor, id: number, purpose: "preview" | "download" | "print") {
     this.permit(actor, "write");
@@ -167,7 +208,7 @@ export class ReleaseLetterService {
       if (row.issued_pdf) bytes = row.status === "Voided" ? await watermarkIssuedPdf(row.issued_pdf, "VOIDED") : row.issued_pdf;
       else {
         const bundle = row.template_pdf && row.template_snapshot ? { pdf: row.template_pdf, snapshot: row.template_snapshot } : await this.templates.get(row.document.template);
-        bytes = await renderReleaseLetter(bundle, row.document, row.reference, row.status === "Voided" ? "VOIDED — NOT ISSUED" : "NOT ISSUED — PREVIEW");
+        bytes = await renderReleaseLetter(bundle, row.document, row.reference, row.status === "Voided" ? "VOIDED - NOT ISSUED" : "DRAFT - NOT ISSUED");
       }
       await this.audit(client, actor, id, `PDF ${purpose}`, { version: row.version, reference: row.reference, status: row.status });
       return { bytes, filename: `${row.reference ?? `Draft-${row.id}`}${row.status === "Voided" ? "-VOIDED" : ""}.pdf` };

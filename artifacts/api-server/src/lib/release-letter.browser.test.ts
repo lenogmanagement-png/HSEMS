@@ -26,6 +26,9 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/002_release_letter_details.sql", import.meta.url), "utf8"));
     await pool.query("CREATE TABLE hse_manpower_database(id integer PRIMARY KEY,name text,nric text,position text,archived_at timestamptz)");
     await pool.query("INSERT INTO hse_manpower_database VALUES(1,'SYNTHETIC DATABASE WORKER','TEST-UI-IC','Test Operator',NULL)");
+    await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text,company_type text,status text,position text)");
+    await pool.query("INSERT INTO users VALUES(301,'Dwayne','SYNTHETIC UI APPROVER','lenog','approved','UI HSE Manager')");
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
     const app = express(); app.use(express.json());
     app.get("/api/auth/me", (_req, res) => res.json({ user: { ...actor, email: "test@example.invalid" } }));
     app.get("/api/auth/sso/config", (_req, res) => res.json({ enabled: false, portalUrl: null }));
@@ -43,12 +46,12 @@ test("browser: navigation, personnel selection, template switching, draft persis
     const port = (server.address() as { port: number }).port;
     browser = await chromium.launch({ executablePath: "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox"] });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-    const verifyPdf = async () => {
+    const verifyPdf = async (name = "Dwayne Marshall Labangka", position = "Chief Project Officer") => {
       const response = await page.request.get(`http://127.0.0.1:${port}/api/hse/release-letters/1/pdf`);
       assert.equal(response.status(), 200);
       const extracted = spawnSync("pdftotext", ["-", "-"], { input: await response.body(), encoding: "utf8" });
       assert.equal(extracted.status, 0);
-      for (const text of ["2026/LSB/HSE/216", "SYNTHETIC UI APPROVER", "UI HSE Manager"]) assert.ok(extracted.stdout.includes(text), text);
+      for (const text of ["2026/LSB/HSE/216", name, position]) assert.ok(extracted.stdout.includes(text), text);
     };
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${port}/hse/release-letters`);
@@ -56,11 +59,28 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await page.getByRole("button", { name: "HSE Admin", exact: true }).click();
     const links = await page.locator('a[href^="/hse/"]').allTextContents();
     assert.ok(links.findIndex(s => s.includes("Release Letters")) === links.findIndex(s => s.includes("Manpower Database")) + 1);
+    await page.getByRole("button", { name: "Approver Settings", exact: true }).click();
+    await page.locator('#approver-settings-position-1').fill("Updated Chief Project Officer");
+    await Promise.all([
+      page.waitForResponse(r => r.url().includes("/api/hse/release-letters/config") && r.status() === 200),
+      page.getByRole("button", { name: "Save approver", exact: true }).first().click(),
+    ]);
+    await page.locator('#approver-settings-position-1').fill("Chief Project Officer");
+    await Promise.all([
+      page.waitForResponse(r => r.url().includes("/api/hse/release-letters/config") && r.status() === 200),
+      page.getByRole("button", { name: "Save approver", exact: true }).first().click(),
+    ]);
+    await page.getByRole("dialog", { name: "Release Letter Approver Settings", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "New Release Letter", exact: true }).click();
     assert.equal(await page.locator('form input').first().getAttribute("id"), "release-running-number");
     await page.getByLabel("Running Number (Reference)", { exact: true }).fill("2026/LSB/HSE/216");
-    await page.getByLabel("Approver Name", { exact: true }).fill("SYNTHETIC UI APPROVER");
-    await page.getByLabel("Approver Position/Designation", { exact: true }).fill("UI HSE Manager");
+    assert.equal(await page.getByText("No configured approvers are available.", { exact: false }).count(), 0);
+    const approverNames = await page.locator('#release-approver-name option').allTextContents();
+    assert.ok(approverNames.includes("Dwayne Marshall Labangka"));
+    assert.ok(approverNames.includes("Muhammad Fa'iq Aim Bin Jusnih"));
+    await page.getByLabel("Approver Name", { exact: true }).selectOption("2");
+    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "Assistant Operation Manager");
+    await page.getByLabel("Approver Name", { exact: true }).selectOption("1");
     await page.getByLabel("Letter Date", { exact: true }).fill("2026-10-15");
     await page.getByLabel("Effective Date", { exact: true }).fill("2026-12-31");
     await page.getByLabel("Effective Period (calendar days)", { exact: true }).fill("2");
@@ -78,14 +98,14 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await page.getByRole("button", { name: "Submit saved draft", exact: true }).waitFor();
     assert.equal((await pool.query("SELECT count(*)::int n FROM hse_release_letter_counters")).rows[0].n, 0);
     assert.equal((await pool.query("SELECT document->>'template' t FROM hse_release_letters")).rows[0].t, "2");
-    assert.equal(await page.getByRole("button", { name: "PDF Preview", exact: true }).isEnabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Preview PDF", exact: true }).isEnabled(), true);
     await verifyPdf();
     await page.reload();
     await page.getByRole("cell", { name: "2026/LSB/HSE/216", exact: true }).waitFor();
     await page.getByRole("button", { name: "View / Edit", exact: true }).click();
     assert.equal(await page.getByLabel("Running Number (Reference)", { exact: true }).inputValue(), "2026/LSB/HSE/216");
-    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "SYNTHETIC UI APPROVER");
-    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "UI HSE Manager");
+    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "1");
+    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "Chief Project Officer");
     await page.getByRole("button", { name: "Remove personnel 2", exact: true }).click();
     assert.ok(await page.getByText("Draft · Template 1 · Single manpower", { exact: true }).isVisible());
     await Promise.all([
@@ -96,15 +116,28 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await page.getByRole("button", { name: "View / Edit", exact: true }).click();
     assert.equal(await page.getByLabel("IC Number 1", { exact: true }).inputValue(), "TEST-UI-IC");
     assert.equal(await page.getByLabel("Running Number (Reference)", { exact: true }).inputValue(), "2026/LSB/HSE/216");
-    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "SYNTHETIC UI APPROVER");
-    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "UI HSE Manager");
+    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "1");
+    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "Chief Project Officer");
     await verifyPdf();
     await page.screenshot({ path: "/home/runner/workspace/.cache/release-letter-form.png" });
-    await page.getByRole("button", { name: "PDF Preview", exact: true }).click();
+    await page.getByRole("button", { name: "Preview PDF", exact: true }).click();
     await page.getByTitle("Release Letter PDF", { exact: true }).waitFor();
     await page.getByRole("dialog", { name: "Release Letter PDF Preview", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
     // Wait for the preview's closing animation to restore editor accessibility.
     await page.getByRole("button", { name: "Submit saved draft", exact: true }).waitFor();
+    await page.getByLabel("Approver Name", { exact: true }).selectOption("2");
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith("/api/hse/release-letters/1") && r.request().method() === "GET"),
+      page.getByRole("button", { name: "Save Draft", exact: true }).click(),
+    ]);
+    await page.reload();
+    await page.getByRole("button", { name: "View / Edit", exact: true }).click();
+    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "2");
+    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "Assistant Operation Manager");
+    await verifyPdf("Muhammad Fa'iq Aim Bin Jusnih", "Assistant Operation Manager");
+    const selected = (await pool.query("SELECT status,approved_at,document FROM hse_release_letters WHERE id=1")).rows[0];
+    assert.equal(selected.status, "Draft"); assert.equal(selected.approved_at, null);
+    assert.equal(selected.document.approverRecordId, 2);
     // Exercise the same API error used by the form's save handler.
     const saved = (await pool.query("SELECT document FROM hse_release_letters WHERE id=1")).rows[0].document;
     const { template, validityExpiry, ...duplicateDocument } = saved;
@@ -123,7 +156,10 @@ test("browser: navigation, personnel selection, template switching, draft persis
     assert.equal(await page.getByRole("button", { name: "New Release Letter", exact: true }).isDisabled(), true);
     await page.getByRole("button", { name: "View", exact: true }).click();
     assert.ok(!(await page.getByLabel("IC Number 1", { exact: true }).inputValue()).includes("TEST-UI-IC"));
-    assert.equal(await page.getByRole("button", { name: "PDF Preview", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Preview PDF", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Approver Settings", exact: true }).count(), 0);
+    const forbiddenSettings = await page.request.patch(`http://127.0.0.1:${port}/api/hse/release-letters/approvers/1`, { data: { name: "Tampered", position: "Tampered", active: true, version: 1 } });
+    assert.equal(forbiddenSettings.status(), 403);
     const forbidden = await page.request.get(`http://127.0.0.1:${port}/api/hse/release-letters/1/pdf`);
     assert.equal(forbidden.status(), 403);
     assert.deepEqual(errors, []);

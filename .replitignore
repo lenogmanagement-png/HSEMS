@@ -29,3 +29,8 @@
 .claude-config
 .agents
 screenshots
+
+# Synthetic development review output; never needed in production.
+artifacts/api-server/release-letter-samples
+
+!lib/db/migrations/003_release_letter_approvers.sql

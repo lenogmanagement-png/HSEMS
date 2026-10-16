@@ -22,10 +22,15 @@ export function releaseLetterRouter(service: ReleaseLetterService) {
     }
   };
   router.get(`${base}/config`, handle(async (req, res) => { res.json(await service.config(req.user!)); }));
+  router.get(`${base}/approvers`, handle(async (req, res) => { res.json(await service.manageApprovers(req.user!)); }));
+  router.patch(`${base}/approvers/:id`, handle(async (req, res) => { res.json(await service.updateApprover(req.user!, id(req), req.body)); }));
   router.get(`${base}/manpower`, handle(async (req, res) => { res.json(await service.manpower(req.user!, z.string().max(200).parse(req.query.search ?? ""))); }));
   router.get(base, handle(async (req, res) => {
     const query = z.object({ search: z.string().max(200).default(""), status: z.enum(["", ...releaseLetterStatuses]).default(""), page: z.coerce.number().int().min(1).max(100000).default(1) }).parse(req.query);
     res.json(await service.list(req.user!, query.search, query.status, query.page));
+  }));
+  router.post(`${base}/preview`, handle(async (req, res) => {
+    res.type("application/pdf").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", "inline; filename=draft-release-letter.pdf").send(await service.preview(req.user!, req.body));
   }));
   router.get(`${base}/:id`, handle(async (req, res) => { res.json(await service.detail(req.user!, id(req))); }));
   router.post(base, handle(async (req, res) => { res.status(201).json(await service.save(req.user!, req.body)); }));

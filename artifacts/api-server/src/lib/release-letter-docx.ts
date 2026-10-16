@@ -1,0 +1,117 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
+import PizZip from "pizzip";
+import { DOMParser, XMLSerializer, type Element } from "@xmldom/xmldom";
+import { PDFDocument } from "pdf-lib";
+import { TemplateUnavailable, type TemplateBundle } from "./release-letter-pdf";
+import type { ReleaseLetterDocument } from "./release-letter-document";
+
+const run = promisify(execFile);
+const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const elements = (e: Element, local: string) => Array.from(e.getElementsByTagNameNS(W, local));
+const text = (e: Element) => elements(e, "t").map(t => t.textContent).join("");
+const children = (e: Element, local: string) => Array.from(e.childNodes).filter((n): n is Element => n.nodeType === 1 && n.localName === local);
+function setText(e: Element, value: string) {
+  const nodes = elements(e, "t");
+  if (nodes.length) { nodes[0].textContent = value; nodes[0].setAttribute("xml:space", "preserve"); nodes.slice(1).forEach(n => { n.textContent = ""; }); }
+  else {
+    const doc = e.ownerDocument!; const r = doc.createElementNS(W, "w:r"); const t = doc.createElementNS(W, "w:t");
+    // Blank cells and signature paragraphs carry the original character style in pPr/rPr.
+    const style = elements(e, "rPr")[0]; if (style) r.appendChild(style.cloneNode(true));
+    t.textContent = value; r.appendChild(t); e.appendChild(r);
+  }
+}
+export async function checkConverter() {
+  try { await run(process.env.LIBREOFFICE_BIN || "libreoffice", ["--version"], { timeout: 15000 }); }
+  catch { throw new TemplateUnavailable("PDF conversion requires LibreOffice Writer. Run scripts/setup-release-letter-converter.sh in Replit or set LIBREOFFICE_BIN to its executable."); }
+  try {
+    const { stdout } = await run("fc-match", ["-f", "%{family}", "Times New Roman"], { timeout: 10000 });
+    if (!stdout.split(",").map(s => s.trim()).includes("Times New Roman")) throw new Error();
+  } catch { throw new TemplateUnavailable("The official letters require Times New Roman. Run scripts/setup-release-letter-converter.sh to install the original font; PDF generation is blocked to prevent font substitution."); }
+}
+export function prepareDocx(original: Buffer, type: 1 | 2): Buffer {
+  try {
+    const zip = new PizZip(original); const source = zip.file("word/document.xml")?.asText();
+    if (!source) throw new Error("No Word document");
+    const doc = new DOMParser().parseFromString(source, "application/xml");
+    const body = doc.getElementsByTagNameNS(W, "body")[0]; const paragraphs = children(body, "p");
+    const find = (prefix: string) => { const p = paragraphs.find(p => text(p).startsWith(prefix)); if (!p) throw new Error(`Missing ${prefix}`); return p; };
+    // Only variable portions change. All other package entries, including images,
+    // letterhead relationships, theme, styles and margins, remain byte-identical.
+    setText(find("Our ref:"), "Our ref: {reference}");
+    setText(find("Date:"), "Date: {letterDate}");
+    const effective = find("We refer to");
+    if (!text(effective).endsWith("Effective date on ")) throw new Error("Effective-date wording changed");
+    setText(effective, text(effective) + "{effectiveDate}");
+    const validity = find("This letter is valid for a period of");
+    if (text(validity) !== "This letter is valid for a period of one (1) month from the date of issuance.") throw new Error("Validity wording changed");
+    setText(validity, "This letter is valid for a period of {effectivePeriod} from {effectiveDate}, expiring on {validityExpiry}.");
+    const signature = find("___________________"); const index = paragraphs.indexOf(signature);
+    if (text(paragraphs[index + 1]) || text(paragraphs[index + 2]) || text(paragraphs[index + 3]) !== "Lenog Sdn. Bhd.") throw new Error("Signature arrangement changed");
+    setText(paragraphs[index + 1], "{approverName}"); setText(paragraphs[index + 2], "{approverPosition}");
+    const table = children(body, "tbl")[0]; const rows = children(table, "tr");
+    if (rows.length !== (type === 1 ? 2 : 3) || children(rows[1], "tc").length !== 4 || text(rows[0]) !== "NoNameNRICPosition") throw new Error("Manpower table changed");
+    children(rows[1], "tc").forEach((cell, i) => setText(elements(cell, "p")[0], ["{number}", "{fullName}", "{icNumber}", "{position}"][i]));
+    rows.slice(2).forEach(row => table.removeChild(row));
+    zip.file("word/document.xml", new XMLSerializer().serializeToString(doc));
+    return zip.generate({ type: "nodebuffer" });
+  } catch (error) { throw new TemplateUnavailable(`The official ${type === 1 ? "single" : "multiple"}-manpower.docx layout could not be mapped safely: ${(error as Error).message}`); }
+}
+export async function docxBundle(directory: string, type: 1 | 2): Promise<TemplateBundle> {
+  const name = type === 1 ? "single-manpower.docx" : "multiple-manpower.docx";
+  let original: Buffer;
+  try { original = await fs.readFile(path.join(directory, name)); }
+  catch {
+    try { if (type !== 2) throw new Error(); original = await fs.readFile(path.join(directory, "mulitple-manpower.docx")); }
+    catch { throw new TemplateUnavailable(`Official templates required; missing file: ${name} in ${directory}. Upload the original LENOG DOCX; no replacement letter will be generated.`); }
+  }
+  const hash = createHash("sha256").update(original).digest("hex");
+  return { pdf: prepareDocx(original, type), snapshot: { format: "docx-v1", version: `docx-v1-${hash}`, pdfFile: name, sha256: hash, fields: [], mainPageCount: 0, verifiedBy: "LENOG project original; structural mapping v1", verifiedAt: "2026-10-16", referencePrefix: "", sequenceMode: "continuous" } };
+}
+export async function renderDocx(bundle: TemplateBundle, document: ReleaseLetterDocument, reference: string | null) {
+  await checkConverter();
+  const zip = new PizZip(bundle.pdf); const doc = new DOMParser().parseFromString(zip.file("word/document.xml")!.asText(), "application/xml");
+  const date = (s: string) => s.split("-").reverse().join("/");
+  const values: Record<string, string> = { reference: reference || document.runningNumber || "Not issued", letterDate: date(document.letterDate), effectiveDate: date(document.effectiveDate), effectivePeriod: `${document.effectivePeriodDays} calendar ${document.effectivePeriodDays === 1 ? "day" : "days"}`, validityExpiry: date(document.validityExpiry), approverName: document.approverName, approverPosition: document.approverPosition };
+  const body = doc.getElementsByTagNameNS(W, "body")[0]; const table = children(body, "tbl")[0]; const prototype = children(table, "tr")[1];
+  for (const [index, person] of document.manpower.entries()) {
+    const row = prototype.cloneNode(true) as Element;
+    const rowValues = { number: String(index + 1), ...person };
+    elements(row, "t").forEach(t => { t.textContent = (t.textContent || "").replace(/\{(number|fullName|icNumber|position)\}/g, (_, k) => String(rowValues[k as keyof typeof rowValues])); });
+    // Rows grow with wrapped names; keep each worker together and repeat headers.
+    elements(row, "trHeight").forEach(h => h.parentNode!.removeChild(h));
+    let rowProps = children(row, "trPr")[0];
+    if (!rowProps) { rowProps = doc.createElementNS(W, "w:trPr"); row.insertBefore(rowProps, row.firstChild); }
+    rowProps.appendChild(doc.createElementNS(W, "w:cantSplit"));
+    table.insertBefore(row, prototype);
+  }
+  table.removeChild(prototype);
+  const paragraphs = children(body, "p");
+  const signatureStart = paragraphs.findIndex(p => text(p) === "Yours faithfully,");
+  const signatureEnd = paragraphs.findIndex(p => text(p) === "Lenog Sdn. Bhd.");
+  for (let i = signatureStart; i >= 0 && i < signatureEnd; i++) {
+    let pPr = children(paragraphs[i], "pPr")[0];
+    if (!pPr) { pPr = doc.createElementNS(W, "w:pPr"); paragraphs[i].insertBefore(pPr, paragraphs[i].firstChild); }
+    pPr.appendChild(doc.createElementNS(W, "w:keepNext"));
+  }
+  const header = children(table, "tr")[0]; let props = children(header, "trPr")[0];
+  if (!props) { props = doc.createElementNS(W, "w:trPr"); header.insertBefore(props, header.firstChild); }
+  props.appendChild(doc.createElementNS(W, "w:tblHeader"));
+  paragraphs.forEach(p => elements(p, "t").forEach(t => { t.textContent = (t.textContent || "").replace(/\{(\w+)\}/g, (token, key) => key in values ? values[key] : token); }));
+  zip.file("word/document.xml", new XMLSerializer().serializeToString(doc));
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "lenog-release-"));
+  try {
+    await fs.chmod(temporary, 0o700);
+    const input = path.join(temporary, "letter.docx"); await fs.writeFile(input, zip.generate({ type: "nodebuffer" }), { mode: 0o600 });
+    await run(process.env.LIBREOFFICE_BIN || "libreoffice", [`-env:UserInstallation=${pathToFileURL(path.join(temporary, "profile")).href}`, "--headless", "--convert-to", "pdf:writer_pdf_Export", "--outdir", temporary, input], { timeout: 120000, maxBuffer: 1024 * 1024 });
+    const bytes = await fs.readFile(path.join(temporary, "letter.pdf")); const pdf = await PDFDocument.load(bytes);
+    if (!pdf.getPageCount() || pdf.getPages().some(p => Math.abs(p.getWidth() - 595.28) > 3 || Math.abs(p.getHeight() - 841.89) > 3)) throw new Error("Conversion did not produce portrait A4 pages");
+    return bytes;
+  } catch { throw new TemplateUnavailable("The official DOCX could not be converted to an A4 PDF. Check LibreOffice Writer and the template formatting; no replacement letter was generated."); }
+  finally { await fs.rm(temporary, { recursive: true, force: true }); }
+}

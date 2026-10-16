@@ -113,6 +113,9 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/002_release_letter_details.sql", import.meta.url), "utf8"));
     await pool.query("CREATE TABLE hse_manpower_database(id integer PRIMARY KEY,name text,nric text,position text,archived_at timestamptz)");
     await pool.query("INSERT INTO hse_manpower_database VALUES(1,'SYNTHETIC DATABASE PERSON','TEST-SELECTED-IC','Test Position',NULL)");
+    await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text,company_type text,status text,position text)");
+    await pool.query(`INSERT INTO users VALUES(301,'Dwayne Marshall','Labangka','lenog','pending','Account Title'),(302,'Muhammad Fa''iq Aim Bin','Jusnih','other','pending',NULL)`);
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
     const service = new ReleaseLetterService(pool, fixtures);
     let letter = await service.save(author, input());
     await t.test("draft persists across service instances and consumes no number", async () => {
@@ -256,6 +259,49 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       row = await skipService.transition(approver, row.id, "approve", row.version);
       row = await skipService.transition(approver, row.id, "issue", row.version);
       assert.equal(row.reference, "TEST-SKIP-2610_002");
+    });
+    await t.test("configured approver ignores client designation and refreshes before approval", async () => {
+      const saved = await service.save(author, { ...input(), approverRecordId: 1, approverName: "spoofed", approverPosition: "spoofed" });
+      assert.equal(saved.document.approverName, "Dwayne Marshall Labangka");
+      assert.equal(saved.document.approverPosition, "Chief Project Officer");
+      const [configured] = await service.manageApprovers(approver);
+      await service.updateApprover(approver, configured.id, { name: configured.name, active: configured.active, version: configured.version, position: "Updated Manager" });
+      const pending = await service.transition(author, saved.id, "submit", saved.version);
+      const approved = await service.transition(approver, pending.id, "approve", pending.version);
+      assert.equal(approved.document.approverPosition, "Updated Manager");
+      await assert.rejects(service.updateApprover(reader, 1, {}), /super admin/);
+      await assert.rejects(service.save(author, { ...input(), approverRecordId: 999 }), /configured/);
+      await assert.rejects(service.preview(reader, input()), /permission/);
+    });
+    await t.test("approver settings reuse users without granting login permissions and preserve saved snapshots", async () => {
+      const options = (await service.config(author)).approvers;
+      assert.equal(options.length, 2);
+      assert.deepEqual(options.map(p => p.userId), [301, 302]);
+      const originalUsers = (await pool!.query("SELECT * FROM users ORDER BY id")).rows;
+      const saved = await service.save(author, { ...input(), approverRecordId: 2 });
+      assert.equal(saved.status, "Draft"); assert.equal(saved.approved_at, null);
+      assert.equal(saved.document.approverId, 302);
+      assert.equal(saved.document.approverName, "Muhammad Fa'iq Aim Bin Jusnih");
+      const configured = options[1];
+      const update = { name: configured.name, position: "Revised designation", active: true, version: configured.version };
+      await assert.rejects(service.updateApprover(author, configured.id, update), /super admin/);
+      await assert.rejects(service.manageApprovers(reader), /super admin/);
+      await assert.rejects(service.updateApprover(approver, configured.id, { ...update, position: " " }));
+      await service.updateApprover(approver, configured.id, update);
+      await assert.rejects(service.updateApprover(approver, configured.id, update), /changed/);
+      assert.equal((await service.detail(author, saved.id)).document.approverPosition, "Assistant Operation Manager");
+      const pdf = await service.pdf(author, saved.id, "preview");
+      assert.ok(spawnSync("pdftotext", ["-", "-"], { input: pdf.bytes, encoding: "utf8" }).stdout.includes("Assistant Operation Manager"));
+      const lettersBefore = (await pool!.query("SELECT * FROM hse_release_letters ORDER BY id")).rows;
+      await pool!.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
+      assert.equal((await service.config(author)).approvers[1].position, "Revised designation");
+      assert.deepEqual((await pool!.query("SELECT * FROM users ORDER BY id")).rows, originalUsers);
+      assert.deepEqual((await pool!.query("SELECT * FROM hse_release_letters ORDER BY id")).rows, lettersBefore);
+      const [current] = (await service.manageApprovers(approver)).filter(p => p.id === 2);
+      await service.updateApprover(approver, 2, { name: current.name, position: current.position, active: false, version: current.version });
+      await assert.rejects(service.save(author, { ...input(), approverRecordId: 2 }), /active/);
+      assert.equal((await service.config(author)).approvers.length, 1);
+      assert.equal((await service.detail(author, saved.id)).document.approverName, "Muhammad Fa'iq Aim Bin Jusnih");
     });
     await t.test("repeat migration preserves legacy documents and issued PDF bytes", async () => {
       const { runningNumber, approverName, approverPosition, ...legacyInput } = input();
