@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import { z } from "zod/v4";
 import { pool } from "@workspace/db";
 import { requireOperationOrSuperAdmin } from "../middlewares/auth";
+import { logger } from "../lib/logger";
 import { releaseLetterStatuses } from "../lib/release-letter-document";
 import { ReleaseLetterService, ReleaseError } from "../lib/release-letter-service";
 import { OfficialTemplateProvider, TemplateUnavailable } from "../lib/release-letter-pdf";
@@ -18,7 +19,9 @@ export function releaseLetterRouter(service: ReleaseLetterService) {
       if (error instanceof z.ZodError) { res.status(400).json({ error: error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ") }); return; }
       // Do not send query parameters (including ICs) or DB internals to clients.
       const code = (error as { code?: string })?.code;
-      res.status(code === "42P01" ? 503 : 500).json({ error: code === "42P01" ? "Release Letter database setup is not available in this environment." : "The release letter request failed. Please retry or contact an administrator." });
+      logger.error({ code, method: req.method, route: req.route?.path }, "Release Letter request failed");
+      const schemaError = code === "42P01" || code === "42703";
+      res.status(schemaError ? 503 : 500).json({ error: schemaError ? "Release Letter database setup is not available in this environment." : "The release letter request failed. Please retry or contact an administrator." });
     }
   };
   router.get(`${base}/config`, handle(async (req, res) => { res.json(await service.config(req.user!)); }));

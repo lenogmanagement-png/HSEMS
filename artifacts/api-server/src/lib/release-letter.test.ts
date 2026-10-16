@@ -136,6 +136,51 @@ test("migration runner applies 001–004 atomically and preserves existing appro
   }
 });
 
+test("pre-migration register remains readable and migration enables deletion without losing data", async () => {
+  const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
+  assert.ok(connectionString);
+  const schema = `release_compat_test_${randomBytes(8).toString("hex")}`;
+  const admin = new pg.Pool({ connectionString, connectionTimeoutMillis: 10000 });
+  let pool: pg.Pool | undefined;
+  try {
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+    pool = new pg.Pool({ connectionString, options: `-c search_path=${schema},pg_catalog` });
+    for (const name of ["001_release_letters", "002_release_letter_details"]) await pool.query(await fs.readFile(new URL(`../../../../lib/db/migrations/${name}.sql`, import.meta.url), "utf8"));
+    await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text)");
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
+    const service = new ReleaseLetterService(pool, fixtures);
+    let saved = await service.save(author, { ...input(), runningNumber: "TEST-COMPAT-001" });
+    const before = (await pool.query("SELECT * FROM hse_release_letters ORDER BY id")).rows;
+    assert.equal((await service.config(approver)).deletionReady, false);
+    assert.equal((await service.config(approver)).permissions.delete, false);
+    assert.equal((await service.list(author, "TEST-COMPAT-001", "Draft", 1)).total, 1);
+    assert.equal((await service.detail(author, saved.id)).reference, "TEST-COMPAT-001");
+    assert.ok((await service.pdf(author, saved.id, "preview")).bytes.length);
+    await assert.rejects(service.remove(approver, saved.id, saved.version), { status: 503 });
+    await assert.rejects(service.restore(approver, saved.id, saved.version), { status: 503 });
+    assert.deepEqual((await pool.query("SELECT * FROM hse_release_letters ORDER BY id")).rows, before);
+    saved = await service.save(author, { ...input(), runningNumber: "TEST-COMPAT-001" }, saved.id, saved.version);
+    saved = await service.transition(author, saved.id, "submit", saved.version);
+    saved = await service.transition(approver, saved.id, "approve", saved.version);
+    saved = await service.transition(approver, saved.id, "issue", saved.version);
+    const issued = (await pool.query("SELECT * FROM hse_release_letters WHERE id=$1", [saved.id])).rows[0];
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/004_release_letter_soft_delete.sql", import.meta.url), "utf8"));
+    const after = (await pool.query("SELECT * FROM hse_release_letters WHERE id=$1", [saved.id])).rows[0];
+    const { deleted_at, deleted_by, ...originalColumns } = after;
+    assert.equal(deleted_at, null); assert.equal(deleted_by, null);
+    assert.deepEqual(originalColumns, issued);
+    assert.equal((await service.config(approver)).permissions.delete, true);
+    assert.equal((await service.list(author, "TEST-COMPAT-001", "Issued", 1)).total, 1);
+    saved = await service.transition(approver, saved.id, "void", saved.version, "Compatibility test");
+    await service.remove(approver, saved.id, saved.version);
+    assert.equal((await service.list(author, "TEST-COMPAT-001", "", 1)).total, 0);
+  } finally {
+    await pool?.end();
+    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await admin.end();
+  }
+});
+
 test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", async t => {
   const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
   assert.ok(connectionString, "An isolated test schema requires a configured development PostgreSQL connection");

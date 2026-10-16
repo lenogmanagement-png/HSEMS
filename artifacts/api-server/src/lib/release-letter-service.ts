@@ -19,6 +19,17 @@ export class ReleaseLetterService {
   private permit(actor: ReleaseActor, action: "read" | "write" | "approve" | "delete") {
     if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "delete" ? "Deleting and restoring Release Letters require an HSE administrator." : action === "approve" ? "Approval and issuance require an HSE super admin." : "You do not have permission for this action.");
   }
+  private async deletionSchema(client: Pick<PoolClient, "query"> = this.pool) {
+    // Use the relation resolved by this connection's search_path. Do not cache:
+    // applying the additive migration should take effect without an API restart.
+    const result = await client.query(`SELECT
+      EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('hse_release_letters') AND attname='deleted_at' AND NOT attisdropped) AS filter_ready,
+      (SELECT count(*)=2 FROM pg_attribute WHERE attrelid=to_regclass('hse_release_letters') AND attname IN ('deleted_at','deleted_by') AND NOT attisdropped) AS ready`);
+    return result.rows[0] as { filter_ready: boolean; ready: boolean };
+  }
+  private async requireDeletionSchema(client: Pick<PoolClient, "query">) {
+    if (!(await this.deletionSchema(client)).ready) throw new ReleaseError(503, "Release Letter deletion setup has not been applied in this environment. Existing letters remain available.");
+  }
   private async approvers(client: Pick<PoolClient, "query"> = this.pool, includeInactive = false) {
     const result = await client.query(`SELECT id,code,name,position,user_id AS "userId",active,version
       FROM hse_release_letter_approvers WHERE ($1 OR active) ORDER BY id`, [includeInactive]);
@@ -51,7 +62,8 @@ export class ReleaseLetterService {
   async config(actor: ReleaseActor) {
     this.permit(actor, "read");
     const check = await this.pool.query("SELECT to_regclass('hse_release_letters') IS NOT NULL AS ready, to_regclass('hse_release_letter_approvers') IS NOT NULL AS approvers_ready");
-    return { ...await this.templates.config(), approversReady: check.rows[0].approvers_ready, approvers: check.rows[0].approvers_ready ? await this.approvers() : [], databaseReady: check.rows[0].ready, permissions: releasePermissions(actor), effectivePeriodConvention: "inclusive_calendar_days" };
+    const deletion = await this.deletionSchema();
+    return { ...await this.templates.config(), deletionReady: deletion.ready, approversReady: check.rows[0].approvers_ready, approvers: check.rows[0].approvers_ready ? await this.approvers() : [], databaseReady: check.rows[0].ready, permissions: { ...releasePermissions(actor), delete: releasePermissions(actor).delete && deletion.ready }, effectivePeriodConvention: "inclusive_calendar_days" };
   }
   private async transaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
@@ -67,7 +79,8 @@ export class ReleaseLetterService {
     finally { client.release(); }
   }
   private async row(client: Pick<PoolClient, "query">, id: number, lock = false, includeDeleted = false): Promise<LetterRow> {
-    const result = await client.query(`SELECT * FROM hse_release_letters WHERE id=$1${includeDeleted ? "" : " AND deleted_at IS NULL"}${lock ? " FOR UPDATE" : ""}`, [id]);
+    const filterDeleted = !includeDeleted && (await this.deletionSchema(client)).filter_ready;
+    const result = await client.query(`SELECT * FROM hse_release_letters WHERE id=$1${filterDeleted ? " AND deleted_at IS NULL" : ""}${lock ? " FOR UPDATE" : ""}`, [id]);
     if (!result.rows[0]) throw new ReleaseError(404, "Release letter not found.");
     return result.rows[0];
   }
@@ -84,7 +97,8 @@ export class ReleaseLetterService {
     if (search.length > 200) throw new ReleaseError(400, "Search is too long.");
     // ICs are neither searchable nor returned on the register surface.
     const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
-    const where = `deleted_at IS NULL AND ($1='' OR reference ILIKE $2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(document->'manpower') p WHERE p->>'fullName' ILIKE $2 OR p->>'position' ILIKE $2)) AND ($3='' OR status=$3)`;
+    const deletion = await this.deletionSchema();
+    const where = `${deletion.filter_ready ? "deleted_at IS NULL AND " : ""}($1='' OR reference ILIKE $2 OR EXISTS (SELECT 1 FROM jsonb_array_elements(document->'manpower') p WHERE p->>'fullName' ILIKE $2 OR p->>'position' ILIKE $2)) AND ($3='' OR status=$3)`;
     const parameters = [search, pattern, status];
     const rows = await this.pool.query(`SELECT id,version,status,reference,document,template_snapshot,created_by,approved_by,approved_at,issued_by,issued_at,void_reason,created_at,updated_at,issued_pdf IS NOT NULL AS has_issued_pdf FROM hse_release_letters WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET $4`, [...parameters, (page - 1) * 25]);
     const count = await this.pool.query(`SELECT count(*)::int AS total FROM hse_release_letters WHERE ${where}`, parameters);
@@ -99,6 +113,7 @@ export class ReleaseLetterService {
   async remove(actor: ReleaseActor, id: number, version: number) {
     this.permit(actor, "delete");
     return this.transaction(async client => {
+      await this.requireDeletionSchema(client);
       const previous = await this.row(client, id, true);
       if (previous.version !== version) throw new ReleaseError(409, "This letter changed. Reload it before deleting.");
       if (!["Draft", "Voided"].includes(previous.status)) throw new ReleaseError(409, "Only Draft or Voided Release Letters can be deleted.");
@@ -111,6 +126,7 @@ export class ReleaseLetterService {
   async restore(actor: ReleaseActor, id: number, version: number) {
     this.permit(actor, "delete");
     return this.transaction(async client => {
+      await this.requireDeletionSchema(client);
       const previous = await this.row(client, id, true, true);
       if (previous.version !== version) throw new ReleaseError(409, "This letter changed. Reload it before restoring.");
       const result = await client.query("UPDATE hse_release_letters SET deleted_at=NULL,deleted_by=NULL,version=version+1,updated_at=now() WHERE id=$1 AND deleted_at IS NOT NULL RETURNING *", [id]);

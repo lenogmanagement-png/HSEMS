@@ -163,8 +163,9 @@ pnpm --filter @workspace/api-server run test:release-letters:browser
 ### Release Letter soft deletion and recovery
 
 Apply `004_release_letter_soft_delete.sql` through the migration runner to a
-verified Development target before running the updated API. The migration is
-additive and repeatable. Never infer that a remote workspace database is separate
+verified Development target to enable deletion. The API remains compatible with
+the older schema for listing, editing, transitions and PDFs; deletion is disabled
+until both deletion metadata columns exist. The migration is additive and repeatable. Never infer that a remote workspace database is separate
 from Production. This feature has not been published.
 
 The red Delete action appears only for HSE administrators and Draft/Voided rows.
@@ -195,3 +196,20 @@ recovery, repeat migration and reference-number non-reuse. The browser regressio
 uses a synthetic isolated schema and exercises confirmation, Cancel, Draft/Voided
 deletion, table/count refresh, persistence after reload and regular-user restrictions.
 No existing register records are deleted by these tests.
+
+The register retrieval failure was traced to PostgreSQL `42703`: the API filtered
+on `deleted_at` before migration 004 had added that column. Read paths now check
+the schema resolved by the active connection and apply the soft-delete predicate
+only when that column exists. A partial migration with `deleted_at` present still
+excludes deleted rows, while Delete/Restore remain unavailable until both metadata
+columns exist. Schema readiness is rechecked, so migration needs no API restart.
+A failed listing displays "Letter count unavailable", never a fabricated zero.
+The register uses the existing ghost-style Trash2 icon beside View/Edit; personnel
+removal in the form is unchanged.
+
+Verified on the local Development API after restart: configuration and listing
+returned HTTP 200; the configured public schema had zero stored Release Letter
+rows and no deletion metadata. This does not establish the state of any other
+Development or Live database, or imply historical records were deleted. Migration
+004 has not been applied to that unconfirmed remote target; deletion is tested in
+isolated schemas and awaits database-target confirmation for normal-register use.

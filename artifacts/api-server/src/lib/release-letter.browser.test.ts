@@ -30,7 +30,6 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text,company_type text,status text,position text)");
     await pool.query("INSERT INTO users VALUES(301,'Dwayne','SYNTHETIC UI APPROVER','lenog','approved','UI HSE Manager')");
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
-    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/004_release_letter_soft_delete.sql", import.meta.url), "utf8"));
     const app = express(); app.use(express.json());
     app.get("/api/auth/me", (_req, res) => res.json({ user: { ...actor, email: "test@example.invalid" } }));
     app.get("/api/auth/sso/config", (_req, res) => res.json({ enabled: false, portalUrl: null }));
@@ -58,6 +57,15 @@ test("browser: navigation, personnel selection, template switching, draft persis
     };
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${port}/hse/release-letters`);
+    await page.getByRole("button", { name: "New Release Letter", exact: true }).waitFor();
+    // The same legacy schema that previously caused 42703 must now list normally.
+    const legacyConfig = await page.request.get(`http://127.0.0.1:${port}/api/hse/release-letters/config`);
+    assert.equal((await legacyConfig.json()).deletionReady, false);
+    const legacyListing = await page.request.get(`http://127.0.0.1:${port}/api/hse/release-letters`);
+    assert.equal(legacyListing.status(), 200);
+    assert.equal(await page.getByRole("button", { name: "Delete", exact: true }).count(), 0);
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/004_release_letter_soft_delete.sql", import.meta.url), "utf8"));
+    await page.reload();
     await page.getByRole("button", { name: "New Release Letter", exact: true }).waitFor();
     await page.getByRole("button", { name: "HSE Admin", exact: true }).click();
     const links = await page.locator('a[href^="/hse/"]').allTextContents();
@@ -205,6 +213,15 @@ test("browser: navigation, personnel selection, template switching, draft persis
     assert.equal(await page.getByRole("button", { name: "Delete", exact: true }).count(), 0);
     const forbiddenDelete = await page.request.delete(`http://127.0.0.1:${port}/api/hse/release-letters/${regularDummy.id}`, { data: { version: regularDummy.version } });
     assert.equal(forbiddenDelete.status(), 403);
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    await page.route("**/api/hse/release-letters?*", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Synthetic listing failure" }) }));
+    await page.reload();
+    await page.getByText("Letter count unavailable", { exact: true }).waitFor({ timeout: 30000 });
+    assert.equal(await page.getByText("0 letters · Page 1", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("No release letters found.", { exact: true }).count(), 0);
+    await page.unroute("**/api/hse/release-letters?*");
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await page.getByText("2 letters · Page 1", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
