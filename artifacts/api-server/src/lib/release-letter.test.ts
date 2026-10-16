@@ -100,6 +100,42 @@ test("verified template manifests support and require both signature fields", as
   }
 });
 
+test("migration runner applies 001–003 atomically and preserves existing approvers on repeat", async () => {
+  const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
+  assert.ok(connectionString, "An isolated test schema requires a configured development PostgreSQL connection");
+  const schema = `release_runner_test_${randomBytes(8).toString("hex")}`;
+  const admin = new pg.Pool({ connectionString, connectionTimeoutMillis: 10000 });
+  let pool: pg.Pool | undefined;
+  try {
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+    const scopedUrl = new URL(connectionString);
+    scopedUrl.searchParams.set("options", `-c search_path=${schema},pg_catalog`);
+    pool = new pg.Pool({ connectionString: scopedUrl.toString(), connectionTimeoutMillis: 10000 });
+    const run = () => spawnSync(process.execPath, [new URL("../../../../scripts/migrate-release-letters.mjs", import.meta.url).pathname], {
+      env: { ...process.env, APP_DATABASE_URL: scopedUrl.toString(), DATABASE_URL: "postgresql://invalid.invalid/unreachable" },
+      encoding: "utf8", timeout: 20000,
+    });
+    // Missing Users makes migration 003 fail: 001 and 002 must roll back too.
+    assert.equal(run().status, 1);
+    assert.equal((await pool.query("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema=$1", [schema])).rows[0].n, 0);
+    await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text)");
+    assert.equal(run().status, 0);
+    const seeded = (await pool.query("SELECT code,name,position,active FROM hse_release_letter_approvers ORDER BY id")).rows;
+    assert.deepEqual(seeded, [
+      { code: "dwayne-marshall-labangka", name: "Dwayne Marshall Labangka", position: "Chief Project Officer", active: true },
+      { code: "muhammad-faiq-aim-bin-jusnih", name: "Muhammad Fa'iq Aim Bin Jusnih", position: "Assistant Operation Manager", active: true },
+    ]);
+    await pool.query("UPDATE hse_release_letter_approvers SET position='Administrator edit',active=false,version=2 WHERE code='dwayne-marshall-labangka'");
+    const before = (await pool.query("SELECT * FROM hse_release_letter_approvers ORDER BY id")).rows;
+    assert.equal(run().status, 0);
+    assert.deepEqual((await pool.query("SELECT * FROM hse_release_letter_approvers ORDER BY id")).rows, before);
+  } finally {
+    await pool?.end();
+    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await admin.end();
+  }
+});
+
 test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", async t => {
   const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
   assert.ok(connectionString, "An isolated test schema requires a configured development PostgreSQL connection");

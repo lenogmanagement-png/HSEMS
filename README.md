@@ -134,8 +134,14 @@ Verified templates and issued PDFs are stored in PostgreSQL, independent of loca
 upload disks. Production readiness requires approved originals, full acceptance
 testing, production migration verification and a known deployment workflow.
 
-The migration command applies both `001_release_letters.sql` and the additive
-`002_release_letter_details.sql`. The second migration permits draft references
+The migration command applies `001_release_letters.sql`, the additive
+`002_release_letter_details.sql`, and `003_release_letter_approvers.sql`, in that
+order within one transaction. Migration 003 creates independent approver
+configuration and inserts the initial Dwayne and Faiq entries only when their
+unique codes are absent; reruns preserve administrator edits and active status.
+For an existing production database, inspect its state and back it up first;
+if only migration 003 is missing, apply only that SQL file in a transaction to
+the verified production target. The second migration permits draft references
 without changing existing rows, issued PDF bytes, counters or audit history.
 For production, install both verified official templates with `approverName`
 and `approverPosition` signature mappings, apply the migration to the verified

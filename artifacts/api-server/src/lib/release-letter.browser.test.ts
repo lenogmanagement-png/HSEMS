@@ -9,6 +9,7 @@ import { chromium } from "playwright-core";
 import { releaseLetterRouter } from "../routes/hseReleaseLetters";
 import { ReleaseLetterService, type ReleaseActor } from "./release-letter-service";
 import { fixtures } from "./release-letter.fixtures";
+import { OfficialTemplateProvider } from "./release-letter-pdf";
 
 test("browser: navigation, personnel selection, template switching, draft persistence, submission, read-only permissions", async () => {
   const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
@@ -33,7 +34,8 @@ test("browser: navigation, personnel selection, template switching, draft persis
     app.get("/api/auth/me", (_req, res) => res.json({ user: { ...actor, email: "test@example.invalid" } }));
     app.get("/api/auth/sso/config", (_req, res) => res.json({ enabled: false, portalUrl: null }));
     app.use((req, _res, next) => { req.user = actor as typeof req.user; next(); });
-    app.use("/api", releaseLetterRouter(new ReleaseLetterService(pool, fixtures)));
+    const templates = process.env.RELEASE_BROWSER_OFFICIAL_TEMPLATES === "true" ? new OfficialTemplateProvider() : fixtures;
+    app.use("/api", releaseLetterRouter(new ReleaseLetterService(pool, templates)));
     // Reuse the existing Vite frontend. Only /api is supplied by this isolated
     // test server; no public HSE records or authentication sessions are changed.
     app.use(async (req, res) => {
@@ -99,6 +101,10 @@ test("browser: navigation, personnel selection, template switching, draft persis
     assert.equal((await pool.query("SELECT count(*)::int n FROM hse_release_letter_counters")).rows[0].n, 0);
     assert.equal((await pool.query("SELECT document->>'template' t FROM hse_release_letters")).rows[0].t, "2");
     assert.equal(await page.getByRole("button", { name: "Preview PDF", exact: true }).isEnabled(), true);
+    await page.getByRole("button", { name: "Preview PDF", exact: true }).click();
+    await page.getByTitle("Release Letter PDF", { exact: true }).waitFor();
+    await page.getByRole("dialog", { name: "Release Letter PDF Preview", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Submit saved draft", exact: true }).waitFor();
     await verifyPdf();
     await page.reload();
     await page.getByRole("cell", { name: "2026/LSB/HSE/216", exact: true }).waitFor();

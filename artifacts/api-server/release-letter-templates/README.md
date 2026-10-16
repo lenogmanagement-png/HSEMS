@@ -52,13 +52,44 @@ Every output page must be portrait A4. Each conversion has a private temporary
 directory, an isolated LibreOffice profile, a timeout, and cleanup on failure.
 
 Run `bash scripts/setup-release-letter-converter.sh` from the repository root
-in Replit to install LibreOffice and Times New Roman locally. The script uses
-Nix's Microsoft core fonts package; fonts are not distributed in this repo.
-`replit.nix` also declares LibreOffice. `LIBREOFFICE_BIN` can select another
-installed LibreOffice executable. The converter and exact Times New Roman
-font are checked before generation; missing dependencies produce an actionable
-error instead of silently substituting the body font. Other scripts/languages
-may require the relevant licensed glyph fonts before their PDFs are reviewed.
+for Development. Both that script and `replit.nix` use
+`scripts/release-letter-converter.nix`: an immutable LibreOffice/Fontconfig
+package with Microsoft's original Core Fonts installed through Nix. The Core
+Fonts EULA permits installation and use; review its terms at
+https://corefonts.sourceforge.net/eula.htm. The package retains the EULA;
+no proprietary font files are committed, renamed, or served as web fonts.
+This is the legacy Core Fonts release, not a license to copy fonts from Windows.
+
+The `lenog-release-libreoffice` and `lenog-release-fc-match` wrappers share an
+explicit Fontconfig search list pointing at Nix dependencies. Neither relies on
+workspace `.local`, user font aliases, or warm caches. The previous setup copied
+fonts into `.local`, which `.replitignore` excludes from deployment; the previous
+`replit.nix` supplied only LibreOffice and Liberation fonts. This allowed local
+conversion to pass while Live blocked Times New Roman substitution.
+
+The existing `.replit` post-build hook now verifies the converter and all four
+Times New Roman faces before retaining its existing `pnpm store prune` step.
+Dependency failure blocks publication. No startup download or database migration
+is required. Refresh Replit's Nix dependencies before building/publishing.
+`LIBREOFFICE_BIN` selects another LibreOffice executable within the wrapper,
+retaining the same Fontconfig environment. `RELEASE_LETTER_FC_MATCH_BIN` is an
+optional diagnostic matcher override and must use that same configuration.
+Font validation remains mandatory. Other scripts/languages may require additional
+licensed glyph fonts before their PDFs are reviewed.
+
+Before publishing, run `PORT=24452 BASE_PATH=/ pnpm run build`,
+`bash scripts/check-release-letter-converter.sh`, and
+`pnpm --filter @workspace/api-server run test:release-letters:docx`.
+With Vite running on 24452, run
+`RELEASE_BROWSER_OFFICIAL_TEMPLATES=true pnpm --filter @workspace/api-server run test:release-letters:browser`
+to exercise both official templates and the Preview PDF button with synthetic
+records in an isolated test schema. Generated review PDFs are under
+`artifacts/api-server/.cache/release-letter-samples/`; original DOCX files and
+previously saved/issued PDFs are unchanged. Tests inspect embedded regular/bold
+Times New Roman, reject substitution, check all letter fields, and expand the
+personnel table to 35 rows. A local production build is not a Live verification:
+publish only after review, then repeat authenticated previews on Live and after
+an instance restart. Do not copy Development data to Production.
 
 ## Workflow and compatibility
 

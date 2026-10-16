@@ -27,12 +27,15 @@ function setText(e: Element, value: string) {
   }
 }
 export async function checkConverter() {
-  try { await run(process.env.LIBREOFFICE_BIN || "libreoffice", ["--version"], { timeout: 15000 }); }
-  catch { throw new TemplateUnavailable("PDF conversion requires LibreOffice Writer. Run scripts/setup-release-letter-converter.sh in Replit or set LIBREOFFICE_BIN to its executable."); }
+  try { await run("lenog-release-libreoffice", ["--version"], { timeout: 15000 }); }
+  catch { throw new TemplateUnavailable("PDF conversion requires the Release Letter LibreOffice wrapper. Rebuild the deployment with replit.nix; for Development, run scripts/setup-release-letter-converter.sh. LIBREOFFICE_BIN can select an installed LibreOffice executable within the wrapper."); }
   try {
-    const { stdout } = await run("fc-match", ["-f", "%{family}", "Times New Roman"], { timeout: 10000 });
-    if (!stdout.split(",").map(s => s.trim()).includes("Times New Roman")) throw new Error();
-  } catch { throw new TemplateUnavailable("The official letters require Times New Roman. Run scripts/setup-release-letter-converter.sh to install the original font; PDF generation is blocked to prevent font substitution."); }
+    for (const [style, expectedFace] of [["Regular", "TimesNewRomanPSMT"], ["Bold", "TimesNewRomanPS-BoldMT"], ["Italic", "TimesNewRomanPS-ItalicMT"], ["Bold Italic", "TimesNewRomanPS-BoldItalicMT"]]) {
+      const { stdout } = await run(process.env.RELEASE_LETTER_FC_MATCH_BIN || "lenog-release-fc-match", ["-f", "%{family}|%{postscriptname}", `Times New Roman:style=${style}`], { timeout: 10000 });
+      const [family, face] = stdout.trim().split("|");
+      if (!family.split(",").map(s => s.trim()).includes("Times New Roman") || face !== expectedFace) throw new Error();
+    }
+  } catch { throw new TemplateUnavailable("The official letters require Times New Roman. Rebuild the deployment with the Release Letter converter dependency in replit.nix; for Development, run scripts/setup-release-letter-converter.sh. PDF generation is blocked to prevent font substitution."); }
 }
 export function prepareDocx(original: Buffer, type: 1 | 2): Buffer {
   try {
@@ -108,7 +111,7 @@ export async function renderDocx(bundle: TemplateBundle, document: ReleaseLetter
   try {
     await fs.chmod(temporary, 0o700);
     const input = path.join(temporary, "letter.docx"); await fs.writeFile(input, zip.generate({ type: "nodebuffer" }), { mode: 0o600 });
-    await run(process.env.LIBREOFFICE_BIN || "libreoffice", [`-env:UserInstallation=${pathToFileURL(path.join(temporary, "profile")).href}`, "--headless", "--convert-to", "pdf:writer_pdf_Export", "--outdir", temporary, input], { timeout: 120000, maxBuffer: 1024 * 1024 });
+    await run("lenog-release-libreoffice", [`-env:UserInstallation=${pathToFileURL(path.join(temporary, "profile")).href}`, "--headless", "--convert-to", "pdf:writer_pdf_Export", "--outdir", temporary, input], { timeout: 120000, maxBuffer: 1024 * 1024 });
     const bytes = await fs.readFile(path.join(temporary, "letter.pdf")); const pdf = await PDFDocument.load(bytes);
     if (!pdf.getPageCount() || pdf.getPages().some(p => Math.abs(p.getWidth() - 595.28) > 3 || Math.abs(p.getHeight() - 841.89) > 3)) throw new Error("Conversion did not produce portrait A4 pages");
     return bytes;

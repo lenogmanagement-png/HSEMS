@@ -12,11 +12,23 @@ import { PDFDocument } from "pdf-lib";
 import { ARTIFACT_ROOT } from "./paths";
 import { OfficialTemplateProvider, renderReleaseLetter } from "./release-letter-pdf";
 import { releaseDocument } from "./release-letter-document";
+import { checkConverter } from "./release-letter-docx";
 
 const directory = path.resolve(ARTIFACT_ROOT, "../../server/templates/release-letters");
+test("deployment font configuration resolves all original faces without workspace fonts or caches", async () => {
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "lenog-font-environment-"));
+  try {
+    const env = { ...process.env, XDG_DATA_HOME: path.join(temporary, "data"), XDG_CONFIG_HOME: path.join(temporary, "config"), XDG_CACHE_HOME: path.join(temporary, "cache") };
+    for (const style of ["Regular", "Bold", "Italic", "Bold Italic"]) {
+      const match = execFileSync("lenog-release-fc-match", ["-f", "%{family}|%{file}", `Times New Roman:style=${style}`], { env }).toString();
+      assert.match(match, /^Times New Roman\|\/nix\/store\//);
+      assert.ok(!match.includes("/workspace/.local/"));
+    }
+  } finally { await fs.rm(temporary, { recursive: true, force: true }); }
+});
 test("uploaded LENOG originals: mapping, untouched package parts, conversion and table expansion", async () => {
   const provider = new OfficialTemplateProvider();
-  const output = path.join(ARTIFACT_ROOT, "release-letter-samples");
+  const output = path.join(ARTIFACT_ROOT, ".cache/release-letter-samples");
   await fs.mkdir(output, { recursive: true });
   for (const count of [1, 2, 35]) {
     const type = count === 1 ? 1 : 2;
@@ -32,11 +44,29 @@ test("uploaded LENOG originals: mapping, untouched package parts, conversion and
     loaded.getPages().forEach(p => { assert.ok(Math.abs(p.getWidth() - 595.28) < 3); assert.ok(Math.abs(p.getHeight() - 841.89) < 3); });
     if (count === 35) assert.ok(loaded.getPageCount() > 1);
     const extracted = execFileSync("pdftotext", ["-", "-"], { input: pdf }).toString();
-    for (const value of [document.runningNumber, "16/10/2026", "31/12/2026", "01/01/2027", "2 calendar days", "SAMPLE APPROVER", "Sample Designation", `SAMPLE WORKER ${count} & Co`, `SAMPLE-IC-${count}`, "Lenog Sdn. Bhd."]) assert.ok(extracted.includes(value), value);
+    const fonts = execFileSync("pdffonts", ["-"], { input: pdf }).toString();
+    assert.match(fonts, /TimesNewRomanPSMT\s+TrueType\s+\S+\s+yes/);
+    assert.match(fonts, /TimesNewRomanPS-BoldMT\s+TrueType\s+\S+\s+yes/);
+    assert.doesNotMatch(fonts, /LiberationSerif/);
+    for (const value of [document.runningNumber, "16/10/2026", "31/12/2026", "01/01/2027", "2 calendar days", "SAMPLE APPROVER", "Sample Designation", `SAMPLE WORKER ${count} & Co`, `SAMPLE-IC-${count}`, "Sample Technician", "Lenog Sdn. Bhd."]) assert.ok(extracted.includes(value), value);
     assert.ok(!extracted.includes("one (1) month"));
     assert.ok(!/\{(?:reference|fullName|approverName)\}/.test(extracted));
     assert.deepEqual(await fs.readFile(path.join(directory, name)), before);
     await fs.writeFile(path.join(output, `${count === 1 ? "single" : count === 2 ? "multiple" : "multiple-35"}-DRAFT.pdf`), pdf);
+  }
+});
+test("converter rejects font substitution even when LibreOffice is installed", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "lenog-font-rejection-"));
+  const previous = process.env.RELEASE_LETTER_FC_MATCH_BIN;
+  try {
+    const matcher = path.join(directory, "substitute-font");
+    await fs.writeFile(matcher, '#!/bin/sh\nprintf "Liberation Serif"\n', { mode: 0o700 });
+    process.env.RELEASE_LETTER_FC_MATCH_BIN = matcher;
+    await assert.rejects(checkConverter(), /Times New Roman/);
+  } finally {
+    if (previous === undefined) delete process.env.RELEASE_LETTER_FC_MATCH_BIN;
+    else process.env.RELEASE_LETTER_FC_MATCH_BIN = previous;
+    await fs.rm(directory, { recursive: true, force: true });
   }
 });
 test("missing required DOCX names are actionable and never replaced", async () => {
@@ -70,8 +100,8 @@ test("DOCX saved records: approval snapshot, regeneration and immutable issued e
       let letter = await service.save(author, input);
       assert.equal(letter.document.approverPosition, count === 1 ? "Chief Project Officer" : "Assistant Operation Manager");
       const preview = await service.pdf(author, letter.id, "preview");
-      await fs.mkdir(path.join(ARTIFACT_ROOT, "release-letter-samples"), { recursive: true });
-      await fs.writeFile(path.join(ARTIFACT_ROOT, "release-letter-samples", count === 1 ? "approver-dwayne-DRAFT.pdf" : "approver-faiq-DRAFT.pdf"), preview.bytes);
+      await fs.mkdir(path.join(ARTIFACT_ROOT, ".cache/release-letter-samples"), { recursive: true });
+      await fs.writeFile(path.join(ARTIFACT_ROOT, ".cache/release-letter-samples", count === 1 ? "approver-dwayne-DRAFT.pdf" : "approver-faiq-DRAFT.pdf"), preview.bytes);
       assert.ok(execFileSync("pdftotext", ["-", "-"], { input: preview.bytes }).toString().includes(`SAMPLE SAVED WORKER ${count}`));
       await assert.rejects(service.pdf(author, letter.id, "download"), /after issuance/);
       letter = await service.transition(author, letter.id, "submit", letter.version);

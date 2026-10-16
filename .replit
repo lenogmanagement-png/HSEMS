@@ -5,7 +5,7 @@ router = "application"
 deploymentTarget = "autoscale"
 
 [deployment.postBuild]
-args = ["pnpm", "store", "prune"]
+args = ["bash", "scripts/postbuild-release-letter-converter.sh"]
 env = { "CI" = "true" }
 
 [workflows]
