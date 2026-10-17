@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import PizZip from "pizzip";
 import { PDFDocument } from "pdf-lib";
 import { ARTIFACT_ROOT } from "./paths";
-import { OfficialTemplateProvider, renderReleaseLetter } from "./release-letter-pdf";
+import { DRAFT_LABEL, OfficialTemplateProvider, renderReleaseLetter, watermarkIssuedPdf } from "./release-letter-pdf";
 import { releaseDocument } from "./release-letter-document";
 import { checkConverter } from "./release-letter-docx";
 
@@ -39,8 +39,27 @@ test("uploaded LENOG originals: mapping, untouched package parts, conversion and
     for (const entry of Object.keys(original.files)) if (entry !== "word/document.xml" && !original.files[entry].dir) assert.deepEqual(working.file(entry)!.asNodeBuffer(), original.file(entry)!.asNodeBuffer(), entry);
     assert.ok(working.file("word/document.xml")!.asText().includes("{approverName}"));
     const document = releaseDocument({ runningNumber: `SAMPLE/2026/${count}`, letterDate: "2026-10-16", effectiveDate: "2026-12-31", effectivePeriodDays: 2, approverName: "SAMPLE APPROVER", approverPosition: "Sample Designation", manpower: Array.from({ length: count }, (_, i) => ({ fullName: `SAMPLE WORKER ${i + 1} & Co`, icNumber: `SAMPLE-IC-${i + 1}`, position: "Sample Technician", sourceId: null })) });
-    const pdf = await renderReleaseLetter(bundle, document, document.runningNumber, "DRAFT - NOT ISSUED");
+    const pdf = await renderReleaseLetter(bundle, document, document.runningNumber, DRAFT_LABEL);
+    const clean = await renderReleaseLetter(bundle, document, document.runningNumber);
+    const cleanText = execFileSync("pdftotext", ["-", "-"], { input: clean }).toString();
+    assert.doesNotMatch(cleanText, /DRAFT|NOT FOR OFFICIAL USE|VOID/);
+    const voidedText = execFileSync("pdftotext", ["-raw", "-", "-"], { input: await watermarkIssuedPdf(clean, "VOIDED") }).toString();
+    assert.match(voidedText, /VOIDED/);
     const loaded = await PDFDocument.load(pdf); assert.ok(loaded.getPageCount() >= 1);
+    assert.equal(loaded.getPageCount(), (await PDFDocument.load(clean)).getPageCount());
+    for (let page = 1; page <= loaded.getPageCount(); page++) {
+      const args = ["-r", "72", "-f", String(page), "-l", String(page), "-singlefile", "-"];
+      const raster = (bytes: Buffer) => execFileSync("pdftoppm", args, { input: bytes, maxBuffer: 10 * 1024 * 1024 });
+      const draftRaster = raster(pdf); const cleanRaster = raster(clean);
+      const header = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(draftRaster.toString("latin1"));
+      assert.ok(header, "PDF raster must be RGB PPM");
+      // Every pixel below the top 20pt margin must be identical to clean output.
+      const bodyOffset = header[0].length + Number(header[1]) * 3 * 20;
+      assert.deepEqual(draftRaster.subarray(bodyOffset), cleanRaster.subarray(bodyOffset));
+      assert.notDeepEqual(draftRaster.subarray(0, bodyOffset), cleanRaster.subarray(0, bodyOffset));
+      const pageText = execFileSync("pdftotext", ["-f", String(page), "-l", String(page), "-", "-"], { input: pdf }).toString();
+      assert.equal(pageText.trimStart().split("\n")[0], DRAFT_LABEL);
+    }
     loaded.getPages().forEach(p => { assert.ok(Math.abs(p.getWidth() - 595.28) < 3); assert.ok(Math.abs(p.getHeight() - 841.89) < 3); });
     if (count === 35) assert.ok(loaded.getPageCount() > 1);
     const extracted = execFileSync("pdftotext", ["-", "-"], { input: pdf }).toString();
@@ -53,6 +72,7 @@ test("uploaded LENOG originals: mapping, untouched package parts, conversion and
     assert.ok(!/\{(?:reference|fullName|approverName)\}/.test(extracted));
     assert.deepEqual(await fs.readFile(path.join(directory, name)), before);
     await fs.writeFile(path.join(output, `${count === 1 ? "single" : count === 2 ? "multiple" : "multiple-35"}-DRAFT.pdf`), pdf);
+    await fs.writeFile(path.join(output, `${count === 1 ? "single" : count === 2 ? "multiple" : "multiple-35"}-ISSUED-SAMPLE.pdf`), clean);
   }
 });
 test("converter rejects font substitution even when LibreOffice is installed", async () => {
@@ -103,9 +123,13 @@ test("DOCX saved records: approval snapshot, regeneration and immutable issued e
       await fs.mkdir(path.join(ARTIFACT_ROOT, ".cache/release-letter-samples"), { recursive: true });
       await fs.writeFile(path.join(ARTIFACT_ROOT, ".cache/release-letter-samples", count === 1 ? "approver-dwayne-DRAFT.pdf" : "approver-faiq-DRAFT.pdf"), preview.bytes);
       assert.ok(execFileSync("pdftotext", ["-", "-"], { input: preview.bytes }).toString().includes(`SAMPLE SAVED WORKER ${count}`));
+      assert.ok(execFileSync("pdftotext", ["-", "-"], { input: preview.bytes }).toString().includes(DRAFT_LABEL));
       await assert.rejects(service.pdf(author, letter.id, "download"), /after issuance/);
       letter = await service.transition(author, letter.id, "submit", letter.version);
+      assert.ok(execFileSync("pdftotext", ["-", "-"], { input: (await service.pdf(author, letter.id, "preview")).bytes }).toString().includes(DRAFT_LABEL));
       letter = await service.transition(approver, letter.id, "approve", letter.version);
+      assert.ok(execFileSync("pdftotext", ["-", "-"], { input: (await service.pdf(author, letter.id, "preview")).bytes }).toString().includes(DRAFT_LABEL));
+      await assert.rejects(service.pdf(author, letter.id, "print"), /after issuance/);
       assert.ok(letter.templateVersion?.startsWith("docx-v1-"));
       // An approved record can render from its saved DOCX even without source templates.
       const unavailable: ReleaseLetterService = new ReleaseLetterService(pool, new OfficialTemplateProvider("/nonexistent-sample-templates"));
@@ -118,8 +142,15 @@ test("DOCX saved records: approval snapshot, regeneration and immutable issued e
       assert.ok(extracted.includes(count === 1 ? "Dwayne Marshall Labangka" : "Muhammad Fa'iq Aim Bin Jusnih"));
       assert.ok(extracted.includes(count === 1 ? "Chief Project Officer" : "Assistant Operation Manager"));
       assert.equal(letter.document.approverRecordId, count === 1 ? 1 : 2);
-      assert.ok(!extracted.includes("DRAFT - NOT ISSUED"));
+      assert.ok(!extracted.includes(DRAFT_LABEL));
       assert.equal((await new ReleaseLetterService(pool, new OfficialTemplateProvider()).detail(author, letter.id)).status, "Issued");
+      assert.deepEqual((await unavailable.pdf(author, letter.id, "preview")).bytes, download.bytes);
+      letter = await service.transition(approver, letter.id, "void", letter.version, "Synthetic PDF marking test");
+      for (const purpose of ["preview", "download", "print"] as const) {
+        const voided = await service.pdf(author, letter.id, purpose);
+        assert.match(execFileSync("pdftotext", ["-raw", "-", "-"], { input: voided.bytes }).toString(), /VOIDED/);
+      }
+      assert.deepEqual((await pool.query("SELECT issued_pdf FROM hse_release_letters WHERE id=$1", [letter.id])).rows[0].issued_pdf, download.bytes);
     }
   } finally {
     await pool?.end(); await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.end();

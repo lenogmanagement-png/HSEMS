@@ -9,7 +9,7 @@ import pg from "pg";
 import { PDFDocument } from "pdf-lib";
 import { ReleaseLetterService, releasePermissions, type ReleaseActor } from "./release-letter-service";
 import { releaseDocument, maskIc, type ReleaseLetterInput } from "./release-letter-document";
-import { OfficialTemplateProvider, renderReleaseLetter, type TemplateBundle, type TemplateProvider } from "./release-letter-pdf";
+import { DRAFT_LABEL, OfficialTemplateProvider, renderReleaseLetter, type TemplateBundle, type TemplateProvider } from "./release-letter-pdf";
 import { fixture, fixtures } from "./release-letter.fixtures";
 
 const author: ReleaseActor = { id: 101, firstName: "Test", lastName: "Author", role: "user", status: "approved", companyType: "lenog", department: "Operation", moduleAccess: ["hse"], moduleViewOnly: [] };
@@ -101,6 +101,28 @@ test("verified template manifests support and require both signature fields", as
     await assert.rejects(() => provider.get(2), /required letter field/);
   } finally {
     await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("legacy PDF templates mark every draft page at the top and preserve void identification", async () => {
+  for (const count of [1, 7]) {
+    const document = releaseDocument(input(count));
+    const bundle = await fixture(document.template);
+    const draft = await renderReleaseLetter(bundle, document, "TEST-PREVIEW", DRAFT_LABEL);
+    const pages = (await PDFDocument.load(draft)).getPageCount();
+    for (let page = 1; page <= pages; page++) {
+      const extracted = spawnSync("pdftotext", ["-f", String(page), "-l", String(page), "-", "-"], { input: draft, encoding: "utf8" });
+      assert.equal(extracted.status, 0);
+      assert.equal(extracted.stdout.trimStart().split("\n")[0], DRAFT_LABEL);
+    }
+    const clean = await renderReleaseLetter(bundle, document, "TEST-PREVIEW");
+    const cleanText = spawnSync("pdftotext", ["-", "-"], { input: clean, encoding: "utf8" });
+    assert.equal(cleanText.status, 0);
+    assert.doesNotMatch(cleanText.stdout, /DRAFT|NOT FOR OFFICIAL USE|VOIDED/);
+    const voided = await renderReleaseLetter(bundle, document, "TEST-PREVIEW", "VOIDED - NOT ISSUED");
+    const voidedText = spawnSync("pdftotext", ["-raw", "-", "-"], { input: voided, encoding: "utf8" });
+    assert.equal(voidedText.status, 0);
+    assert.match(voidedText.stdout, /VOIDED/);
   }
 });
 

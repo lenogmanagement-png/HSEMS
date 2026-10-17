@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod/v4";
 import { releaseDocument, redactedDocument, type ReleaseLetterDocument } from "./release-letter-document";
-import { renderReleaseLetter, watermarkIssuedPdf, TemplateUnavailable, type TemplateProvider, type TemplateBundle } from "./release-letter-pdf";
+import { DRAFT_LABEL, renderReleaseLetter, watermarkIssuedPdf, TemplateUnavailable, type TemplateProvider, type TemplateBundle } from "./release-letter-pdf";
 
 export class ReleaseError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -195,7 +195,7 @@ export class ReleaseLetterService {
           if (!previous.reference) throw new ReleaseError(400, "Enter a Running Number before approval. Automatic numbering has not been configured for the uploaded DOCX templates.");
           if (!document.approverRecordId) throw new ReleaseError(400, "Select a configured Release Letter approver before approval.");
         }
-        await renderReleaseLetter(bundle, document, previous.reference, "DRAFT - NOT ISSUED");
+        await renderReleaseLetter(bundle, document, previous.reference, DRAFT_LABEL);
         status = "Approved"; event = "Approved";
         extra = { document, approved_by: actor.id, approved_at: new Date(), template_snapshot: bundle.snapshot, template_pdf: bundle.pdf };
       } else if (action === "issue") {
@@ -235,7 +235,7 @@ export class ReleaseLetterService {
   async preview(actor: ReleaseActor, input: unknown) {
     this.permit(actor, "write");
     const document = await this.resolveApprover(releaseDocument(input));
-    return renderReleaseLetter(await this.templates.get(document.template), document, document.runningNumber || null, "DRAFT - NOT ISSUED");
+    return renderReleaseLetter(await this.templates.get(document.template), document, document.runningNumber || null, DRAFT_LABEL);
   }
   async pdf(actor: ReleaseActor, id: number, purpose: "preview" | "download" | "print") {
     this.permit(actor, "write");
@@ -248,7 +248,7 @@ export class ReleaseLetterService {
       if (row.issued_pdf) bytes = row.status === "Voided" ? await watermarkIssuedPdf(row.issued_pdf, "VOIDED") : row.issued_pdf;
       else {
         const bundle = row.template_pdf && row.template_snapshot ? { pdf: row.template_pdf, snapshot: row.template_snapshot } : await this.templates.get(row.document.template);
-        bytes = await renderReleaseLetter(bundle, row.document, row.reference, row.status === "Voided" ? "VOIDED - NOT ISSUED" : "DRAFT - NOT ISSUED");
+        bytes = await renderReleaseLetter(bundle, row.document, row.reference, row.status === "Voided" ? "VOIDED - NOT ISSUED" : DRAFT_LABEL);
       }
       await this.audit(client, actor, id, `PDF ${purpose}`, { version: row.version, reference: row.reference, status: row.status });
       return { bytes, filename: `${row.reference ?? `Draft-${row.id}`}${row.status === "Voided" ? "-VOIDED" : ""}.pdf` };

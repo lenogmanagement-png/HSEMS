@@ -25,6 +25,22 @@ export interface TemplateProvider {
 }
 export class TemplateUnavailable extends Error {}
 
+export const DRAFT_LABEL = "DRAFT – NOT FOR OFFICIAL USE";
+
+async function markPdf(pdf: PDFDocument, value: string) {
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  for (const page of pdf.getPages()) {
+    if (value === DRAFT_LABEL) {
+      // Use only the top margin; preserve the letterhead and all body content.
+      const size = 8;
+      page.drawText(value, { x: (page.getWidth() - font.widthOfTextAtSize(value, size)) / 2, y: page.getHeight() - 14, size, font, color: rgb(.35, .35, .35) });
+    } else {
+      // Voided letters must remain unmistakable, including stored issued PDFs.
+      page.drawText(value, { x: 80, y: 390, size: 38, font, color: rgb(.7, .1, .1), opacity: .35, rotate: degrees(30) });
+    }
+  }
+}
+
 export class OfficialTemplateProvider implements TemplateProvider {
   constructor(private directory = path.resolve(ARTIFACT_ROOT, "../../server/templates/release-letters")) {}
   private async legacy() { return fs.access(path.join(this.directory, "manifest.json")).then(() => true, () => false); }
@@ -119,13 +135,13 @@ export async function renderReleaseLetter(bundle: TemplateBundle, document: Rele
       }
     }
   }
-  if (watermark) output.getPages().forEach(page => page.drawText(watermark, { x: 55, y: 390, size: 24, font, color: rgb(.65, .1, .1), opacity: .3, rotate: degrees(30) }));
+  if (watermark) await markPdf(output, watermark);
   output.setTitle(reference ? `LENOG Release Letter ${reference}` : "LENOG Release Letter — Not issued");
   return Buffer.from(await output.save());
 }
 
 export async function watermarkIssuedPdf(bytes: Buffer, value: string) {
-  const pdf = await PDFDocument.load(bytes); const font = await pdf.embedFont(StandardFonts.Helvetica);
-  pdf.getPages().forEach(page => page.drawText(value, { x: 80, y: 390, size: 38, font, color: rgb(.7, .1, .1), opacity: .35, rotate: degrees(30) }));
+  const pdf = await PDFDocument.load(bytes);
+  await markPdf(pdf, value);
   return Buffer.from(await pdf.save());
 }
