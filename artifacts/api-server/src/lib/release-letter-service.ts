@@ -11,14 +11,14 @@ export function releasePermissions(user: ReleaseActor) {
   const administrator = user.role === "super_admin" || user.role === "hse_super_admin";
   const read = user.id > 0 && user.status === "approved" && (administrator || user.moduleAccess == null || user.moduleAccess.includes("hse") || (user.companyType === "lenog" && user.department === "Operation"));
   const write = read && (administrator || !user.moduleViewOnly?.includes("hse"));
-  return { read, write, delete: write, approve: read && administrator };
+  return { read, write, delete: write, approve: write, administer: read && administrator };
 }
 type LetterRow = { id: number; version: number; status: string; reference: string | null; document: ReleaseLetterDocument; template_snapshot: TemplateBundle["snapshot"] | null; template_pdf: Buffer | null; issued_pdf: Buffer | null; has_issued_pdf?: boolean; created_by: number; approved_by: number | null; approved_at: Date | null; issued_by: number | null; issued_at: Date | null; void_reason: string | null; created_at: Date; updated_at: Date };
 
 export class ReleaseLetterService {
   constructor(private pool: Pick<Pool, "connect" | "query">, private templates: TemplateProvider) {}
-  private permit(actor: ReleaseActor, action: "read" | "write" | "approve" | "delete") {
-    if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "delete" ? "Deleting Release Letters requires HSE write/edit access." : action === "approve" ? "Approval and issuance require an HSE super admin." : "You do not have permission for this action.");
+  private permit(actor: ReleaseActor, action: "read" | "write" | "approve" | "delete" | "administer") {
+    if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "delete" ? "Deleting Release Letters requires HSE write/edit access." : action === "administer" ? "This action requires an HSE super admin." : action === "approve" ? "Approving Release Letters requires HSE write/edit access." : "You do not have permission for this action.");
   }
   private async deletionSchema(client: Pick<PoolClient, "query"> = this.pool) {
     // Use the relation resolved by this connection's search_path. Do not cache:
@@ -37,11 +37,11 @@ export class ReleaseLetterService {
     return result.rows as { id: number; code: string; name: string; position: string; userId: number | null; active: boolean; version: number }[];
   }
   async manageApprovers(actor: ReleaseActor) {
-    this.permit(actor, "approve");
+    this.permit(actor, "administer");
     return this.approvers(this.pool, true);
   }
   async updateApprover(actor: ReleaseActor, id: number, input: unknown) {
-    this.permit(actor, "approve");
+    this.permit(actor, "administer");
     const value = z.object({ name: z.string().trim().min(1).max(200), position: z.string().trim().min(1).max(150), active: z.boolean(), version: z.number().int().positive() }).strict().parse(input);
     const updated = await this.pool.query(`UPDATE hse_release_letter_approvers
       SET name=$1,position=$2,active=$3,version=version+1,updated_by=$4,updated_at=now()
@@ -109,7 +109,7 @@ export class ReleaseLetterService {
     this.permit(actor, "read");
     const row = await this.row(this.pool, id);
     const history = await this.pool.query("SELECT id,actor_id,actor_name,event,details,created_at FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [id]);
-    return { ...this.shape(row, releasePermissions(actor).write), audit: history.rows };
+    return { ...this.shape(row, releasePermissions(actor).write), submitted_by: [...history.rows].reverse().find(entry => entry.event === "Submitted")?.actor_id ?? row.created_by, audit: history.rows };
   }
   async remove(actor: ReleaseActor, id: number, version: number) {
     this.permit(actor, "delete");
@@ -125,7 +125,7 @@ export class ReleaseLetterService {
   }
   // Recovery retains the original status, documents and reference reservation.
   async restore(actor: ReleaseActor, id: number, version: number) {
-    if (!releasePermissions(actor).approve) throw new ReleaseError(403, "Restoring Release Letters requires an HSE administrator.");
+    if (!releasePermissions(actor).administer) throw new ReleaseError(403, "Restoring Release Letters requires an HSE administrator.");
     return this.transaction(async client => {
       await this.requireDeletionSchema(client);
       const previous = await this.row(client, id, true, true);
@@ -169,7 +169,7 @@ export class ReleaseLetterService {
     });
   }
   async transition(actor: ReleaseActor, id: number, action: "submit" | "approve" | "issue" | "return" | "void", version: number, reason?: string) {
-    this.permit(actor, action === "approve" || action === "issue" || action === "void" ? "approve" : "write");
+    this.permit(actor, action === "approve" ? "approve" : action === "issue" || action === "void" ? "administer" : "write");
     return this.transaction(async client => {
       if (action === "issue") await client.query("SELECT pg_advisory_xact_lock(784930123)");
       const previous = await this.row(client, id, true);
@@ -180,13 +180,15 @@ export class ReleaseLetterService {
         status = "Pending Approval"; event = "Submitted";
       } else if (action === "return") {
         if (!["Pending Approval", "Approved"].includes(previous.status)) throw new ReleaseError(409, "Only pending or approved, unissued letters can return to Draft.");
-        if (previous.status === "Approved") this.permit(actor, "approve");
+        if (previous.status === "Approved") this.permit(actor, "administer");
         if (!reason?.trim()) throw new ReleaseError(400, "A reason is required.");
         status = "Draft"; event = "Returned to Draft";
         extra = { approved_by: null, approved_at: null, template_snapshot: null, template_pdf: null };
       } else if (action === "approve") {
         if (previous.status !== "Pending Approval") throw new ReleaseError(409, "Only pending letters can be approved.");
-        if (actor.id === previous.created_by) throw new ReleaseError(403, "A different HSE super admin must approve the letter.");
+        const submission = await client.query("SELECT actor_id FROM hse_release_letter_audit WHERE letter_id=$1 AND event='Submitted' ORDER BY id DESC LIMIT 1", [id]);
+        const submittedBy = submission.rows[0]?.actor_id ?? previous.created_by;
+        if (actor.id === previous.created_by || actor.id === submittedBy) throw new ReleaseError(403, "A different authorized HSE user must approve this letter. You cannot approve your own submission.");
         const config = await this.templates.config();
         if (!config.ready) throw new TemplateUnavailable(config.blockers.join(" "));
         const bundle = await this.templates.get(previous.document.template);

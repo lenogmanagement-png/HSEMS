@@ -88,8 +88,11 @@ HSE Admin → Release Letters is below Manpower Database, at
 the Manpower Database, automatic single/multiple template selection, status
 filtering, name/reference search, optimistic edit locking, and append-only audit
 history. ICs are masked in registers/audits and for view-only users; full ICs and
-PDFs require HSE edit access. HSE super admins approve, issue and void. A creator
-cannot approve their own letter. Issued/voided records cannot be edited. Approved accounts with Release Letter write/edit access may soft-delete Draft
+PDFs require HSE edit access. Active approved accounts with HSE write/edit access may approve Pending Approval
+letters. Creators and the latest submitter cannot approve their own submission.
+HSE super admins retain issuance, voiding, approved-letter returns, signatory settings
+and recovery permissions. Document signatories are separate from the actual workflow
+approver recorded by user ID, name and timestamp in Audit History. Issued/voided records cannot be edited. Approved accounts with Release Letter write/edit access may soft-delete Draft
 or Voided letters. Read-only users cannot delete.
 Pending Approval, Approved and Issued letters cannot be deleted.
 
@@ -238,8 +241,9 @@ Screenshots are generated under `.cache/release-letter-delete-*.png`.
 reported by the user confirm `databaseReady=true`, `deletionReady=true`,
 `permissions.write=true`, and `permissions.delete=false`. The blocking condition
 was the backend administrator-only deletion predicate, not database readiness.
-Deletion now uses the existing write/edit predicate. Approval, issuance, voiding,
-approver configuration and recovery retain their existing administrator rules.
+Deletion now uses the existing write/edit predicate. At that handoff, approval,
+issuance, voiding, approver configuration and recovery retained administrator
+rules. The approval-only change below supersedes the approval restriction.
 No new role, permission setting, table, migration or endpoint is needed.
 
 Publish the updated API and frontend together through the existing Replit flow.
@@ -253,3 +257,100 @@ synthetic records; they do not establish LIVE success.
 
 This correction does not modify or republish LIVE or alter its database schema.
 The changed backend permission rule requires publication before it affects LIVE.
+
+
+### Release Letter approval correction — 2026-10-20
+
+Approval now uses the existing HSE write/edit predicate for approved, authenticated
+accounts, including ordinary users. HSE access remains defined by the existing
+module grants, legacy null grants, and Operation-department access. View-only,
+unapproved and unauthenticated accounts cannot approve. No new role, grant,
+schema change or migration is required for this correction.
+
+The backend requires Pending Approval and the current record version, locks the
+letter, and rejects both its creator and the actor of the latest Submitted audit
+event. Historical letters without that event fall back to the creator. This also
+prevents someone submitting another person's draft from approving it. Approval,
+template snapshot and the immutable Approved audit entry commit together.
+The entry records the authenticated user's ID, name and timestamp; the frontend
+now displays that ID alongside the name and time.
+
+Dwayne/Faiq remain configured document signatories. Form and register labels
+identify them as such; selecting one does not record their workflow approval.
+The existing issuance, voiding, approved-letter return, signatory settings,
+recovery, deletion and PDF permissions are preserved through a separate
+administrator capability.
+
+Development validation uses a separate temporary PostgreSQL instance on localhost,
+port 55439, with isolated schemas and synthetic authenticated principals. It does
+not authenticate real staff through Lenog SSO. The default configured database was
+queried in a read-only transaction only: its target was helium/heliumdb, its Release
+Letter audit/signatory tables existed, and it contained one approved super-admin
+account. That does not verify the employee or database used by the published app.
+
+Deployment inspection: APP_DATABASE_URL takes precedence over DATABASE_URL.
+The API resolves staff permissions from the current user row on each authenticated
+request. Both API and frontend must be published together through the existing
+Replit deployment, with NODE_ENV=production. The existing post-build converter and
+Times New Roman checks passed locally. Preserve the existing deployment routing,
+SSO settings, DOCX files and database target; no migration is needed for this fix.
+The configured published origin, https://hse-management-system.replit.app, returned
+200 for the homepage and public SSO configuration and 401 for unauthenticated
+Release Letter configuration, as expected.
+
+Before publication, an authenticated LIVE check must confirm the affected ordinary
+user has approved status and Release Letter config permissions.write=true. After
+the approved publication, config must also return permissions.approve=true and
+permissions.administer=false for that ordinary editor. Use designated acceptance
+records from a different submitter to verify approval/audit history, and confirm
+403 for view-only/no-access/self-approval requests. Local tests do not establish
+LIVE success. No publication, role edits or configured-database writes were made.
+
+Validation results: all 22 backend tests and 5 official DOCX/PDF tests passed.
+Browser acceptance passed with test PDF fixtures and again with the actual DOCX
+templates, including ordinary-user approval through the UI, actual approver audit
+attribution, separate Faiq signatory details, and direct API denial for self,
+view-only, no-module-access, pending/rejected and anonymous principals.
+The complete typecheck/API/frontend build passed; existing sourcemap and bundle
+size warnings were nonfatal. Development is ready for review. Final LIVE readiness
+remains conditional on authenticated employee permissions and deployment-target
+verification; nothing has been published.
+
+### Super Admin approval investigation — 2026-10-20
+
+Both the original committed Release Letter implementation and the current
+Development patch recognize the canonical local roles super_admin and
+hse_super_admin. Neither role bypasses self-approval prevention. The original
+frontend explicitly disabled approval for the draft creator and displayed the
+misleading "different HSE super admin" message even when that creator was already
+a System Super Admin. The Development patch replaces that message and also
+protects the latest actual submitter.
+
+For the reported letter 2026/LSB/HSE/223, the user reports that the same person
+created and submitted it. That is sufficient to trigger the self-approval block;
+it is not evidence of a role mismatch. Direct verification remains unavailable:
+the configured helium/heliumdb database returned no matching account and no
+letter with this reference. Its environment label alone does not establish that
+it is the published application's database.
+
+Local roles and status come from this app's users row on each session request.
+Lenog SSO authenticates identity; its upstream role is not copied into this
+app's local role. An authenticated LIVE /api/auth/me response must therefore
+confirm role=super_admin and status=approved for the affected user; LIVE Release
+Letter config must confirm permissions.approve=true. The pending letter's
+created_by and latest Submitted actor_id must identify a different person for
+approval to be allowed. Do not send session credentials while collecting these
+diagnostics.
+
+Added Development regression coverage for both canonical admin roles, including
+accounts outside Operation with empty module grants and a view-only marker:
+both retain their existing admin approval capability, approve another employee's
+submission, and receive HTTP-style service denial (403) for their own submissions.
+Unauthorized/inactive actors are denied without changing the letter or history.
+Successful approval records the actual actor ID/name/timestamp and Approved
+status, preserves all earlier history and retains the separately selected
+document signatory. All 23 backend tests passed. The new investigation changes
+tests and documentation only; it adds no ordinary-user privileges or role mapping.
+The earlier unpublished editor-approval patch remains in the working tree.
+No LIVE records, roles, templates, running numbers or audit events were changed,
+and no publication occurred.

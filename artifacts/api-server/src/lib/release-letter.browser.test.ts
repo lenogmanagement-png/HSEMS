@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import express from "express";
 import pg from "pg";
 import { chromium } from "playwright-core";
+import { requireAuth } from "../middlewares/auth";
 import { releaseLetterRouter } from "../routes/hseReleaseLetters";
 import { ReleaseLetterService, type ReleaseActor } from "./release-letter-service";
 import { fixtures } from "./release-letter.fixtures";
@@ -33,7 +34,9 @@ test("browser: navigation, personnel selection, template switching, draft persis
     const app = express(); app.use(express.json());
     app.get("/api/auth/me", (_req, res) => res.json({ user: { ...actor, email: "test@example.invalid" } }));
     app.get("/api/auth/sso/config", (_req, res) => res.json({ enabled: false, portalUrl: null }));
-    app.use((req, _res, next) => { req.user = actor as typeof req.user; next(); });
+    let authenticated = true;
+    app.use((req, _res, next) => { if (authenticated) req.user = actor as typeof req.user; next(); });
+    app.use("/api", requireAuth);
     const templates = process.env.RELEASE_BROWSER_OFFICIAL_TEMPLATES === "true" ? new OfficialTemplateProvider() : fixtures;
     app.use("/api", releaseLetterRouter(new ReleaseLetterService(pool, templates)));
     // Reuse the existing Vite frontend. Only /api is supplied by this isolated
@@ -90,9 +93,9 @@ test("browser: navigation, personnel selection, template switching, draft persis
     const approverNames = await page.locator('#release-approver-name option').allTextContents();
     assert.ok(approverNames.includes("Dwayne Marshall Labangka"));
     assert.ok(approverNames.includes("Muhammad Fa'iq Aim Bin Jusnih"));
-    await page.getByLabel("Approver Name", { exact: true }).selectOption("2");
-    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "Assistant Operation Manager");
-    await page.getByLabel("Approver Name", { exact: true }).selectOption("1");
+    await page.getByLabel("Document Signatory Name", { exact: true }).selectOption("2");
+    assert.equal(await page.getByLabel("Document Signatory Position/Designation", { exact: true }).inputValue(), "Assistant Operation Manager");
+    await page.getByLabel("Document Signatory Name", { exact: true }).selectOption("1");
     await page.getByLabel("Letter Date", { exact: true }).fill("2026-10-15");
     await page.getByLabel("Effective Date", { exact: true }).fill("2026-12-31");
     await page.getByLabel("Effective Period (calendar days)", { exact: true }).fill("2");
@@ -120,8 +123,8 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await page.getByRole("cell", { name: "2026/LSB/HSE/216", exact: true }).waitFor();
     await page.getByRole("button", { name: "View / Edit", exact: true }).click();
     assert.equal(await page.getByLabel("Running Number (Reference)", { exact: true }).inputValue(), "2026/LSB/HSE/216");
-    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "1");
-    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "Chief Project Officer");
+    assert.equal(await page.getByLabel("Document Signatory Name", { exact: true }).inputValue(), "1");
+    assert.equal(await page.getByLabel("Document Signatory Position/Designation", { exact: true }).inputValue(), "Chief Project Officer");
     await page.getByRole("button", { name: "Remove personnel 2", exact: true }).click();
     assert.ok(await page.getByText("Draft · Template 1 · Single manpower", { exact: true }).isVisible());
     await Promise.all([
@@ -132,8 +135,8 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await page.getByRole("button", { name: "View / Edit", exact: true }).click();
     assert.equal(await page.getByLabel("IC Number 1", { exact: true }).inputValue(), "TEST-UI-IC");
     assert.equal(await page.getByLabel("Running Number (Reference)", { exact: true }).inputValue(), "2026/LSB/HSE/216");
-    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "1");
-    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "Chief Project Officer");
+    assert.equal(await page.getByLabel("Document Signatory Name", { exact: true }).inputValue(), "1");
+    assert.equal(await page.getByLabel("Document Signatory Position/Designation", { exact: true }).inputValue(), "Chief Project Officer");
     await verifyPdf();
     await page.screenshot({ path: "/home/runner/workspace/.cache/release-letter-form.png" });
     await page.getByRole("button", { name: "Preview PDF", exact: true }).click();
@@ -141,15 +144,15 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await page.getByRole("dialog", { name: "Release Letter PDF Preview", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
     // Wait for the preview's closing animation to restore editor accessibility.
     await page.getByRole("button", { name: "Submit saved draft", exact: true }).waitFor();
-    await page.getByLabel("Approver Name", { exact: true }).selectOption("2");
+    await page.getByLabel("Document Signatory Name", { exact: true }).selectOption("2");
     await Promise.all([
       page.waitForResponse(r => r.url().endsWith("/api/hse/release-letters/1") && r.request().method() === "GET"),
       page.getByRole("button", { name: "Save Draft", exact: true }).click(),
     ]);
     await page.reload();
     await page.getByRole("button", { name: "View / Edit", exact: true }).click();
-    assert.equal(await page.getByLabel("Approver Name", { exact: true }).inputValue(), "2");
-    assert.equal(await page.getByLabel("Approver Position/Designation", { exact: true }).inputValue(), "Assistant Operation Manager");
+    assert.equal(await page.getByLabel("Document Signatory Name", { exact: true }).inputValue(), "2");
+    assert.equal(await page.getByLabel("Document Signatory Position/Designation", { exact: true }).inputValue(), "Assistant Operation Manager");
     await verifyPdf("Muhammad Fa'iq Aim Bin Jusnih", "Assistant Operation Manager");
     const selected = (await pool.query("SELECT status,approved_at,document FROM hse_release_letters WHERE id=1")).rows[0];
     assert.equal(selected.status, "Draft"); assert.equal(selected.approved_at, null);
@@ -171,18 +174,52 @@ test("browser: navigation, personnel selection, template switching, draft persis
     assert.equal(await page.getByRole("button", { name: "Delete", exact: true }).count(), 0);
     const protectedDelete = await page.request.delete(`http://127.0.0.1:${port}/api/hse/release-letters/1`, { data: { version: currentVersion } });
     assert.equal(protectedDelete.status(), 409);
-    // A different administrator approves; every protected status must hide
-    // the register's trash action and reject a direct DELETE request.
-    actor.id = 203;
-    let protectedVersion = currentVersion;
-    for (const action of ["approve", "issue"] as const) {
+    // Exercise API enforcement independently of button visibility.
+    const originalActor = { ...actor };
+    const auditBefore = (await pool.query("SELECT * FROM hse_release_letter_audit WHERE letter_id=1 ORDER BY id")).rows;
+    for (const denied of [
+      { ...originalActor, id: 204, role: "user", moduleViewOnly: ["hse"] },
+      { ...originalActor, id: 204, role: "user", department: "Finance", moduleAccess: [] },
+      { ...originalActor, id: 204, role: "user", status: "pending" },
+      { ...originalActor, id: 204, role: "user", status: "rejected" },
+    ]) {
+      Object.assign(actor, denied);
+      const response = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/1/transition`, { data: { action: "approve", version: currentVersion } });
+      assert.equal(response.status(), 403);
+    }
+    authenticated = false;
+    const anonymous = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/1/transition`, { data: { action: "approve", version: currentVersion } });
+    assert.equal(anonymous.status(), 401);
+    authenticated = true;
+    Object.assign(actor, originalActor);
+    assert.deepEqual((await pool.query("SELECT * FROM hse_release_letter_audit WHERE letter_id=1 ORDER BY id")).rows, auditBefore);
+    // An ordinary editor opens the submitted letter and approves through the UI.
+    actor.id = 203; actor.role = "user"; actor.firstName = "Ordinary"; actor.lastName = "Approver";
+    await page.reload();
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    assert.equal(await page.getByRole("button", { name: "Approve", exact: true }).isEnabled(), true);
+    await page.getByRole("button", { name: "Approve", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await page.getByText("Approved · Template 1 · Single manpower", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Issue Letter", exact: true }).count(), 0);
+    const approved = (await pool.query("SELECT approved_by,approved_at,document FROM hse_release_letters WHERE id=1")).rows[0];
+    assert.equal(approved.approved_by, 203);
+    assert.ok(approved.approved_at instanceof Date);
+    assert.equal(approved.document.approverName, "Muhammad Fa'iq Aim Bin Jusnih");
+    const approvalAudit = page.locator("summary").filter({ hasText: "Approved · Ordinary Approver (User ID: 203)" });
+    await approvalAudit.waitFor();
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+    // Existing issuance still requires an administrator.
+    actor.role = "hse_super_admin";
+    let protectedVersion = (await pool.query("SELECT version FROM hse_release_letters WHERE id=1")).rows[0].version;
+    for (const action of ["issue"] as const) {
       const response = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/1/transition`, { data: { action, version: protectedVersion } });
       assert.equal(response.status(), 200);
       const protectedLetter = await response.json();
       protectedVersion = protectedLetter.version;
       await page.reload();
       const protectedRow = page.getByRole("row").filter({ hasText: "2026/LSB/HSE/216" });
-      await protectedRow.getByText(action === "approve" ? "Approved" : "Issued", { exact: true }).waitFor();
+      await protectedRow.getByText("Issued", { exact: true }).waitFor();
       assert.equal(await protectedRow.getByRole("button", { name: "Delete", exact: true }).count(), 0);
       const denied = await page.request.delete(`http://127.0.0.1:${port}/api/hse/release-letters/1`, { data: { version: protectedVersion } });
       assert.equal(denied.status(), 409);
@@ -203,7 +240,8 @@ test("browser: navigation, personnel selection, template switching, draft persis
     const editorPermissions = (await editorConfig.json()).permissions;
     assert.equal(editorPermissions.write, true);
     assert.equal(editorPermissions.delete, true);
-    assert.equal(editorPermissions.approve, false);
+    assert.equal(editorPermissions.approve, true);
+    assert.equal(editorPermissions.administer, false);
     const dummyRow = page.getByRole("row").filter({ hasText: "TEST-UI-DELETE-001" });
     const voidRow = page.getByRole("row").filter({ hasText: "TEST-UI-DELETE-002" });
     for (const row of [dummyRow, voidRow]) {
