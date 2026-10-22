@@ -58,13 +58,28 @@ test("PPE wizard defaults, six reversed questions, evidence, three-person save, 
     for (const key of keys) {
       const row = dialog.locator(`[data-ppe-item="${key}"]`);
       assert.equal(await row.locator('input[type="file"]').count(), 0);
-      await row.getByPlaceholder("Remark").fill(`Synthetic corrective remark ${key}`);
+      assert.equal(await row.getByPlaceholder("Remark").getAttribute("required"), null);
       await select(key, "Yes");
+      assert.equal(await row.getByPlaceholder("Remark").getAttribute("required"), "");
+      assert.equal(await row.getByPlaceholder("Remark").getAttribute("aria-invalid"), "true");
+      await row.getByRole("alert").getByText("Remark is required when Yes identifies a PPE issue.", { exact: true }).waitFor();
+      // Both completion and navigation must validate, even with whitespace.
+      for (const value of ["", "  \t"]) {
+        await row.getByPlaceholder("Remark").fill(value);
+        await dialog.getByRole("button", { name: "Complete form" }).click();
+        await dialog.getByRole("button", { name: "Next manpower" }).click();
+        assert.equal(await page.getByLabel("Full name").inputValue(), "Synthetic first worker");
+        assert.equal(writes.length, 0, `${key}: invalid remarks must never send a save request`);
+      }
+      await row.getByPlaceholder("Remark").fill(`Synthetic corrective remark ${key}`);
+      assert.equal(await row.getByPlaceholder("Remark").getAttribute("aria-invalid"), "false");
+      assert.equal(await row.getByRole("alert").count(), 0);
       assert.equal(await row.locator('input[type="file"]').count(), 1);
       await dialog.getByText("1 non-compliance recorded — a snapshot can be attached to each.", { exact: true }).waitFor();
       await select(key, "N/A");
       assert.equal(await row.locator('input[type="file"]').count(), 0);
       await select(key, "No");
+      assert.equal(await row.getByPlaceholder("Remark").getAttribute("required"), null);
       await dialog.getByText("No non-compliance recorded for this person.", { exact: true }).waitFor();
       assert.equal(await row.getByPlaceholder("Remark").inputValue(), `Synthetic corrective remark ${key}`);
     }
@@ -84,6 +99,8 @@ test("PPE wizard defaults, six reversed questions, evidence, three-person save, 
     await page.getByLabel("Full name").fill("Synthetic second worker");
     await page.getByLabel("NRIC", { exact: true }).fill("TEST-ONLY-2");
     await select("body.6", "Yes");
+    await dialog.getByRole("button", { name: "Complete form" }).click();
+    assert.equal(writes.length, 0, "a later worker's missing remark blocks the whole inspection");
     await dialog.locator('[data-ppe-item="body.6"]').getByPlaceholder("Remark").fill("Synthetic replacement action");
     await dialog.getByRole("button", { name: "Next manpower" }).click();
     await defaults();
@@ -97,10 +114,17 @@ test("PPE wizard defaults, six reversed questions, evidence, three-person save, 
     assert.equal(payload!.manpower[1].items.find(item => item.itemKey === "body.6")!.remark, "Synthetic replacement action");
     assert.equal(writes.filter(value => value.includes("/photo")).length, 1);
     const writesBeforeView = writes.length;
+    await page.getByTitle("Edit inspection", { exact: true }).click();
+    assert.equal(await page.getByLabel("Finding", { exact: true }).getAttribute("readonly"), "");
+    assert.equal(await dialog.getByRole("combobox").last().isDisabled(), true);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
     await page.getByTitle("View PPE checklist", { exact: true }).click();
     await dialog.getByText("3 personnel · 129 saved checklist responses", { exact: true }).waitFor();
     const firstHead = dialog.locator('[data-checklist-person="9300"] [data-checklist-answer]').filter({ hasText: "Head protection needed for replacement" });
     assert.equal(await firstHead.locator("span.text-destructive").innerText(), "Yes");
+    assert.ok((await firstHead.innerText()).includes("Synthetic corrective remark head.9"));
+    assert.equal(await firstHead.locator("span.truncate").count(), 0, "saved remarks must be fully visible");
     const thirdHead = dialog.locator('[data-checklist-person="9302"] [data-checklist-answer]').filter({ hasText: "Head protection needed for replacement" });
     assert.equal(await thirdHead.locator("span.text-emerald-700").innerText(), "No");
     assert.ok((await dialog.locator('[data-checklist-person="9302"]').innerText()).includes("fully compliant"));
@@ -108,6 +132,7 @@ test("PPE wizard defaults, six reversed questions, evidence, three-person save, 
     const printRows = page.locator(".ppe-inspection-print-area tr").filter({ hasText: "Head protection needed for replacement" });
     assert.equal(await printRows.count(), 3);
     assert.equal(await printRows.nth(0).locator("td").nth(2).textContent(), "✓");
+    assert.ok((await printRows.nth(0).textContent())!.includes("Synthetic corrective remark head.9"));
     assert.equal(await printRows.nth(2).locator("td").nth(3).textContent(), "✓");
     assert.equal(writes.length, writesBeforeView);
     await page.keyboard.press("Escape");

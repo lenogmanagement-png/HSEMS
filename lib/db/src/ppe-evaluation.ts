@@ -5,6 +5,13 @@ export const PPE_REPLACEMENT_ITEM_KEYS = [
 export const PPE_EVALUATION_VERSION = 2;
 const replacementKeys: ReadonlySet<string> = new Set(PPE_REPLACEMENT_ITEM_KEYS);
 
+/** Applies to new submissions only; historical records are never revalidated. */
+export function requiresPpeRemark(itemKey: string, answer: string): boolean {
+  return replacementKeys.has(itemKey) && answer === "yes";
+}
+
+export const PPE_REQUIRED_REMARK_MESSAGE = "Remark is required when Yes identifies a PPE issue.";
+
 export function preferredPpeAnswer(itemKey: string): "yes" | "no" {
   return replacementKeys.has(itemKey) ? "no" : "yes";
 }
@@ -17,17 +24,21 @@ export function isPpeNonCompliant(itemKey: string, answer: string, version?: num
 }
 
 export function summarizePpeInspection(manpower: readonly {
-  items: readonly { itemKey: string; compliance: string }[];
+  name?: string;
+  items: readonly { itemKey: string; compliance: string; remark?: string | null }[];
 }[]) {
   const totalItems = manpower.reduce((total, person) => total + person.items.length, 0);
   const nonCompliant = manpower.reduce((total, person) => total + person.items.filter(
     item => isPpeNonCompliant(item.itemKey, item.compliance, PPE_EVALUATION_VERSION),
   ).length, 0);
+  const findings = manpower.flatMap((person, index) => person.items
+    .filter(item => isPpeNonCompliant(item.itemKey, item.compliance, PPE_EVALUATION_VERSION))
+    .map(item => `${person.name || `Person ${index + 1}`} — ${item.itemKey}: ${item.remark?.trim() || "Non-compliant"}`));
   return {
     nonCompliant,
     finding: nonCompliant === 0
       ? `No non-compliance. ${totalItems} items checked across ${manpower.length} personnel.`
-      : `${nonCompliant} non-compliance${nonCompliant === 1 ? "" : "s"} out of ${totalItems} items checked across ${manpower.length} personnel.`,
+      : `${nonCompliant} non-compliance${nonCompliant === 1 ? "" : "s"} out of ${totalItems} items checked across ${manpower.length} personnel.\n${findings.join("\n")}`,
     result: nonCompliant === 0 ? "pass" as const : "fail" as const,
     caseStatus: nonCompliant === 0 ? null : "open" as const,
   };

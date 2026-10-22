@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
 import express from "express";
-import { PPE_EVALUATION_VERSION, PPE_REPLACEMENT_ITEM_KEYS, preferredPpeAnswer, isPpeNonCompliant } from "@workspace/db/ppe-evaluation";
+import { PPE_EVALUATION_VERSION, PPE_REPLACEMENT_ITEM_KEYS, preferredPpeAnswer, isPpeNonCompliant, requiresPpeRemark } from "@workspace/db/ppe-evaluation";
 
 const expectedKeys = ["head.9", "eye_face.8", "foot.9", "hands.4", "body.6", "other.15"];
 type SavedItem = { itemKey: string; compliance: string; evaluationVersion: number | null; remark: string | null };
@@ -18,6 +18,9 @@ for (const key of expectedKeys) test(`${key}: new No passes, Yes fails, N/A is n
   assert.equal(isPpeNonCompliant(key, "no", 2), false);
   assert.equal(isPpeNonCompliant(key, "yes", 2), true);
   assert.equal(isPpeNonCompliant(key, "na", 2), false);
+  assert.equal(requiresPpeRemark(key, "yes"), true);
+  assert.equal(requiresPpeRemark(key, "no"), false);
+  assert.equal(requiresPpeRemark(key, "na"), false);
   for (const version of [undefined, null, 1]) {
     assert.equal(isPpeNonCompliant(key, "yes", version), false);
     assert.equal(isPpeNonCompliant(key, "no", version), true);
@@ -51,6 +54,13 @@ test("actual PPE API saves versioned findings/results, preserves history, and fe
       CREATE TABLE ppe_inspection_items (id serial PRIMARY KEY,manpower_id integer REFERENCES ppe_inspection_manpower(id),
         item_key text,compliance text,remark text,photo_file_name text,photo_original_name text,photo_mime_type text,
         photo_file_size integer,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),UNIQUE(manpower_id,item_key));
+      CREATE TABLE open_action_items (id serial PRIMARY KEY, source_type text NOT NULL, source_inspection_id integer,
+        source_boc_id integer, source_toolbox_meeting_id integer, title text NOT NULL, description text,
+        item_action text, pic text, due_date date, assignee_user_id integer, assignees jsonb,
+        priority text DEFAULT 'medium', previous_status text, current_status text DEFAULT 'yet_to_start', remark text,
+        source_meeting_id integer, source_parking_lot_item_id integer, corrective_action text,
+        corrective_action_due_date date, preventive_action text, preventive_action_due_date date,
+        status text DEFAULT 'open', closed_at timestamptz, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       INSERT INTO inspection_schedule(id,inspection_date,work_activity,inspection_type,finding,result,ref_no)
         VALUES (9000,'2026-09-21','Synthetic legacy inspection','PPE Inspection','Saved legacy summary','fail','TEST-ONLY-LEGACY');
       INSERT INTO ppe_inspection_manpower(id,inspection_id,name,nric) VALUES (9000,9000,'Synthetic legacy worker','TEST-ONLY');
@@ -73,8 +83,9 @@ test("actual PPE API saves versioned findings/results, preserves history, and fe
       assert.equal(preferredPpeAnswer(key), "yes");
       assert.equal(isPpeNonCompliant(key, "yes", 2), false);
       assert.equal(isPpeNonCompliant(key, "no", 2), true);
+      assert.equal(requiresPpeRemark(key, "yes"), false);
     }
-    const defaults = () => allKeys.map(itemKey => ({ itemKey, compliance: preferredPpeAnswer(itemKey), remark: "Synthetic saved remark" }));
+    const defaults = (): { itemKey: string; compliance: string; remark: string }[] => allKeys.map(itemKey => ({ itemKey, compliance: preferredPpeAnswer(itemKey), remark: "Synthetic saved remark" }));
     const person = () => ({ name: "Synthetic new worker", nric: "TEST-ONLY", items: defaults() });
     const { default: router } = await import("../routes/ppeInspections");
     applicationPool = (await import("@workspace/db")).pool;
@@ -82,6 +93,7 @@ test("actual PPE API saves versioned findings/results, preserves history, and fe
     app.use(express.json());
     app.use((req, _res, next) => { req.user = { id: 1, role: "super_admin", status: "approved" } as typeof req.user; next(); });
     app.use("/api", router);
+    app.use("/api", (await import("../routes/inspectionSchedule")).default);
     app.use((_error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => res.status(500).json({ error: "Synthetic test failure" }));
     server = app.listen(0, "127.0.0.1");
     await new Promise<void>(resolve => server!.once("listening", resolve));
@@ -104,7 +116,25 @@ test("actual PPE API saves versioned findings/results, preserves history, and fe
     assert.equal(passed.caseStatus, null);
     assert.equal(passed.finding, "No non-compliance. 43 items checked across 1 personnel.");
     assert.ok(passed.manpower[0].items.every(item => item.evaluationVersion === PPE_EVALUATION_VERSION));
+    assert.equal((await pool.query("SELECT count(*) FROM open_action_items")).rows[0].count, "0");
     for (const key of expectedKeys) {
+      // All empty representations must be rejected before any writes, including
+      // when the only offending response belongs to a later worker.
+      for (const remark of [undefined, null, "", "  \n\t"]) {
+        const invalid = person();
+        const item = invalid.items.find(item => item.itemKey === key)!;
+        item.compliance = "yes";
+        Object.assign(item, { remark });
+        const beforeCount: string = (await pool.query("SELECT count(*) FROM inspection_schedule")).rows[0].count;
+        const beforeActions: string = (await pool.query("SELECT count(*) FROM open_action_items")).rows[0].count;
+        const rejected = await post([person(), invalid]);
+        assert.equal(rejected.status, 400, `${key}: empty remark must fail`);
+        const error = await rejected.json() as { error: string; issues: { path: unknown[] }[] };
+        assert.match(error.error, /Remark is required/);
+        assert.deepEqual(error.issues[0].path, ["manpower", 1, "items", allKeys.indexOf(key), "remark"]);
+        assert.equal((await pool.query("SELECT count(*) FROM inspection_schedule")).rows[0].count, beforeCount);
+        assert.equal((await pool.query("SELECT count(*) FROM open_action_items")).rows[0].count, beforeActions);
+      }
       const worker = person();
       worker.items.find(item => item.itemKey === key)!.compliance = "yes";
       const response = await post([worker]);
@@ -119,6 +149,20 @@ test("actual PPE API saves versioned findings/results, preserves history, and fe
       assert.equal(answer.compliance, "yes");
       assert.equal(answer.evaluationVersion, 2);
       assert.equal(answer.remark, "Synthetic saved remark");
+      assert.ok(saved.finding.includes(`${key}: Synthetic saved remark`));
+      const action: { status: string; description: string }[] = (await pool.query("SELECT * FROM open_action_items WHERE source_inspection_id=$1", [saved.id])).rows;
+      assert.equal(action.length, 1);
+      assert.equal(action[0].status, "open");
+      assert.equal(action[0].description, saved.finding);
+      const edited = await fetch(`${base}/api/hse/inspections/${saved.id}`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ result: "pass", finding: "Attempted manual override", inspectionType: "Site Inspection" }),
+      });
+      assert.equal(edited.status, 200);
+      const unchanged = await edited.json() as SavedInspection;
+      assert.equal(unchanged.result, "fail");
+      assert.equal(unchanged.finding, saved.finding);
+      assert.equal(unchanged.caseStatus, "open");
     }
     const multiple = [person(), person(), person()];
     for (const key of expectedKeys) multiple[1].items.find(item => item.itemKey === key)!.compliance = "yes";
@@ -133,6 +177,27 @@ test("actual PPE API saves versioned findings/results, preserves history, and fe
     // Dashboard/reporting already consumes stored result; it must not reinterpret legacy answers.
     const totals = (await pool.query("SELECT count(*) FILTER (WHERE result='pass')::int AS passed,count(*) FILTER (WHERE result='fail')::int AS failed FROM inspection_schedule")).rows[0];
     assert.deepEqual(totals, { passed: 1, failed: 8 });
+    const optional = person();
+    for (const item of optional.items) item.remark = "";
+    assert.equal((await post([optional])).status, 201, "No/default compliant answers need no remarks");
+    for (const key of expectedKeys) optional.items.find(item => item.itemKey === key)!.compliance = "na";
+    assert.equal((await post([optional])).status, 201, "N/A keeps its neutral, optional-remark behavior");
+    optional.items.find(item => item.itemKey === "head.5")!.compliance = "no";
+    const ordinaryResponse = await post([optional]);
+    assert.equal(ordinaryResponse.status, 201, "ordinary failures retain optional remarks");
+    assert.equal((await ordinaryResponse.json() as SavedInspection).result, "fail");
+    const oneFailure = [person(), person(), person()];
+    oneFailure[2].items.find(item => item.itemKey === "other.15")!.compliance = "yes";
+    const single = await (await post(oneFailure)).json() as SavedInspection;
+    assert.equal(single.result, "fail");
+    assert.match(single.finding, /^1 non-compliance out of 129/);
+    assert.equal(single.caseStatus, "open");
+    // A corrective-action failure also rolls back the entire PPE submission.
+    await pool.query("ALTER TABLE open_action_items ADD CONSTRAINT synthetic_reject CHECK (source_type <> 'inspection') NOT VALID");
+    const beforeRollback = (await pool.query("SELECT count(*) FROM inspection_schedule")).rows[0].count;
+    assert.equal((await post(oneFailure)).status, 500);
+    assert.equal((await pool.query("SELECT count(*) FROM inspection_schedule")).rows[0].count, beforeRollback);
+    assert.deepEqual(await historicalSnapshot(), before);
   } finally {
     if (server) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
     await applicationPool?.end();

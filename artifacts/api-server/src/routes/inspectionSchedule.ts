@@ -129,7 +129,17 @@ router.patch("/hse/inspections/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Record not found" });
     return;
   }
-  const merged = { ...existing, ...req.body };
+  // PPE results/findings belong to the saved checklist. Register metadata edits
+  // must neither override its assessment nor reinterpret historical answers.
+  const merged = {
+    ...existing,
+    ...req.body,
+    ...(existing.inspectionType === "PPE Inspection" ? {
+      inspectionType: existing.inspectionType,
+      finding: existing.finding,
+      result: existing.result,
+    } : {}),
+  };
   const parsed = insertInspectionScheduleSchema.safeParse(merged);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });

@@ -12,11 +12,12 @@ import {
   ppeInspectionManpowerTable,
   ppeInspectionItemsTable,
   PPE_COMPLIANCE,
+  openActionItemsTable,
 } from "@workspace/db";
 import { requireOperationOrSuperAdmin } from "../middlewares/auth";
 import { uploadDir } from "../lib/paths";
 import { readPpeChecklist } from "../lib/inspection-checklist-reader";
-import { PPE_EVALUATION_VERSION, summarizePpeInspection } from "@workspace/db/ppe-evaluation";
+import { PPE_EVALUATION_VERSION, summarizePpeInspection, requiresPpeRemark, PPE_REQUIRED_REMARK_MESSAGE } from "@workspace/db/ppe-evaluation";
 
 const UPLOADS_DIR = uploadDir("uploads-ppe");
 
@@ -67,6 +68,10 @@ const ppeFormSchema = z.object({
             itemKey: z.string().min(1),
             compliance: z.enum(PPE_COMPLIANCE),
             remark: z.string().optional().nullable(),
+          }).superRefine((item, ctx) => {
+            if (requiresPpeRemark(item.itemKey, item.compliance) && !item.remark?.trim()) {
+              ctx.addIssue({ code: "custom", path: ["remark"], message: `${item.itemKey}: ${PPE_REQUIRED_REMARK_MESSAGE}` });
+            }
           }),
         ),
       }),
@@ -90,7 +95,10 @@ const ppeFormSchema = z.object({
 router.post("/hse/inspections/ppe", async (req, res): Promise<void> => {
   const parsed = ppeFormSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.errors.map((e) => e.message).join("; ") });
+    res.status(400).json({
+      error: parsed.error.errors.map((e) => e.message).join("; "),
+      issues: parsed.error.errors.map(({ path, message }) => ({ path, message })),
+    });
     return;
   }
   const form = parsed.data;
@@ -158,6 +166,17 @@ router.post("/hse/inspections/ppe", async (req, res): Promise<void> => {
         : [];
 
       savedManpower.push({ ...row, items });
+    }
+
+    // Match the existing failed-inspection corrective-action workflow. Commit
+    // the linked action with the checklist so neither can be left orphaned.
+    if (assessment.result === "fail") {
+      await tx.insert(openActionItemsTable).values({
+        sourceType: "inspection",
+        sourceInspectionId: inspection.id,
+        title: "Inspection failed — PPE Inspection",
+        description: inspection.finding,
+      });
     }
 
     return { ...inspection, manpower: savedManpower };

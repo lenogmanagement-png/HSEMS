@@ -410,3 +410,10 @@ remarks/evidence, a three-person 129-answer form, stored-result dashboard counts
 print ticks and rollback without the migration. Test records and personnel are
 synthetic and isolated; browser API requests are intercepted. This change is
 prepared for publishing review and has not been published.
+
+The mandatory-remark follow-up adds frontend/API validation for Yes on these six
+keys, detailed worker/item/remark findings, transactional linked Open Action Items,
+and protection against manual register result overrides. Completed records show
+full remarks. See [PPE Development validation](docs/ppe-checklist-validation.md)
+for test results and the publishing handoff. Historical records are not
+revalidated, backfilled or recalculated. This follow-up is also unpublished.

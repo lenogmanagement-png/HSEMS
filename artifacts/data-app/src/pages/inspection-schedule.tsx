@@ -409,14 +409,14 @@ export default function InspectionSchedulePage() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="finding">Finding</Label>
-                <Textarea id="finding" rows={2} {...register("finding")} />
+                <Textarea id="finding" rows={2} readOnly={editing?.inspectionType === "PPE Inspection"} {...register("finding")} />
                 {errors.finding && <p className="text-xs text-destructive">{errors.finding.message}</p>}
               </div>
 
               <div className="space-y-1.5">
                 <Label>Result</Label>
                 <Controller control={control} name="result" render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={editing?.inspectionType === "PPE Inspection"}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="pass">Pass</SelectItem>
@@ -424,6 +424,9 @@ export default function InspectionSchedulePage() {
                     </SelectContent>
                   </Select>
                 )} />
+                {editing?.inspectionType === "PPE Inspection" && (
+                  <p className="text-xs text-muted-foreground">The finding and result are recorded from the PPE checklist.</p>
+                )}
               </div>
 
               {result === "fail" && (

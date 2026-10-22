@@ -37,7 +37,7 @@ import {
   type PpeCompliance,
 } from "@/lib/ppe-checklist";
 import { createPpeInspection, uploadPpeItemPhoto } from "@/lib/inspection-api";
-import { preferredPpeAnswer, isPpeNonCompliant, PPE_EVALUATION_VERSION } from "@workspace/db/ppe-evaluation";
+import { preferredPpeAnswer, isPpeNonCompliant, PPE_EVALUATION_VERSION, requiresPpeRemark, PPE_REQUIRED_REMARK_MESSAGE } from "@workspace/db/ppe-evaluation";
 
 /**
  * The PPE inspection form: one details page, then one page per person.
@@ -155,6 +155,18 @@ export function PpeInspectionWizard({
       });
       return false;
     }
+    const missingRemark = PPE_CHECKLIST_ITEMS.find((item) => {
+      const answer = p.answers[item.key];
+      return requiresPpeRemark(item.key, answer.compliance) && !answer.remark.trim();
+    });
+    if (missingRemark) {
+      toast({
+        title: `Person ${index + 1}: remark required`,
+        description: `${missingRemark.label}: ${PPE_REQUIRED_REMARK_MESSAGE}`,
+        variant: "destructive",
+      });
+      return false;
+    }
     return true;
   }
 
@@ -211,6 +223,8 @@ export function PpeInspectionWizard({
     },
     onSuccess: ({ failures }) => {
       queryClient.invalidateQueries({ queryKey: ["inspections"] });
+      queryClient.invalidateQueries({ queryKey: ["hse-dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["open-action-items"] });
       onOpenChange(false);
       reset();
       if (failures.length > 0) {
@@ -372,6 +386,9 @@ export function PpeInspectionWizard({
                 </p>
                 {group.items.map((item, iIndex) => {
                   const answer = person.answers[item.key];
+                  const remarkRequired = requiresPpeRemark(item.key, answer.compliance);
+                  const remarkMissing = remarkRequired && !answer.remark.trim();
+                  const remarkId = `ppe-remark-${personIndex}-${item.key}`;
                   return (
                     <div key={item.key} data-ppe-item={item.key} className="space-y-1.5">
                       <div className="flex items-start gap-2">
@@ -398,12 +415,26 @@ export function PpeInspectionWizard({
                             ))}
                           </SelectContent>
                         </Select>
-                        <Input
-                          className="h-8 w-[180px] text-xs shrink-0"
-                          placeholder="Remark"
-                          value={answer.remark}
-                          onChange={(e) => patchAnswer(item.key, { remark: e.target.value })}
-                        />
+                        <div className="w-[180px] shrink-0 space-y-1">
+                          <Label htmlFor={remarkId} className={remarkRequired ? "text-[11px] text-destructive" : "sr-only"}>
+                            Remark{remarkRequired ? " (required)" : ""}
+                          </Label>
+                          <Input
+                            id={remarkId}
+                            className={`h-8 w-full text-xs ${remarkRequired ? "border-destructive" : ""}`}
+                            placeholder="Remark"
+                            required={remarkRequired}
+                            aria-invalid={remarkMissing}
+                            aria-describedby={remarkMissing ? `${remarkId}-error` : undefined}
+                            value={answer.remark}
+                            onChange={(e) => patchAnswer(item.key, { remark: e.target.value })}
+                          />
+                          {remarkMissing && (
+                            <p id={`${remarkId}-error`} role="alert" className="text-[11px] text-destructive">
+                              {PPE_REQUIRED_REMARK_MESSAGE}
+                            </p>
+                          )}
+                        </div>
                       </div>
                       {isPpeNonCompliant(item.key, answer.compliance, PPE_EVALUATION_VERSION) && (
                         <div className="flex items-center gap-2 pl-7">

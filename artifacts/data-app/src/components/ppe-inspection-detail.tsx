@@ -127,7 +127,7 @@ export function PpeInspectionDetail({
                           <span className={`w-12 shrink-0 ${answerStyle(answer)}`}>
                             {COMPLIANCE_LABEL[answer.compliance] ?? answer.compliance}
                           </span>
-                          <span className="w-[160px] shrink-0 text-muted-foreground truncate" title={answer.remark ?? ""}>
+                          <span className="w-[160px] shrink-0 text-muted-foreground whitespace-pre-wrap break-words" title={answer.remark ?? ""}>
                             {answer.remark || "—"}
                           </span>
                           <span className="w-[70px] shrink-0 text-right">
