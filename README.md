@@ -354,3 +354,59 @@ tests and documentation only; it adds no ordinary-user privileges or role mappin
 The earlier unpublished editor-approval patch remains in the working tree.
 No LIVE records, roles, templates, running numbers or audit events were changed,
 and no publication occurred.
+
+### PPE replacement-needed answers — Development correction
+
+Only these F28 stable keys use **No = compliant, Yes = non-compliant** for new
+PPE submissions. N/A remains neutral. Every other current or retired key retains
+its existing Yes/No interpretation.
+
+| Form item | Stable key | Question |
+| --- | --- | --- |
+| 1.vii | `head.9` | Head protection needed for replacement |
+| 2.vii | `eye_face.8` | Eye protection needed for replacement |
+| 3.vii | `foot.9` | Foot protection needed for replacement |
+| 4.iv | `hands.4` | Hand protection needed for replacement |
+| 5.vi | `body.6` | Coverall needed for replacement |
+| 6.xii | `other.15` | Additional PPE needed for replacement |
+
+The wizard defaults those six answers to No. Its issue counter and snapshot
+controls use the same pure rules as the server's finding/result calculation.
+Remarks remain editable and survive response changes. New PPE answers save
+`evaluation_version=2`; missing/null metadata preserves the original historical
+interpretation. Do not infer rule versions from inspection dates, change saved
+Yes/No answers, backfill metadata, or recalculate historical findings/results.
+The read-only viewer uses each saved answer's version for status colors/counts.
+Printed forms retain literal saved answers and remarks. Register exports and
+dashboards continue reading the saved inspection result and case status.
+
+Publishing preparation requires the single additive migration below against the
+verified intended database, then publishing API/frontend together and refreshing
+existing browser sessions:
+
+```bash
+node scripts/migrate-ppe-evaluation.mjs
+```
+
+This adds only nullable `ppe_inspection_items.evaluation_version`, with no default,
+UPDATE, backfill or data deletion. It does not run at startup. No broad schema push
+or Release Letter migration is required. The correction's testing applies the
+migration only inside a new temporary local PostgreSQL instance; no existing
+Development or Production database has been migrated by this task. PPE saves
+are transactional, so a missing migration/child insert failure leaves no partial
+inspection. Existing historical readers remain compatible with absent metadata.
+
+Development verification commands:
+
+```bash
+pnpm --filter @workspace/api-server run test:inspections
+pnpm --filter @workspace/api-server run test:inspections:browser
+PORT=24452 BASE_PATH=/ pnpm run build
+```
+
+Coverage includes all six reversed keys, all 37 other current questions, N/A,
+legacy versions, migration repeatability/history preservation, API save/read,
+remarks/evidence, a three-person 129-answer form, stored-result dashboard counts,
+print ticks and rollback without the migration. Test records and personnel are
+synthetic and isolated; browser API requests are intercepted. This change is
+prepared for publishing review and has not been published.

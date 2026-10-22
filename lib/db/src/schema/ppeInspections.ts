@@ -63,6 +63,8 @@ export const ppeInspectionItemsTable = pgTable(
 
     itemKey: text("item_key").notNull(),
     compliance: text("compliance").notNull(), // "yes" | "no" | "na"
+    // Null on existing answers: retain the original Yes=compliant interpretation.
+    evaluationVersion: integer("evaluation_version"),
     remark: text("remark"),
 
     /**

@@ -37,6 +37,7 @@ import {
   type PpeCompliance,
 } from "@/lib/ppe-checklist";
 import { createPpeInspection, uploadPpeItemPhoto } from "@/lib/inspection-api";
+import { preferredPpeAnswer, isPpeNonCompliant, PPE_EVALUATION_VERSION } from "@workspace/db/ppe-evaluation";
 
 /**
  * The PPE inspection form: one details page, then one page per person.
@@ -53,7 +54,7 @@ import { createPpeInspection, uploadPpeItemPhoto } from "@/lib/inspection-api";
 type Answer = {
   compliance: PpeCompliance;
   remark: string;
-  /** Held in memory until the form is saved; only ever set for a "no". */
+  /** Held in memory until the form is saved; only set for a non-compliance. */
   photo: File | null;
 };
 
@@ -72,7 +73,7 @@ function blankPerson(): Person {
     answers: Object.fromEntries(
       PPE_CHECKLIST_ITEMS.map((i) => [
         i.key,
-        { compliance: "yes" as PpeCompliance, remark: "", photo: null },
+        { compliance: preferredPpeAnswer(i.key), remark: "", photo: null },
       ]),
     ),
   };
@@ -255,7 +256,7 @@ export function PpeInspectionWizard({
   }
 
   const noCount = person
-    ? PPE_CHECKLIST_ITEMS.filter((i) => person.answers[i.key].compliance === "no").length
+    ? PPE_CHECKLIST_ITEMS.filter((i) => isPpeNonCompliant(i.key, person.answers[i.key].compliance, PPE_EVALUATION_VERSION)).length
     : 0;
 
   return (
@@ -372,7 +373,7 @@ export function PpeInspectionWizard({
                 {group.items.map((item, iIndex) => {
                   const answer = person.answers[item.key];
                   return (
-                    <div key={item.key} className="space-y-1.5">
+                    <div key={item.key} data-ppe-item={item.key} className="space-y-1.5">
                       <div className="flex items-start gap-2">
                         <span className="text-[11px] text-muted-foreground w-5 shrink-0 pt-2">
                           {romanise(iIndex + 1)}.
@@ -383,10 +384,8 @@ export function PpeInspectionWizard({
                           onValueChange={(v) =>
                             patchAnswer(item.key, {
                               compliance: v as PpeCompliance,
-                              // Dropping out of "no" drops the snapshot with
-                              // it — evidence of a finding that no longer exists
-                              // would be misleading on the saved form.
-                              ...(v === "no" ? {} : { photo: null }),
+                              // Keep evidence only while this answer is an issue.
+                              ...(isPpeNonCompliant(item.key, v, PPE_EVALUATION_VERSION) ? {} : { photo: null }),
                             })
                           }
                         >
@@ -406,7 +405,7 @@ export function PpeInspectionWizard({
                           onChange={(e) => patchAnswer(item.key, { remark: e.target.value })}
                         />
                       </div>
-                      {answer.compliance === "no" && (
+                      {isPpeNonCompliant(item.key, answer.compliance, PPE_EVALUATION_VERSION) && (
                         <div className="flex items-center gap-2 pl-7">
                           <input
                             id={`snap-${item.key}`}

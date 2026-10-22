@@ -76,3 +76,4 @@ uploads-*/
 !lib/db/migrations/003_release_letter_approvers.sql
 
 !lib/db/migrations/004_release_letter_soft_delete.sql
+!lib/db/migrations/005_ppe_evaluation_version.sql

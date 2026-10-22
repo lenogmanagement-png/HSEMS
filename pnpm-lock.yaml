@@ -242,6 +242,9 @@ importers:
 
   artifacts/data-app:
     dependencies:
+      '@workspace/db':
+        specifier: workspace:*
+        version: link:../../lib/db
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4

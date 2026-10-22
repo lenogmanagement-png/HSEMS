@@ -148,6 +148,8 @@ export interface PpeInspectionItemRecord {
   manpowerId: number;
   itemKey: string;
   compliance: "yes" | "no" | "na";
+  /** Absent/null means the original Yes=compliant interpretation. */
+  evaluationVersion?: number | null;
   remark: string | null;
   photoFileName: string | null;
   photoOriginalName: string | null;

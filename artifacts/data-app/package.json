@@ -52,6 +52,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@workspace/db": "workspace:*",
     "qrcode": "^1.5.4",
     "xlsx": "^0.18.5"
   }

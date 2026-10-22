@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { printArea } from "@/lib/print-utils";
 import { PpeInspectionDocument } from "@/components/ppe-inspection-document";
+import { isPpeNonCompliant } from "@workspace/db/ppe-evaluation";
 import {
   Dialog,
   DialogContent,
@@ -22,11 +23,10 @@ import {
 } from "@/lib/inspection-api";
 
 const COMPLIANCE_LABEL: Record<string, string> = { yes: "Yes", no: "No", na: "N/A" };
-const COMPLIANCE_STYLE: Record<string, string> = {
-  yes: "text-emerald-700",
-  no: "text-destructive font-medium",
-  na: "text-muted-foreground",
-};
+const answerStyle = (answer: { itemKey: string; compliance: string; evaluationVersion?: number | null }) =>
+  answer.compliance === "na" ? "text-muted-foreground" :
+    isPpeNonCompliant(answer.itemKey, answer.compliance, answer.evaluationVersion)
+      ? "text-destructive font-medium" : "text-emerald-700";
 
 /**
  * A saved PPE form, read back. Grouped by person and then by checklist
@@ -95,7 +95,7 @@ export function PpeInspectionDetail({
         <div className="space-y-6">
           {people?.map((person, pIndex) => {
             const byKey = new Map(person.items.map((i) => [i.itemKey, i]));
-            const noCount = person.items.filter((i) => i.compliance === "no").length;
+            const noCount = person.items.filter((i) => isPpeNonCompliant(i.itemKey, i.compliance, i.evaluationVersion)).length;
             return (
               <div key={person.id} className="space-y-3" data-checklist-person={person.id}>
                 <div className="border-b pb-1.5">
@@ -124,7 +124,7 @@ export function PpeInspectionDetail({
                       return (
                         <div key={item.key} data-checklist-answer={answer.id} className="flex items-start gap-2 text-xs">
                           <span className="flex-1">{item.label}</span>
-                          <span className={`w-12 shrink-0 ${COMPLIANCE_STYLE[answer.compliance]}`}>
+                          <span className={`w-12 shrink-0 ${answerStyle(answer)}`}>
                             {COMPLIANCE_LABEL[answer.compliance] ?? answer.compliance}
                           </span>
                           <span className="w-[160px] shrink-0 text-muted-foreground truncate" title={answer.remark ?? ""}>
@@ -162,7 +162,7 @@ export function PpeInspectionDetail({
                       <span className="flex-1 italic text-muted-foreground">
                         {ppeItemLabel(answer.itemKey)} (no longer on the form)
                       </span>
-                      <span className={`w-12 shrink-0 ${COMPLIANCE_STYLE[answer.compliance]}`}>
+                      <span className={`w-12 shrink-0 ${answerStyle(answer)}`}>
                         {COMPLIANCE_LABEL[answer.compliance] ?? answer.compliance}
                       </span>
                       <span className="w-[160px] shrink-0 text-muted-foreground truncate">

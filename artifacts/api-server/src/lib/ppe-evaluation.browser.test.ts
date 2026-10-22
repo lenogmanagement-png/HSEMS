@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright-core";
+
+test("PPE wizard defaults, six reversed questions, evidence, three-person save, viewing/report and legacy preservation", async () => {
+  const keys = ["head.9", "eye_face.8", "foot.9", "hands.4", "body.6", "other.15"];
+  const browser = await chromium.launch({ executablePath: process.env.REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE || "/repl/tools/bin/chromium", headless: true, args: ["--no-sandbox"] });
+  try {
+    const page = await browser.newPage();
+    type Item = { itemKey: string; compliance: string; remark: string | null; id?: number; evaluationVersion?: number | null };
+    type Person = { name: string; nric: string; items: Item[]; id?: number };
+    let savedPeople: Person[] = [];
+    let payload: { manpower: Person[] } | undefined;
+    let legacy = false;
+    const writes: string[] = [];
+    const record = { id: 9100, inspectionDate: "2026-10-22", inspectionType: "PPE Inspection", refNo: "TEST-ONLY-PPE-EVALUATION", inspectedBy: "Synthetic inspector", finding: "2 non-compliances out of 129 items checked across 3 personnel.", result: "fail", location: "Synthetic location", caseStatus: "open" };
+    await page.route("**/api/**", async route => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      if (req.method() !== "GET") writes.push(`${req.method()} ${path}`);
+      const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (path === "/api/auth/me") return json({ user: { id: 999, role: "super_admin", status: "approved", firstName: "Synthetic", lastName: "Tester", moduleAccess: ["hse"], moduleViewOnly: [] } });
+      if (path === "/api/hse/inspections/ppe" && req.method() === "POST") {
+        payload = req.postDataJSON();
+        savedPeople = payload!.manpower.map((person, p) => ({ ...person, id: 9300 + p,
+          items: person.items.map((item, i) => ({ ...item, id: 10000 + p * 100 + i, evaluationVersion: 2 })),
+        }));
+        return json({ ...record, manpower: savedPeople }, 201);
+      }
+      if (/\/ppe-items\/\d+\/photo$/.test(path)) return json({});
+      if (path === "/api/hse/inspections") return json(savedPeople.length ? [record] : []);
+      if (path === "/api/hse/inspections/9100/ppe") return json(legacy
+        ? [{ id: 9300, name: "Synthetic legacy worker", nric: "TEST-ONLY", items: keys.map((itemKey, i) => ({ id: 10000 + i, itemKey, compliance: "no", evaluationVersion: null, remark: "Saved legacy remark" })) }]
+        : savedPeople);
+      return json([]);
+    });
+    await page.goto("http://127.0.0.1:24452/hse/inspections");
+    await page.getByRole("button", { name: "Record inspection", exact: true }).click();
+    await page.getByRole("button", { name: /PPE Inspection/ }).click();
+    await page.getByLabel("Date", { exact: true }).fill("2026-10-22");
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const defaults = async () => {
+      assert.equal(await dialog.locator("[data-ppe-item]").count(), 43);
+      for (const row of await dialog.locator("[data-ppe-item]").all()) {
+        const key = await row.getAttribute("data-ppe-item");
+        assert.equal(await row.getByRole("combobox").innerText(), keys.includes(key!) ? "No" : "Yes");
+      }
+    };
+    const select = async (key: string, answer: "Yes" | "No" | "N/A") => {
+      await dialog.locator(`[data-ppe-item="${key}"]`).getByRole("combobox").click();
+      await page.getByRole("option", { name: answer, exact: true }).click();
+      await dialog.locator(`[data-ppe-item="${key}"]`).getByRole("combobox").getByText(answer, { exact: true }).waitFor();
+    };
+    await page.getByLabel("Full name").fill("Synthetic first worker");
+    await page.getByLabel("NRIC", { exact: true }).fill("TEST-ONLY-1");
+    await defaults();
+    for (const key of keys) {
+      const row = dialog.locator(`[data-ppe-item="${key}"]`);
+      assert.equal(await row.locator('input[type="file"]').count(), 0);
+      await row.getByPlaceholder("Remark").fill(`Synthetic corrective remark ${key}`);
+      await select(key, "Yes");
+      assert.equal(await row.locator('input[type="file"]').count(), 1);
+      await dialog.getByText("1 non-compliance recorded — a snapshot can be attached to each.", { exact: true }).waitFor();
+      await select(key, "N/A");
+      assert.equal(await row.locator('input[type="file"]').count(), 0);
+      await select(key, "No");
+      await dialog.getByText("No non-compliance recorded for this person.", { exact: true }).waitFor();
+      assert.equal(await row.getByPlaceholder("Remark").inputValue(), `Synthetic corrective remark ${key}`);
+    }
+    // Ordinary question still fails on No and offers the existing evidence control.
+    await select("head.5", "No");
+    assert.equal(await dialog.locator('[data-ppe-item="head.5"] input[type="file"]').count(), 1);
+    await select("head.5", "Yes");
+    await select("head.9", "Yes");
+    await dialog.locator('[data-ppe-item="head.9"] input[type="file"]').setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: Buffer.from("synthetic test evidence") });
+    // Changing back to compliant clears stale evidence, while retaining remarks.
+    await select("head.9", "No");
+    await select("head.9", "Yes");
+    assert.equal(await dialog.getByText(/synthetic.png/).count(), 0);
+    await dialog.locator('[data-ppe-item="head.9"] input[type="file"]').setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: Buffer.from("synthetic test evidence") });
+    await dialog.getByRole("button", { name: "Next manpower" }).click();
+    await defaults();
+    await page.getByLabel("Full name").fill("Synthetic second worker");
+    await page.getByLabel("NRIC", { exact: true }).fill("TEST-ONLY-2");
+    await select("body.6", "Yes");
+    await dialog.locator('[data-ppe-item="body.6"]').getByPlaceholder("Remark").fill("Synthetic replacement action");
+    await dialog.getByRole("button", { name: "Next manpower" }).click();
+    await defaults();
+    await page.getByLabel("Full name").fill("Synthetic third worker");
+    await page.getByLabel("NRIC", { exact: true }).fill("TEST-ONLY-3");
+    await dialog.getByRole("button", { name: "Complete form" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(payload!.manpower.length, 3);
+    assert.equal(payload!.manpower.flatMap(person => person.items).length, 129);
+    assert.equal(payload!.manpower[0].items.find(item => item.itemKey === "head.9")!.compliance, "yes");
+    assert.equal(payload!.manpower[1].items.find(item => item.itemKey === "body.6")!.remark, "Synthetic replacement action");
+    assert.equal(writes.filter(value => value.includes("/photo")).length, 1);
+    const writesBeforeView = writes.length;
+    await page.getByTitle("View PPE checklist", { exact: true }).click();
+    await dialog.getByText("3 personnel · 129 saved checklist responses", { exact: true }).waitFor();
+    const firstHead = dialog.locator('[data-checklist-person="9300"] [data-checklist-answer]').filter({ hasText: "Head protection needed for replacement" });
+    assert.equal(await firstHead.locator("span.text-destructive").innerText(), "Yes");
+    const thirdHead = dialog.locator('[data-checklist-person="9302"] [data-checklist-answer]').filter({ hasText: "Head protection needed for replacement" });
+    assert.equal(await thirdHead.locator("span.text-emerald-700").innerText(), "No");
+    assert.ok((await dialog.locator('[data-checklist-person="9302"]').innerText()).includes("fully compliant"));
+    // Existing printable document preserves literal answers/remarks, not an inverted stored response.
+    const printRows = page.locator(".ppe-inspection-print-area tr").filter({ hasText: "Head protection needed for replacement" });
+    assert.equal(await printRows.count(), 3);
+    assert.equal(await printRows.nth(0).locator("td").nth(2).textContent(), "✓");
+    assert.equal(await printRows.nth(2).locator("td").nth(3).textContent(), "✓");
+    assert.equal(writes.length, writesBeforeView);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    legacy = true;
+    await page.reload();
+    await page.getByTitle("View PPE checklist", { exact: true }).click();
+    await dialog.getByText("6 non-compliances", { exact: false }).waitFor();
+    assert.equal(await dialog.locator("[data-checklist-answer] span.text-destructive").count(), 6);
+    assert.equal(writes.length, writesBeforeView, "viewing historical rows must never rewrite their answers or results");
+  } finally { await browser.close(); }
+});

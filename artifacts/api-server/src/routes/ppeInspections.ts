@@ -16,6 +16,7 @@ import {
 import { requireOperationOrSuperAdmin } from "../middlewares/auth";
 import { uploadDir } from "../lib/paths";
 import { readPpeChecklist } from "../lib/inspection-checklist-reader";
+import { PPE_EVALUATION_VERSION, summarizePpeInspection } from "@workspace/db/ppe-evaluation";
 
 const UPLOADS_DIR = uploadDir("uploads-ppe");
 
@@ -94,12 +95,7 @@ router.post("/hse/inspections/ppe", async (req, res): Promise<void> => {
   }
   const form = parsed.data;
 
-  const totalItems = form.manpower.reduce((n, m) => n + m.items.length, 0);
-  const nonCompliant = form.manpower.reduce(
-    (n, m) => n + m.items.filter((i) => i.compliance === "no").length,
-    0,
-  );
-  const people = form.manpower.length;
+  const assessment = summarizePpeInspection(form.manpower);
 
   const inspectionValues = {
     // No contract: the register records site inspections, not contract-scoped
@@ -114,11 +110,8 @@ router.post("/hse/inspections/ppe", async (req, res): Promise<void> => {
     location: form.location ?? null,
     ledBy: form.ledBy ?? null,
     inspectedBy: form.ledBy ?? null,
-    finding:
-      nonCompliant === 0
-        ? `No non-compliance. ${totalItems} items checked across ${people} personnel.`
-        : `${nonCompliant} non-compliance${nonCompliant === 1 ? "" : "s"} out of ${totalItems} items checked across ${people} personnel.`,
-    result: nonCompliant === 0 ? "pass" : "fail",
+    finding: assessment.finding,
+    result: assessment.result,
   };
 
   const validated = insertInspectionScheduleSchema.safeParse(inspectionValues);
@@ -127,44 +120,49 @@ router.post("/hse/inspections/ppe", async (req, res): Promise<void> => {
     return;
   }
 
-  const [inspection] = await db
-    .insert(inspectionScheduleTable)
-    .values({ ...validated.data, caseStatus: nonCompliant === 0 ? null : "open" })
-    .returning();
-
-  // Written per person so each one's answers are inserted together and the
-  // returned ids line up with the order the client submitted.
-  const savedManpower = [];
-  for (const [index, person] of form.manpower.entries()) {
-    const [row] = await db
-      .insert(ppeInspectionManpowerTable)
-      .values({
-        inspectionId: inspection.id,
-        name: person.name,
-        nric: person.nric,
-        position: person.position?.trim() || null,
-        sortOrder: index,
-      })
+  // If metadata migration is absent or any child write fails, save nothing.
+  const saved = await db.transaction(async (tx) => {
+    const [inspection] = await tx
+      .insert(inspectionScheduleTable)
+      .values({ ...validated.data, caseStatus: assessment.caseStatus })
       .returning();
 
-    const items = person.items.length
-      ? await db
-          .insert(ppeInspectionItemsTable)
-          .values(
-            person.items.map((i) => ({
-              manpowerId: row.id,
-              itemKey: i.itemKey,
-              compliance: i.compliance,
-              remark: i.remark?.trim() || null,
-            })),
-          )
-          .returning()
-      : [];
+    // Written per person so each one's answers are inserted together and the
+    // returned ids line up with the order the client submitted.
+    const savedManpower = [];
+    for (const [index, person] of form.manpower.entries()) {
+      const [row] = await tx
+        .insert(ppeInspectionManpowerTable)
+        .values({
+          inspectionId: inspection.id,
+          name: person.name,
+          nric: person.nric,
+          position: person.position?.trim() || null,
+          sortOrder: index,
+        })
+        .returning();
 
-    savedManpower.push({ ...row, items });
-  }
+      const items = person.items.length
+        ? await tx
+            .insert(ppeInspectionItemsTable)
+            .values(
+              person.items.map((i) => ({
+                manpowerId: row.id,
+                itemKey: i.itemKey,
+                compliance: i.compliance,
+                evaluationVersion: PPE_EVALUATION_VERSION,
+                remark: i.remark?.trim() || null,
+              })),
+            )
+            .returning()
+        : [];
 
-  res.status(201).json({ ...inspection, manpower: savedManpower });
+      savedManpower.push({ ...row, items });
+    }
+
+    return { ...inspection, manpower: savedManpower };
+  });
+  res.status(201).json(saved);
 });
 
 /** Full checklist for one inspection, for reading a saved form back. */
