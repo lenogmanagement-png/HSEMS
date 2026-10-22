@@ -13,12 +13,11 @@ import {
 import { printArea } from "@/lib/print-utils";
 import { SiteInspectionDocument } from "@/components/site-inspection-document";
 import { SITE_CHECKLIST, SITE_ITEM_LABELS } from "@/lib/site-inspection-checklist";
-import { RefNoEditor } from "@/components/ref-no-editor";
+import { InspectionRecordSummary } from "@/components/inspection-record-summary";
 import {
   getSiteInspection,
   siteFindingPhotoUrl,
   siteRefNo,
-  updateInspectionRefNo,
   type InspectionRecord,
 } from "@/lib/inspection-api";
 
@@ -37,10 +36,11 @@ export function SiteInspectionDetail({
   inspection: InspectionRecord | null;
   onOpenChange: (v: boolean) => void;
 }) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["site-inspection", inspection?.id],
     queryFn: () => getSiteInspection(inspection!.id),
     enabled: inspection != null,
+    retry: false,
   });
 
   const items = data?.items ?? [];
@@ -68,21 +68,25 @@ export function SiteInspectionDetail({
         {inspection && (
           <div className="flex items-center gap-2 text-xs border-b pb-2">
             <span className="text-muted-foreground">Reference No</span>
-            <RefNoEditor
-              value={siteRefNo(inspection)}
-              isOverridden={!!inspection.refNo?.trim()}
-              onSave={(refNo) => updateInspectionRefNo(inspection.id, refNo)}
-              invalidateKey={["inspections"]}
-            />
+            <span className="font-medium tabular-nums">{siteRefNo(inspection)}</span>
           </div>
         )}
 
+        {inspection && <InspectionRecordSummary inspection={inspection} />}
         {isLoading && (
           <p className="text-sm text-muted-foreground py-6 text-center">Loading…</p>
         )}
-        {!isLoading && items.length === 0 && findings.length === 0 && (
+        {isError && (
+          <div role="alert" className="text-sm text-destructive py-4 space-y-2">
+            <p>Unable to load the checklist. This does not establish whether historical responses exist.</p>
+            <p>{error instanceof Error ? error.message : "Checklist request failed."}</p>
+            <Button variant="outline" onClick={() => refetch()}>Retry checklist</Button>
+          </div>
+        )}
+        {!isLoading && !isError && data && items.length === 0 && findings.length === 0 && (
           <p className="text-sm text-muted-foreground py-6 text-center">
-            No checklist was recorded against this inspection.
+            No checklist responses were returned for this inspection from the current data source.
+            The saved inspection details are shown above.
           </p>
         )}
 

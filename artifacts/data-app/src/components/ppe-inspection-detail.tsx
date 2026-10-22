@@ -13,12 +13,11 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { PPE_CHECKLIST, PPE_ITEM_LABELS, ppeItemLabel } from "@/lib/ppe-checklist";
-import { RefNoEditor } from "@/components/ref-no-editor";
+import { InspectionRecordSummary } from "@/components/inspection-record-summary";
 import {
   getPpeInspection,
   ppeItemPhotoUrl,
   ppeRefNo,
-  updateInspectionRefNo,
   type InspectionRecord,
 } from "@/lib/inspection-api";
 
@@ -41,10 +40,11 @@ export function PpeInspectionDetail({
   inspection: InspectionRecord | null;
   onOpenChange: (v: boolean) => void;
 }) {
-  const { data: people, isLoading } = useQuery({
+  const { data: people, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["ppe-inspection", inspection?.id],
     queryFn: () => getPpeInspection(inspection!.id),
     enabled: inspection != null,
+    retry: false,
   });
 
   return (
@@ -67,19 +67,28 @@ export function PpeInspectionDetail({
         {inspection && (
           <div className="flex items-center gap-2 text-xs border-b pb-2">
             <span className="text-muted-foreground">Reference No</span>
-            <RefNoEditor
-              value={ppeRefNo(inspection)}
-              isOverridden={!!inspection.refNo?.trim()}
-              onSave={(refNo) => updateInspectionRefNo(inspection.id, refNo)}
-              invalidateKey={["inspections"]}
-            />
+            <span className="font-medium tabular-nums">{ppeRefNo(inspection)}</span>
           </div>
         )}
 
+        {inspection && <InspectionRecordSummary inspection={inspection} />}
+        {people && !isError && (
+          <p className="text-xs text-muted-foreground">
+            {people.length} personnel · {people.reduce((total, person) => total + person.items.length, 0)} saved checklist responses
+          </p>
+        )}
         {isLoading && <p className="text-sm text-muted-foreground py-6 text-center">Loading…</p>}
-        {!isLoading && (people?.length ?? 0) === 0 && (
+        {isError && (
+          <div role="alert" className="text-sm text-destructive py-4 space-y-2">
+            <p>Unable to load the checklist. This does not establish whether historical responses exist.</p>
+            <p>{error instanceof Error ? error.message : "Checklist request failed."}</p>
+            <Button variant="outline" onClick={() => refetch()}>Retry checklist</Button>
+          </div>
+        )}
+        {!isLoading && !isError && people?.length === 0 && (
           <p className="text-sm text-muted-foreground py-6 text-center">
-            No checklist was recorded against this inspection.
+            No checklist responses were returned for this inspection from the current data source.
+            The saved inspection details are shown above.
           </p>
         )}
 
@@ -88,7 +97,7 @@ export function PpeInspectionDetail({
             const byKey = new Map(person.items.map((i) => [i.itemKey, i]));
             const noCount = person.items.filter((i) => i.compliance === "no").length;
             return (
-              <div key={person.id} className="space-y-3">
+              <div key={person.id} className="space-y-3" data-checklist-person={person.id}>
                 <div className="border-b pb-1.5">
                   <p className="font-medium text-sm">
                     {pIndex + 1}. {person.name}
@@ -96,7 +105,9 @@ export function PpeInspectionDetail({
                   <p className="text-[11px] text-muted-foreground">
                     {person.nric}
                     {person.position ? ` · ${person.position}` : ""} ·{" "}
-                    {noCount === 0
+                    {person.items.length === 0
+                      ? "no checklist responses returned"
+                      : noCount === 0
                       ? "fully compliant"
                       : `${noCount} non-compliance${noCount === 1 ? "" : "s"}`}
                   </p>
@@ -111,7 +122,7 @@ export function PpeInspectionDetail({
                       const answer = byKey.get(item.key);
                       if (!answer) return null;
                       return (
-                        <div key={item.key} className="flex items-start gap-2 text-xs">
+                        <div key={item.key} data-checklist-answer={answer.id} className="flex items-start gap-2 text-xs">
                           <span className="flex-1">{item.label}</span>
                           <span className={`w-12 shrink-0 ${COMPLIANCE_STYLE[answer.compliance]}`}>
                             {COMPLIANCE_LABEL[answer.compliance] ?? answer.compliance}
@@ -147,7 +158,7 @@ export function PpeInspectionDetail({
                 {person.items
                   .filter((i) => !PPE_ITEM_LABELS[i.itemKey])
                   .map((answer) => (
-                    <div key={answer.id} className="flex items-start gap-2 text-xs">
+                    <div key={answer.id} data-checklist-answer={answer.id} className="flex items-start gap-2 text-xs">
                       <span className="flex-1 italic text-muted-foreground">
                         {ppeItemLabel(answer.itemKey)} (no longer on the form)
                       </span>

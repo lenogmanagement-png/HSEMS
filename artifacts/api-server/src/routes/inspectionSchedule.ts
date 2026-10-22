@@ -40,6 +40,7 @@ router.get("/hse/inspections", async (_req, res): Promise<void> => {
       // listed explicitly — an omitted column here reads as missing data on
       // the client even though it is stored correctly.
       inspectionTime: inspectionScheduleTable.inspectionTime,
+      area: inspectionScheduleTable.area,
       inspectionType: inspectionScheduleTable.inspectionType,
       ledBy: inspectionScheduleTable.ledBy,
       preparedBy: inspectionScheduleTable.preparedBy,

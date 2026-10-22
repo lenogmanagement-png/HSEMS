@@ -2,10 +2,11 @@ import { Router, type IRouter } from "express";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { eq, inArray, asc } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
+  pool,
   inspectionScheduleTable,
   insertInspectionScheduleSchema,
   siteInspectionItemsTable,
@@ -16,6 +17,7 @@ import {
 } from "@workspace/db";
 import { requireOperationOrSuperAdmin } from "../middlewares/auth";
 import { uploadDir } from "../lib/paths";
+import { readSiteChecklist } from "../lib/inspection-checklist-reader";
 
 const UPLOADS_DIR = uploadDir("uploads-site-inspection");
 
@@ -169,41 +171,11 @@ router.post("/hse/inspections/site", async (req, res): Promise<void> => {
 /** Checklist and findings for one inspection, for reading a saved form back. */
 router.get("/hse/inspections/:id/site", async (req, res): Promise<void> => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
+  if (!Number.isSafeInteger(id) || id <= 0) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const [items, findings] = await Promise.all([
-    db
-      .select()
-      .from(siteInspectionItemsTable)
-      .where(eq(siteInspectionItemsTable.inspectionId, id)),
-    db
-      .select()
-      .from(siteInspectionFindingsTable)
-      .where(eq(siteInspectionFindingsTable.inspectionId, id))
-      .orderBy(asc(siteInspectionFindingsTable.sortOrder)),
-  ]);
-
-  const photos = findings.length
-    ? await db
-        .select()
-        .from(siteInspectionFindingPhotosTable)
-        .where(
-          inArray(
-            siteInspectionFindingPhotosTable.findingId,
-            findings.map((f) => f.id),
-          ),
-        )
-    : [];
-
-  res.json({
-    items,
-    findings: findings.map((f) => ({
-      ...f,
-      photos: photos.filter((p) => p.findingId === f.id),
-    })),
-  });
+  res.json(await readSiteChecklist(pool, id));
 });
 
 /**

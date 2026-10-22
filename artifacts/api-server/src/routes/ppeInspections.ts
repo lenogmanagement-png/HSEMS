@@ -2,10 +2,11 @@ import { Router, type IRouter } from "express";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { eq, inArray, asc } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
+  pool,
   inspectionScheduleTable,
   insertInspectionScheduleSchema,
   ppeInspectionManpowerTable,
@@ -14,6 +15,7 @@ import {
 } from "@workspace/db";
 import { requireOperationOrSuperAdmin } from "../middlewares/auth";
 import { uploadDir } from "../lib/paths";
+import { readPpeChecklist } from "../lib/inspection-checklist-reader";
 
 const UPLOADS_DIR = uploadDir("uploads-ppe");
 
@@ -168,36 +170,11 @@ router.post("/hse/inspections/ppe", async (req, res): Promise<void> => {
 /** Full checklist for one inspection, for reading a saved form back. */
 router.get("/hse/inspections/:id/ppe", async (req, res): Promise<void> => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
+  if (!Number.isSafeInteger(id) || id <= 0) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const people = await db
-    .select()
-    .from(ppeInspectionManpowerTable)
-    .where(eq(ppeInspectionManpowerTable.inspectionId, id))
-    .orderBy(asc(ppeInspectionManpowerTable.sortOrder));
-
-  if (people.length === 0) {
-    res.json([]);
-    return;
-  }
-  const items = await db
-    .select()
-    .from(ppeInspectionItemsTable)
-    .where(
-      inArray(
-        ppeInspectionItemsTable.manpowerId,
-        people.map((p) => p.id),
-      ),
-    );
-
-  res.json(
-    people.map((p) => ({
-      ...p,
-      items: items.filter((i) => i.manpowerId === p.id),
-    })),
-  );
+  res.json(await readPpeChecklist(pool, id));
 });
 
 /**
