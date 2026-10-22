@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
@@ -100,8 +100,11 @@ export function PpeInspectionWizard({
   });
   const [people, setPeople] = useState<Person[]>([blankPerson()]);
   const [saving, setSaving] = useState(false);
+  const saveInFlight = useRef(false);
+  const submissionId = useRef<string | null>(null);
 
   function reset() {
+    submissionId.current = null;
     setStep(0);
     setDetails({
       inspectionDate: "",
@@ -183,6 +186,7 @@ export function PpeInspectionWizard({
   const submit = useMutation({
     mutationFn: async () => {
       const payload = {
+        submissionId: submissionId.current ??= crypto.randomUUID(),
         inspectionDate: details.inspectionDate,
         inspectionTime: details.inspectionTime.trim() || null,
         area: details.area.trim() || null,
@@ -240,12 +244,13 @@ export function PpeInspectionWizard({
     onError: (err: unknown) =>
       toast({
         title: "Failed to save",
-        description: err instanceof Error ? err.message : String(err),
+        description: `${err instanceof Error ? err.message : String(err)} Your answers and remarks have been retained.`,
         variant: "destructive",
       }),
   });
 
   function completeForm() {
+    if (saveInFlight.current) return;
     for (const [i, p] of people.entries()) {
       if (!personValid(p, i)) {
         setStep(i + 1);
@@ -253,7 +258,11 @@ export function PpeInspectionWizard({
       }
     }
     setSaving(true);
-    submit.mutate(undefined, { onSettled: () => setSaving(false) });
+    saveInFlight.current = true;
+    submit.mutate(undefined, { onSettled: () => {
+      saveInFlight.current = false;
+      setSaving(false);
+    } });
   }
 
   function pickPhoto(itemKey: string, file: File | undefined) {
@@ -277,6 +286,7 @@ export function PpeInspectionWizard({
     <Dialog
       open={open}
       onOpenChange={(v) => {
+        if (saveInFlight.current) return;
         onOpenChange(v);
         if (!v) reset();
       }}
@@ -296,7 +306,7 @@ export function PpeInspectionWizard({
         </DialogHeader>
 
         {step === 0 && (
-          <div className="space-y-4 py-2">
+          <fieldset disabled={saving} className="space-y-4 py-2">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="ppe-date">Date</Label>
@@ -347,11 +357,11 @@ export function PpeInspectionWizard({
               The finding and pass/fail result are worked out from the checklist
               answers, so there is nothing to type for them.
             </p>
-          </div>
+          </fieldset>
         )}
 
         {step > 0 && person && (
-          <div className="space-y-4 py-2">
+          <fieldset disabled={saving} className="space-y-4 py-2">
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="ppe-name">Full name</Label>
@@ -484,7 +494,7 @@ export function PpeInspectionWizard({
                 ? "No non-compliance recorded for this person."
                 : `${noCount} non-compliance${noCount === 1 ? "" : "s"} recorded — a snapshot can be attached to each.`}
             </p>
-          </div>
+          </fieldset>
         )}
 
         <DialogFooter className="gap-2 sm:justify-between">

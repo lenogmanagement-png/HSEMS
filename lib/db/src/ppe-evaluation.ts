@@ -5,12 +5,15 @@ export const PPE_REPLACEMENT_ITEM_KEYS = [
 export const PPE_EVALUATION_VERSION = 2;
 const replacementKeys: ReadonlySet<string> = new Set(PPE_REPLACEMENT_ITEM_KEYS);
 
-/** Applies to new submissions only; historical records are never revalidated. */
+/** New submissions require a remark for either kind of non-compliance.
+ * Reversed evaluation remains limited to the six stable keys above.
+ * Historical records are never revalidated.
+ */
 export function requiresPpeRemark(itemKey: string, answer: string): boolean {
-  return replacementKeys.has(itemKey) && answer === "yes";
+  return isPpeNonCompliant(itemKey, answer, PPE_EVALUATION_VERSION);
 }
 
-export const PPE_REQUIRED_REMARK_MESSAGE = "Remark is required when Yes identifies a PPE issue.";
+export const PPE_REQUIRED_REMARK_MESSAGE = "Remark is required for a non-compliant PPE response.";
 
 export function preferredPpeAnswer(itemKey: string): "yes" | "no" {
   return replacementKeys.has(itemKey) ? "no" : "yes";

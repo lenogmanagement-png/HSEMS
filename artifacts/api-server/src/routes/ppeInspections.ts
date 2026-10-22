@@ -2,7 +2,8 @@ import { Router, type IRouter } from "express";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
@@ -17,6 +18,7 @@ import {
 import { requireOperationOrSuperAdmin } from "../middlewares/auth";
 import { uploadDir } from "../lib/paths";
 import { readPpeChecklist } from "../lib/inspection-checklist-reader";
+import { logger } from "../lib/logger";
 import { PPE_EVALUATION_VERSION, summarizePpeInspection, requiresPpeRemark, PPE_REQUIRED_REMARK_MESSAGE } from "@workspace/db/ppe-evaluation";
 
 const UPLOADS_DIR = uploadDir("uploads-ppe");
@@ -52,6 +54,7 @@ const router: IRouter = Router();
 router.use("/hse/inspections", requireOperationOrSuperAdmin);
 
 const ppeFormSchema = z.object({
+  submissionId: z.string().uuid().optional(),
   inspectionDate: z.string().min(1),
   inspectionTime: z.string().optional().nullable(),
   area: z.string().optional().nullable(),
@@ -102,6 +105,9 @@ router.post("/hse/inspections/ppe", async (req, res): Promise<void> => {
     return;
   }
   const form = parsed.data;
+  const { submissionId, ...answers } = form;
+  const payloadHash = createHash("sha256").update(JSON.stringify(answers)).digest("hex");
+  const actorId = req.user!.id;
 
   const assessment = summarizePpeInspection(form.manpower);
 
@@ -128,8 +134,47 @@ router.post("/hse/inspections/ppe", async (req, res): Promise<void> => {
     return;
   }
 
-  // If metadata migration is absent or any child write fails, save nothing.
+  try {
+    // Fail before allocating a reference/parent row if the deployed schema is
+    // behind the code. Never silently save new answers under legacy semantics.
+    const readiness = await pool.query(`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_attribute a
+        LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+        WHERE a.attrelid=to_regclass('ppe_inspection_items')
+          AND a.attname='evaluation_version' AND NOT a.attisdropped
+          AND a.atttypid='integer'::regtype AND NOT a.attnotnull AND d.oid IS NULL
+      ) AS evaluation_ready, to_regclass('ppe_inspection_submissions') IS NOT NULL AS retry_ready
+    `);
+    if (!readiness.rows[0].evaluation_ready || (submissionId && !readiness.rows[0].retry_ready)) {
+      res.status(503).json({
+        code: "PPE_SCHEMA_NOT_READY",
+        error: "PPE database setup is incomplete. An administrator must apply the PPE migrations to this server's database. Your answers and remarks remain in the form; retry after setup is corrected.",
+      });
+      return;
+    }
+
+  // Metadata, retry receipt and every child write commit or roll back together.
   const saved = await db.transaction(async (tx) => {
+    if (submissionId) {
+      // Serialize same-key requests across server instances, including requests
+      // arriving before the first one commits. The durable receipt survives a
+      // process restart or a lost HTTP response.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${actorId}:${submissionId}`}, 0))`);
+      const receipt = await tx.execute(sql`
+        SELECT payload_hash, inspection_id FROM ppe_inspection_submissions
+        WHERE actor_id=${actorId} AND submission_id=${submissionId}::uuid
+      `);
+      const previous = receipt.rows[0];
+      if (previous) {
+        if (previous.payload_hash !== payloadHash) {
+          return { conflict: Number(previous.inspection_id) };
+        }
+        const [inspection] = await tx.select().from(inspectionScheduleTable)
+          .where(eq(inspectionScheduleTable.id, Number(previous.inspection_id)));
+        return { ...inspection, manpower: await readPpeChecklist(pool, inspection.id) };
+      }
+    }
     const [inspection] = await tx
       .insert(inspectionScheduleTable)
       .values({ ...validated.data, caseStatus: assessment.caseStatus })
@@ -179,9 +224,35 @@ router.post("/hse/inspections/ppe", async (req, res): Promise<void> => {
       });
     }
 
+    if (submissionId) {
+      await tx.execute(sql`
+        INSERT INTO ppe_inspection_submissions(actor_id, submission_id, payload_hash, inspection_id)
+        VALUES (${actorId}, ${submissionId}::uuid, ${payloadHash}, ${inspection.id})
+      `);
+    }
     return { ...inspection, manpower: savedManpower };
   });
+  if ("conflict" in saved) {
+    res.status(409).json({
+      code: "PPE_SUBMISSION_ALREADY_SAVED",
+      inspectionId: saved.conflict,
+      error: `This form was already saved as inspection ${saved.conflict} with different answers. View it in the register before starting another inspection.`,
+    });
+    return;
+  }
   res.status(201).json(saved);
+  } catch (error) {
+    const cause = error instanceof Error && error.cause ? error.cause : error;
+    const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : "unknown";
+    // Log the code, not the failed query/params containing manpower/remarks.
+    logger.error({ code }, "PPE save could not be confirmed");
+    res.status(500).json({
+      code: "PPE_SAVE_UNCONFIRMED",
+      error: submissionId
+        ? "Unable to confirm the PPE save. Your answers and remarks remain in the form. Retry Complete form; the same submission ID prevents duplicate inspections."
+        : "Unable to confirm the PPE save. Your answers and remarks remain in the form. Check the register before retrying to avoid a duplicate inspection.",
+    });
+  }
 });
 
 /** Full checklist for one inspection, for reading a saved form back. */

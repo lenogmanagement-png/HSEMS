@@ -169,6 +169,7 @@ export interface PpeInspectionManpowerRecord {
 }
 
 export type PpeFormPayload = {
+  submissionId?: string;
   inspectionDate: string;
   inspectionTime?: string | null;
   area?: string | null;

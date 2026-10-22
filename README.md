@@ -385,10 +385,13 @@ verified intended database, then publishing API/frontend together and refreshing
 existing browser sessions:
 
 ```bash
-node scripts/migrate-ppe-evaluation.mjs
+node scripts/migrate-ppe-evaluation.mjs --inspect
+# Verify this is the intended target and review its recovery protections first.
+# Use its fingerprint and a protected backup directory outside this repository:
+node scripts/migrate-ppe-evaluation.mjs --apply --expected-target <fingerprint> --backup-dir <protected-directory>
 ```
 
-This adds only nullable `ppe_inspection_items.evaluation_version`, with no default,
+Migration 005 adds only nullable `ppe_inspection_items.evaluation_version`, with no default,
 UPDATE, backfill or data deletion. It does not run at startup. No broad schema push
 or Release Letter migration is required. The correction's testing applies the
 migration only inside a new temporary local PostgreSQL instance; no existing
@@ -417,3 +420,40 @@ and protection against manual register result overrides. Completed records show
 full remarks. See [PPE Development validation](docs/ppe-checklist-validation.md)
 for test results and the publishing handoff. Historical records are not
 revalidated, backfilled or recalculated. This follow-up is also unpublished.
+
+The compliance standardization additionally requires remarks for non-compliant
+No answers on all normal PPE questions. Exactly the six keys in the table above
+default to No and fail on Yes; all 37 other current questions still default to
+Yes and fail on No. Frontend and backend use the same non-compliance predicate
+for mandatory remarks, with the message "Remark is required for a non-compliant
+PPE response." Compliant answers and N/A retain optional remarks. There is no
+global reversal, wording/layout change, new evaluation version or historical
+recalculation. The configured database compatibility gate remains outstanding;
+isolated Development tests apply the additive migrations before verifying saves.
+
+### PPE save error: missing evaluation_version
+
+The application requires migration 005 before version-2 PPE saves can succeed.
+The reported missing-column error is schema/deployment drift; entering a remark
+does not cause the database failure. The accessible helium/heliumdb public schema
+was inspected read-only and lacks the column, but contains zero PPE records and
+is not verified as the LIVE target. The known published origin returned HTTP 401
+for inspection access. No authenticated LIVE schema/save verification, Production
+migration or publication has been performed by this repair.
+
+The migration runner now defaults to read-only inspection and requires an exact
+target fingerprint plus a verified readable, protected full backup before applying
+the additive PPE migrations. `--evaluation-only` applies only 005 and is sufficient
+for the existing deployed save path that reports the missing column. The nullable
+integer intentionally has no database default: old answers remain NULL, and the
+server explicitly writes version 2 for new answers. Never backfill historical rows.
+
+The prepared retry enhancement also requires additive migration 006, which creates
+PPE-only submission receipts without modifying historical records. Updated API and
+frontend must be published together after both migrations for retry protection.
+The wizard retains its answers, remarks and submission UUID after failure. The API
+serializes concurrent retries and returns the saved inspection for the same UUID;
+a lost HTTP response cannot create another inspection or corrective-action item.
+Changed content under an already-saved UUID returns 409. Missing schema returns
+a clear 503 before allocating a parent record. See
+[PPE save recovery](docs/ppe-save-recovery.md) for evidence, tests and LIVE handoff.

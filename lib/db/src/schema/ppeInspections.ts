@@ -5,6 +5,8 @@ import {
   text,
   timestamp,
   unique,
+  primaryKey,
+  uuid,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -111,3 +113,13 @@ export const insertPpeInspectionItemSchema = createInsertSchema(
 export type PpeInspectionManpower =
   typeof ppeInspectionManpowerTable.$inferSelect;
 export type PpeInspectionItem = typeof ppeInspectionItemsTable.$inferSelect;
+
+/** Durable, actor-scoped PPE retry receipts; contains no response/manpower copy. */
+export const ppeInspectionSubmissionsTable = pgTable("ppe_inspection_submissions", {
+  actorId: integer("actor_id").notNull(),
+  submissionId: uuid("submission_id").notNull(),
+  payloadHash: text("payload_hash").notNull(),
+  inspectionId: integer("inspection_id").notNull()
+    .references(() => inspectionScheduleTable.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [primaryKey({ columns: [table.actorId, table.submissionId] })]);

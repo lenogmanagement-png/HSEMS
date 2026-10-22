@@ -10,7 +10,9 @@ test("PPE wizard defaults, six reversed questions, evidence, three-person save, 
     type Item = { itemKey: string; compliance: string; remark: string | null; id?: number; evaluationVersion?: number | null };
     type Person = { name: string; nric: string; items: Item[]; id?: number };
     let savedPeople: Person[] = [];
-    let payload: { manpower: Person[] } | undefined;
+    let payload: { manpower: Person[]; submissionId?: string } | undefined;
+    const attempts: string[] = [];
+    let committedCreations = 0;
     let legacy = false;
     const writes: string[] = [];
     const record = { id: 9100, inspectionDate: "2026-10-22", inspectionType: "PPE Inspection", refNo: "TEST-ONLY-PPE-EVALUATION", inspectedBy: "Synthetic inspector", finding: "2 non-compliances out of 129 items checked across 3 personnel.", result: "fail", location: "Synthetic location", caseStatus: "open" };
@@ -22,9 +24,15 @@ test("PPE wizard defaults, six reversed questions, evidence, three-person save, 
       if (path === "/api/auth/me") return json({ user: { id: 999, role: "super_admin", status: "approved", firstName: "Synthetic", lastName: "Tester", moduleAccess: ["hse"], moduleViewOnly: [] } });
       if (path === "/api/hse/inspections/ppe" && req.method() === "POST") {
         payload = req.postDataJSON();
-        savedPeople = payload!.manpower.map((person, p) => ({ ...person, id: 9300 + p,
-          items: person.items.map((item, i) => ({ ...item, id: 10000 + p * 100 + i, evaluationVersion: 2 })),
-        }));
+        attempts.push(JSON.stringify(payload));
+        if (attempts.length === 1) return json({ code: "PPE_SCHEMA_NOT_READY", error: "PPE database setup is incomplete. Retry after migration." }, 503);
+        if (!savedPeople.length) {
+          committedCreations++;
+          savedPeople = payload!.manpower.map((person, p) => ({ ...person, id: 9300 + p,
+            items: person.items.map((item, i) => ({ ...item, id: 10000 + p * 100 + i, evaluationVersion: 2 })),
+          }));
+        }
+        if (attempts.length === 2) return route.abort("failed"); // Commit succeeded; HTTP response lost.
         return json({ ...record, manpower: savedPeople }, 201);
       }
       if (/\/ppe-items\/\d+\/photo$/.test(path)) return json({});
@@ -62,7 +70,7 @@ test("PPE wizard defaults, six reversed questions, evidence, three-person save, 
       await select(key, "Yes");
       assert.equal(await row.getByPlaceholder("Remark").getAttribute("required"), "");
       assert.equal(await row.getByPlaceholder("Remark").getAttribute("aria-invalid"), "true");
-      await row.getByRole("alert").getByText("Remark is required when Yes identifies a PPE issue.", { exact: true }).waitFor();
+      await row.getByRole("alert").getByText("Remark is required for a non-compliant PPE response.", { exact: true }).waitFor();
       // Both completion and navigation must validate, even with whitespace.
       for (const value of ["", "  \t"]) {
         await row.getByPlaceholder("Remark").fill(value);
@@ -83,10 +91,24 @@ test("PPE wizard defaults, six reversed questions, evidence, three-person save, 
       await dialog.getByText("No non-compliance recorded for this person.", { exact: true }).waitFor();
       assert.equal(await row.getByPlaceholder("Remark").inputValue(), `Synthetic corrective remark ${key}`);
     }
-    // Ordinary question still fails on No and offers the existing evidence control.
-    await select("head.5", "No");
-    assert.equal(await dialog.locator('[data-ppe-item="head.5"] input[type="file"]').count(), 1);
-    await select("head.5", "Yes");
+    // Normal questions across several sections stay Yes-pass/No-fail, with
+    // mandatory remarks on their failing No responses.
+    for (const key of ["head.5", "eye_face.5", "foot.5", "hands.1", "body.1", "other.1"]) {
+      const row = dialog.locator(`[data-ppe-item="${key}"]`);
+      assert.equal(await row.getByRole("combobox").innerText(), "Yes");
+      assert.equal(await row.getByPlaceholder("Remark").getAttribute("required"), null);
+      await select(key, "No");
+      assert.equal(await row.locator('input[type="file"]').count(), 1);
+      assert.equal(await row.getByPlaceholder("Remark").getAttribute("aria-invalid"), "true");
+      await row.getByRole("alert").getByText("Remark is required for a non-compliant PPE response.", { exact: true }).waitFor();
+      await dialog.getByRole("button", { name: "Complete form" }).click();
+      await dialog.getByRole("button", { name: "Next manpower" }).click();
+      assert.equal(writes.length, 0, `${key}: normal No without remark must not save`);
+      await row.getByPlaceholder("Remark").fill(`Normal correction ${key}`);
+      assert.equal(await row.getByPlaceholder("Remark").getAttribute("aria-invalid"), "false");
+      await select(key, "Yes");
+      assert.equal(await row.getByPlaceholder("Remark").getAttribute("required"), null);
+    }
     await select("head.9", "Yes");
     await dialog.locator('[data-ppe-item="head.9"] input[type="file"]').setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: Buffer.from("synthetic test evidence") });
     // Changing back to compliant clears stale evidence, while retaining remarks.
@@ -107,7 +129,19 @@ test("PPE wizard defaults, six reversed questions, evidence, three-person save, 
     await page.getByLabel("Full name").fill("Synthetic third worker");
     await page.getByLabel("NRIC", { exact: true }).fill("TEST-ONLY-3");
     await dialog.getByRole("button", { name: "Complete form" }).click();
+    await page.getByText(/PPE database setup is incomplete\. Retry after migration\./).waitFor();
+    assert.equal(await page.getByLabel("Full name").inputValue(), "Synthetic third worker");
+    assert.equal(await page.getByLabel("NRIC", { exact: true }).inputValue(), "TEST-ONLY-3");
+    assert.equal(savedPeople.length, 0);
+    await dialog.getByRole("button", { name: "Complete form" }).click();
+    await page.getByText(/Failed to fetch.*answers and remarks have been retained/).waitFor();
+    assert.equal(await dialog.isVisible(), true);
+    await dialog.getByRole("button", { name: "Complete form" }).click();
     await dialog.waitFor({ state: "hidden" });
+    assert.equal(attempts.length, 3);
+    assert.equal(new Set(attempts).size, 1, "answers, remarks and submission UUID must be identical across retries");
+    assert.match(payload!.submissionId!, /^[0-9a-f-]{36}$/);
+    assert.equal(committedCreations, 1);
     assert.equal(payload!.manpower.length, 3);
     assert.equal(payload!.manpower.flatMap(person => person.items).length, 129);
     assert.equal(payload!.manpower[0].items.find(item => item.itemKey === "head.9")!.compliance, "yes");
