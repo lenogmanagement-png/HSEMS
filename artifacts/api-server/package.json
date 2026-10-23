@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:inspections:browser": "tsx --test src/lib/inspection-detail.browser.test.ts src/lib/ppe-evaluation.browser.test.ts",
     "test:inspections": "tsx --test src/lib/inspection-checklist-reader.test.ts src/lib/ppe-evaluation.test.ts",
+    "test:lenog-integration": "tsx --test src/lib/lenog-integration.test.ts",
     "test:release-letters": "tsx --test src/lib/release-letter.test.ts",
     "test:release-letters:browser": "tsx --test src/lib/release-letter.browser.test.ts",
     "test:release-letters:docx": "tsx --test src/lib/release-letter-docx.test.ts"
@@ -21,6 +22,7 @@
     "cors": "^2",
     "drizzle-orm": "catalog:",
     "express": "^5",
+    "jose": "6.2.12",
     "multer": "^2.1.1",
     "openid-client": "6.8.8",
     "pdf-lib": "1.17.1",

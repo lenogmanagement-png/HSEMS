@@ -15,6 +15,10 @@ import {
   Users2,
   Briefcase,
   Settings,
+  PlugZap,
+  CheckCircle2,
+  AlertTriangle,
+  Loader2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -52,6 +56,8 @@ import {
   adminListSubDepartments,
   adminAddSubDepartment,
   adminDeleteSubDepartment,
+  testLenogIntegration,
+  type LenogIntegrationTest,
   type PublicUser,
   type UserStatus,
   type ModuleKey,
@@ -918,6 +924,112 @@ function SubDepartmentsPanel() {
   );
 }
 
+/* ─── Lenog data connection ───────────────────────────────────────────────
+   The HSEMS -> Lenog half of the server-to-server handshake, and the only
+   part of it a person ever touches. Lives here because this page is already
+   super-admin-only, and pressing it spends this system's own credentials.
+
+   Nothing is sent until pressed (`enabled: false`): a check on every page
+   load would mint a token nobody asked for.
+
+   `ok: false` is a finished check that Lenog refused, and its message is the
+   next thing to do about it — not an error, so it is not drawn as one.
+*/
+function LenogConnectionPanel() {
+  const [expanded, setExpanded] = useState(false);
+
+  const test = useQuery<LenogIntegrationTest>({
+    queryKey: ["lenog-integration-test"],
+    queryFn: testLenogIntegration,
+    enabled: false,
+    retry: false,
+    gcTime: 0,
+  });
+
+  const result = test.data;
+
+  return (
+    <Card>
+      <CardHeader
+        className="cursor-pointer flex-row items-center justify-between gap-4 py-4"
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <div>
+          <p className="font-medium">Lenog Data Connection</p>
+          <p className="text-sm text-muted-foreground">
+            Check that this system can reach Lenog server to server.
+          </p>
+        </div>
+        {expanded ? (
+          <ChevronUp className="h-4 w-4" />
+        ) : (
+          <ChevronDown className="h-4 w-4" />
+        )}
+      </CardHeader>
+      {expanded && (
+        <CardContent className="pt-0 border-t space-y-3">
+          <p className="text-sm text-muted-foreground pt-4">
+            Uses the same credentials as sign-in. This only tests the outgoing
+            direction — Lenog tests the incoming one from its own Systems
+            page.
+          </p>
+
+          <Button
+            size="sm"
+            className="gap-1.5"
+            disabled={test.isFetching}
+            onClick={() => test.refetch()}
+          >
+            {test.isFetching ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <PlugZap className="h-4 w-4" />
+            )}
+            Test HSEMS &rarr; Lenog
+          </Button>
+
+          {test.isError && (
+            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-destructive" />
+              <p>
+                The check could not be run.{" "}
+                {test.error instanceof Error
+                  ? test.error.message
+                  : "Try again in a moment."}
+              </p>
+            </div>
+          )}
+
+          {result?.ok === true && (
+            <div className="flex items-start gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/5 p-3 text-sm">
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600" />
+              <div className="space-y-0.5">
+                <p className="font-medium">Connected.</p>
+                <p className="text-muted-foreground break-all">
+                  Lenog answered as{" "}
+                  {result.system?.name ?? result.system?.id ?? "its own system"}
+                  {result.time ? ` at ${new Date(result.time).toLocaleString()}` : ""}
+                  .
+                </p>
+              </div>
+            </div>
+          )}
+
+          {result?.ok === false && (
+            <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+              <div className="space-y-0.5">
+                <p className="font-medium">Not connected yet.</p>
+                <p className="text-muted-foreground">{result.message}</p>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
 export default function AdminUsers() {
   const [tab, setTab] = useState<UserStatus | "all">("pending");
   // Sub-departments are admin housekeeping, not part of reviewing users —
@@ -954,11 +1066,13 @@ export default function AdminUsers() {
           <DialogHeader>
             <DialogTitle>User Settings</DialogTitle>
             <DialogDescription>
-              Sub-departments available to assign to users.
+              Sub-departments available to assign to users, and the Lenog data
+              connection.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <SubDepartmentsPanel />
+            <LenogConnectionPanel />
           </div>
         </DialogContent>
       </Dialog>

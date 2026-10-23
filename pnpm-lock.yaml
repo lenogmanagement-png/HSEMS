@@ -178,6 +178,9 @@ importers:
       express:
         specifier: ^5
         version: 5.2.1
+      jose:
+        specifier: 6.2.12
+        version: 6.2.12
       multer:
         specifier: ^2.1.1
         version: 2.3.0

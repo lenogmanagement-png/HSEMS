@@ -10,6 +10,7 @@ Lenog's HSE MS (safety reporting, manpower, PPE, inspections, toolbox meetings, 
 - `pnpm --filter @workspace/db run push` — create/update tables (needs user approval first)
 - DB env: `APP_DATABASE_URL` if set, otherwise Replit's `DATABASE_URL`
 - Sign-in secrets: `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_REDIRECT_URI`, optional `SSO_PORTAL_URL` — nobody can sign in until set
+- Lenog data connection (server to server) reuses those same secrets — no extra env vars. Outgoing check: Users page → Settings → Lenog Data Connection. Incoming endpoint: `GET /api/lenog-integration/v1/status`
 
 ## Stack
 
@@ -35,4 +36,5 @@ Lenog's HSE MS (safety reporting, manpower, PPE, inspections, toolbox meetings, 
 - Data import (`scripts/import-hse-data.sh`) needs `hse-data.dump` + `hse-contracts.csv` from ODOS and must target the published production database; both files carry NRIC numbers — never commit them
 - Uploads are on-disk files under `artifacts/api-server/uploads-*`, lost on autoscale redeploy until moved to App Storage
 - QR codes printed from ODOS still record attendance in ODOS
+- The Lenog data connection stays `400 unauthorized_client` until a Lenog superadmin ticks it for HSEMS in Lenog → Systems → Edit → Data connection; that error means the credentials were *accepted*
 - `PREVIEW_OPEN_ACCESS=true` gives a no-login guest in development only; never active when `NODE_ENV=production`

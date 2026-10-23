@@ -130,6 +130,30 @@ export function fetchSsoConfig() {
   return request<SsoConfig>("/api/auth/sso/config");
 }
 
+// ─── Lenog data connection (super admin only) ──────────────────────────
+// The HSEMS -> Lenog half of the server-to-server handshake. Reuses the
+// sign-in client ID and secret, so it cannot be configured separately: if
+// sign-in is not set up, neither is this. Nothing sensitive is returned —
+// the bearer token never leaves the server.
+export type LenogIntegrationTest =
+  | {
+      ok: true;
+      issuer: string;
+      scope: string;
+      system: { id?: string; name?: string } | null;
+      time: string | null;
+    }
+  | { ok: false; code: string; message: string };
+
+/**
+ * `ok: false` is a *finished* check that Lenog refused, not a failed
+ * request — the endpoint answers 200 either way, so a thrown error here
+ * means HSEMS itself could not run the check.
+ */
+export function testLenogIntegration() {
+  return request<LenogIntegrationTest>("/api/admin/lenog-integration/test");
+}
+
 /** A full-page navigation target, not a fetch — the portal round trip is redirects. */
 export function ssoStartUrl(returnTo = "/") {
   return `/api/auth/sso/start?returnTo=${encodeURIComponent(returnTo)}`;

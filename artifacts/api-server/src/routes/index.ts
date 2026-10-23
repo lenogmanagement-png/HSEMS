@@ -3,6 +3,10 @@ import healthRouter from "./health";
 import authRouter from "./auth";
 import ssoAuthRouter from "./ssoAuth";
 import devAuthRouter from "./devAuth";
+import {
+  publicRouter as lenogIntegrationPublicRouter,
+  adminRouter as lenogIntegrationAdminRouter,
+} from "./lenogIntegration";
 import toolboxAttendanceRouter from "./toolboxAttendance";
 import adminUsersRouter from "./adminUsers";
 import subDepartmentsRouter from "./subDepartments";
@@ -38,6 +42,11 @@ router.use(authRouter);
 router.use(ssoAuthRouter);
 // Development only — answers 404 on the published site (see devAuth.ts).
 router.use(devAuthRouter);
+// Lenog -> HSEMS data connection status. Public on purpose and mounted
+// here, ahead of requireAuth: Lenog calls it server to server with no
+// session and no cookie, and the ES256 JWT it signs is the authentication
+// (see lenogIntegration.ts).
+router.use(lenogIntegrationPublicRouter);
 // Toolbox attendance sign-in, reached by scanning a meeting's QR code. Public
 // on purpose — the site crew signing in have no account — and gated instead by
 // an unguessable per-meeting token.
@@ -46,6 +55,8 @@ router.use(toolboxAttendanceRouter);
 router.use(requireAuth);
 router.use(enforceViewOnly);
 router.use(adminUsersRouter);
+// "Test HSEMS -> Lenog" — gated to super admins inside the router itself.
+router.use(lenogIntegrationAdminRouter);
 router.use(subDepartmentsRouter);
 router.use(contractsRouter);
 router.use(hseManpowerRouter);
