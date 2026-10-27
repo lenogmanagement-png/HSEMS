@@ -90,9 +90,34 @@ The confirmed workspace originals are:
 
 Required release steps, to be performed separately after review:
 
-1. Verify the deployed database target and run `node scripts/migrate-release-letter-revisions.mjs` against that target. It transactionally applies **only** migration 007; it does not update original letters or rerun unrelated migrations. Without it, original exports remain available and revision creation shows a setup message.
+1. Before any Production database change, verify the actual deployed database target and its recovery arrangements: record a current backup/restore-point identifier and UTC timestamp, confirm it covers that same database (including original PDFs and audit), confirm the restore procedure and responsible owner, and verify that the recovery point is accessible. A workspace test or readable backup archive alone does not establish Production restore readiness. These Production recovery facts remain unverified; do not apply the migration while this gate is unresolved. After verification, run `node scripts/migrate-release-letter-revisions.mjs` against that target. It transactionally applies **only** migration 007; it does not update original letters or rerun unrelated migrations. Without it, original exports remain available and revision creation shows a setup message.
 2. Deploy the API and frontend together with the existing Replit flow and both private assets. The converter Nix package now includes `lenog-release-pdftotext` from Poppler; the existing post-build hook checks that locator, LibreOffice, all four Times New Roman faces and both private JPEGs. This new revision workflow needs a new deployment. No deployment was performed here.
 3. Authenticate as an authorized HSE administrator and check runtime configuration/diagnostic output in Production. If either asset is unreadable, correct the private deployment asset/permissions and rerun the check. Do not move assets to a public folder.
 4. For each listed issued record, inspect the original PDF and saved signatory, verify documented signatory consent/delegation covering that historical letter, then explicitly Generate Signed Revision. Preserve the original and review the revision using all three export actions. Draft/pending records remain unsigned until normal authorized issuance.
 
 A Production signature asset failure, stale application deployment or signatory mismatch cannot be ruled out until the authenticated check is available. Historical unsigned stored PDFs require **authorized signed revisions**, even after assets and code are correct; another republish alone cannot sign them.
+
+
+## Final deployment readiness review — 27 October 2026
+
+**Application package ready; Production clearance pending external verification.** No Production migration, publish, or LIVE signed revision was performed during this review.
+
+| Requirement | Final evidence / status |
+| --- | --- |
+| Migration 007 is additive | Creates only the signed-revision table, its sequence/constraints and its immutability function/trigger. No data UPDATE/DELETE, original-table ALTER, counter changes or audit rewrites. |
+| Migration 007 is repeatable | Rerun twice transactionally against populated isolated test tables. All original letter rows/PDF bytes, running-number counters, audit entries and signed-revision rows remained exactly equal before/after; immutability enforcement still rejected updates afterward. Applies to the expected schema; actual Production schema still needs inspection. |
+| Final original/revision browser acceptance | Passed for both signatories × both manpower templates: authorization controls, original/revision selection, Preview PDF, Download PDF and Print PDF; no browser page errors. Print checks validate the printable PDF and popup, not a physical printer. |
+| Backend and frontend | Complete typecheck and API/frontend build passed for the same checkout. Production must use the Production environment settings and publish both together through the existing Replit deployment. |
+| Both private signature files | Tracked at `server/private/release-letter-signatures/` with the exact filenames and previously recorded hashes; full JPEG decoding passed. This is the inspected absolute location behind the user's `private/release-letter-signatures/` path. |
+| Assets in deployment | `.replitignore` explicitly retains both originals and migration 007; the existing post-build hook validates both JPGs and converter dependencies. The application resolves files relative to the API package, not the process working directory. No public image route is introduced. |
+| Private web access | Direct Vite `/@fs` requests to both signature JPGs returned 403; private generated samples are also denied. Actual Production runtime permissions remain a post-deployment verification item. |
+| Authorization and retained history | Existing administrator permission, nonempty documented consent/delegation reference, explicit confirmation and revision reason required server-side. The issuer must verify the actual permission document; the reference does not manufacture signatory consent. The new PDF, original PDF hash, reason, responsible user, timestamp and audit entry are separately retained. |
+| Existing Issued records | Uses the original PDF and saved signatory name/designation, including records without a configured signatory ID. No manpower re-entry, date/reference changes or current-roster refresh required. |
+| Production recovery | **Unverified/blocking before database changes:** no accessible provider backup/restore-point evidence, recovery timestamp, restoration owner/procedure or verified LIVE database target. |
+| Authenticated Production inspection | **Unavailable:** known Production config endpoint returned 401; workspace database has none of references 219, 221, 223, 224. It is not evidence of their LIVE state. |
+
+For application rollback, retain the additive revision table and all original/revision documents, and restore the prior application version. Do not delete revision records or roll back by dropping tables. Any database recovery must follow the verified Production provider procedure, with the recorded recovery owner handling writes created after the chosen recovery point. No rollback or restore operation was performed.
+
+Once the recovery gate and actual target are verified, apply only 007, publish both application components and the retained assets, and run the read-only deployed inspection command. Authenticated runtime config must show `signatureIntegrationVersion="signed-revisions-v1"`, both `signatures.files[].readable=true`, `revisionsReady=true`, and `revisionConverterError=null`.
+
+Then an authorized administrator can explicitly generate and validate a signed revision for each intended LIVE letter, after checking its consent/delegation. Until those revisions are generated and their original/revision exports verified, no claim that existing LIVE letters are signed is justified.

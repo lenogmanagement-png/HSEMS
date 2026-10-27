@@ -24,6 +24,7 @@ test("existing issued originals: four signed revisions preserve original bytes, 
     await admin.query(`CREATE SCHEMA "${schema}"`);
     pool = new pg.Pool({ connectionString, options: `-c search_path=${schema},pg_catalog` });
     for (const migration of ["001_release_letters.sql", "002_release_letter_details.sql", "007_release_letter_signed_revisions.sql"]) await pool.query(await fs.readFile(path.resolve(ARTIFACT_ROOT, "../../lib/db/migrations", migration), "utf8"));
+    await pool.query("INSERT INTO hse_release_letter_counters(series,value) VALUES('SYNTHETIC-PRESERVATION',42)");
     const provider = new OfficialTemplateProvider(); const service = new ReleaseLetterService(pool, provider);
     const output = path.join(ARTIFACT_ROOT, ".cache/release-letter-revisions"); await fs.mkdir(output, { recursive: true });
     for (const [index, identity] of signatureIdentities.entries()) for (const count of [1, 2]) {
@@ -78,6 +79,20 @@ test("existing issued originals: four signed revisions preserve original bytes, 
       assert.match(execFileSync("pdftotext", ["-raw", "-", "-"], { input: voided.bytes }).toString(), /VOIDED/);
       assert.deepEqual((await pool.query("SELECT pdf FROM hse_release_letter_signed_revisions WHERE id=$1", [saved.id])).rows[0].pdf, saved.pdf);
     }
+    // Repeat the production migration with populated historical letters,
+    // PDFs, audit entries, running-number counters and signed revisions.
+    const preservationTables = ["hse_release_letters", "hse_release_letter_audit", "hse_release_letter_counters", "hse_release_letter_signed_revisions"];
+    const snapshot = async () => Promise.all(preservationTables.map(async name => (await pool!.query(`SELECT * FROM ${name} ORDER BY 1`)).rows));
+    const beforeRepeat = await snapshot();
+    const migration007 = await fs.readFile(path.resolve(ARTIFACT_ROOT, "../../lib/db/migrations/007_release_letter_signed_revisions.sql"), "utf8");
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const client = await pool.connect();
+      try { await client.query("BEGIN"); await client.query("SELECT pg_advisory_xact_lock(784930122)"); await client.query(migration007); await client.query("COMMIT"); }
+      catch (error) { await client.query("ROLLBACK"); throw error; }
+      finally { client.release(); }
+      assert.deepEqual(await snapshot(), beforeRepeat, "Repeated 007 preserves all historical records, PDF bytes, counters, audit and signed revisions");
+    }
+    await assert.rejects(pool.query("UPDATE hse_release_letter_signed_revisions SET reason='tamper after repeat'"), /immutable/);
   } finally { await pool?.end(); await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.end(); }
 });
 
