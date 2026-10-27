@@ -3,6 +3,7 @@ set -euo pipefail
 # These wrappers share an immutable Fontconfig file and Nix font dependencies.
 # Never rely on workspace .local fonts, cached fc-match results, or substitutes.
 lenog-release-libreoffice --version
+lenog-release-pdftotext -v
 for release_font_style in Regular Bold Italic 'Bold Italic'; do
   case "$release_font_style" in
     Regular) release_expected_face=TimesNewRomanPSMT ;;

@@ -13,7 +13,8 @@
     "test:lenog-integration": "tsx --test src/lib/lenog-integration.test.ts",
     "test:release-letters": "tsx --test src/lib/release-letter.test.ts",
     "test:release-letters:browser": "tsx --test src/lib/release-letter.browser.test.ts",
-    "test:release-letters:docx": "tsx --test src/lib/release-letter-docx.test.ts"
+    "test:release-letters:docx": "tsx --test src/lib/release-letter-docx.test.ts",
+    "test:release-letters:revisions": "tsx --test src/lib/release-letter-revision.test.ts"
   },
   "dependencies": {
     "@workspace/db": "workspace:*",

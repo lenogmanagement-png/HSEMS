@@ -27,13 +27,14 @@ export async function loadReleaseSignature(document: Pick<ReleaseLetterDocument,
     const decoded = jpeg.decode(bytes, { tolerantDecoding: false, maxResolutionInMP: 10, maxMemoryUsageInMB: 64 });
     if (!decoded.width || !decoded.height) throw new Error("Invalid JPEG");
     return { bytes, width: decoded.width, height: decoded.height, sha256: createHash("sha256").update(bytes).digest("hex"), filename: identity.filename };
-  } catch { throw new TemplateUnavailable(`Signature configuration error: ${identity.filename} is missing or unreadable in the private Release Letter signature directory. Contact an administrator; the letter has not been issued.`); }
+  } catch { throw new TemplateUnavailable(`Signature configuration error: ${identity.filename} is missing or unreadable in the private Release Letter signature directory. Contact an administrator. No signature was applied; existing records and PDFs are unchanged.`); }
 }
 export async function releaseSignatureConfig() {
   const errors: string[] = [];
+  const files: { filename: string; readable: boolean; width?: number; height?: number; sha256?: string }[] = [];
   for (const identity of signatureIdentities) {
-    try { await loadReleaseSignature({ approverName: identity.name, approverPosition: identity.position }); }
-    catch (error) { errors.push((error as Error).message); }
+    try { const signature = await loadReleaseSignature({ approverName: identity.name, approverPosition: identity.position }); files.push({ filename: identity.filename, readable: true, width: signature.width, height: signature.height, sha256: signature.sha256 }); }
+    catch (error) { errors.push((error as Error).message); files.push({ filename: identity.filename, readable: false }); }
   }
-  return { ready: !errors.length, errors };
+  return { ready: !errors.length, errors, files };
 }

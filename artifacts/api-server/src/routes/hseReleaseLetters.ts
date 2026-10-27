@@ -54,9 +54,13 @@ export function releaseLetterRouter(service: ReleaseLetterService) {
     const body = z.object({ action: z.enum(["submit", "approve", "issue", "return", "void"]), version: z.number().int().positive(), reason: z.string().trim().max(2000).optional(), signatureAuthorization: signatureAuthorizationSchema.optional() }).strict().parse(req.body);
     res.json(await service.transition(req.user!, id(req), body.action, body.version, body.reason, body.signatureAuthorization));
   }));
+  router.post(`${base}/:id/signed-revisions`, handle(async (req, res) => {
+    res.status(201).json(await service.generateSignedRevision(req.user!, id(req), req.body));
+  }));
   router.get(`${base}/:id/pdf`, handle(async (req, res) => {
     const purpose = z.enum(["preview", "download", "print"]).parse(req.query.purpose ?? "preview");
-    const result = await service.pdf(req.user!, id(req), purpose);
+    const revision = req.query.revision == null ? undefined : z.coerce.number().int().positive().parse(req.query.revision);
+    const result = await service.pdf(req.user!, id(req), purpose, revision);
     res.type("application/pdf").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", `${purpose === "download" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(result.filename)}`).send(result.bytes);
   }));
   return router;

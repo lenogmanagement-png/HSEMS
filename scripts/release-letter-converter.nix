@@ -29,6 +29,7 @@ in pkgs.symlinkJoin {
   name = "lenog-release-letter-converter";
   paths = [
     (withFonts "lenog-release-libreoffice" "${pkgs.libreoffice}/bin/libreoffice")
+    (withFonts "lenog-release-pdftotext" "${pkgs.poppler_utils}/bin/pdftotext")
     (withFonts "lenog-release-fc-match" "${pkgs.fontconfig}/bin/fc-match")
   ];
 }

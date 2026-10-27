@@ -4,9 +4,10 @@ export type ReleasePerson = { sourceId: number | null; fullName: string; icNumbe
 export type ReleaseInput = { approverRecordId?: number | null; approverId?: number | null; runningNumber: string; approverName: string; approverPosition: string; letterDate: string; effectiveDate: string; effectivePeriodDays: number; manpower: ReleasePerson[] };
 export type ReleaseDocument = ReleaseInput & { validityExpiry: string; template: 1 | 2 };
 export type ReleaseAudit = { id: number; actor_id: number; actor_name: string; event: string; details: Record<string, unknown>; created_at: string };
-export type ReleaseLetter = { id: number; version: number; status: ReleaseStatus; reference: string | null; document: ReleaseDocument; created_by: number; submitted_by?: number; approved_by: number | null; approved_at: string | null; issued_at: string | null; void_reason: string | null; created_at: string; updated_at: string; templateVersion: string | null; hasIssuedPdf: boolean; audit?: ReleaseAudit[] };
+export type ReleaseRevision = { id: number; revision: number; sha256: string; original_sha256: string; authorization_reference: string; reason: string; signatory_name: string; signatory_position: string; created_by: number; created_at: string };
+export type ReleaseLetter = { signatureAuthorizationRecordedAtIssue?: boolean; originalPdfSha256?: string | null; revisions?: ReleaseRevision[]; id: number; version: number; status: ReleaseStatus; reference: string | null; document: ReleaseDocument; created_by: number; submitted_by?: number; approved_by: number | null; approved_at: string | null; issued_at: string | null; void_reason: string | null; created_at: string; updated_at: string; templateVersion: string | null; hasIssuedPdf: boolean; audit?: ReleaseAudit[] };
 export type ReleaseApprover = { id: number; code: string; name: string; position: string; userId: number | null; active: boolean; version: number };
-export type ReleaseConfig = { signatures?: { ready: boolean; errors: string[] }; deletionReady: boolean; approversReady: boolean; approvers: ReleaseApprover[]; ready: boolean; databaseReady: boolean; requiresRunningNumber?: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string; permissions: { read: boolean; write: boolean; delete: boolean; approve: boolean; administer: boolean }; effectivePeriodConvention: string };
+export type ReleaseConfig = { revisionsReady?: boolean; revisionConverterError?: string | null; signatures?: { ready: boolean; errors: string[] }; deletionReady: boolean; approversReady: boolean; approvers: ReleaseApprover[]; ready: boolean; databaseReady: boolean; requiresRunningNumber?: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string; permissions: { read: boolean; write: boolean; delete: boolean; approve: boolean; administer: boolean }; effectivePeriodConvention: string };
 const base = "/api/hse/release-letters";
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(base + path, { credentials: "include", cache: "no-store", ...init, headers: { "content-type": "application/json", ...init?.headers } });
@@ -21,8 +22,8 @@ export const getReleaseLetter = (id: number) => request<ReleaseLetter>(`/${id}`)
 export const searchReleaseManpower = (search: string) => request<(Omit<ReleasePerson, "sourceId"> & { id: number })[]>(`/manpower?${new URLSearchParams({ search })}`);
 export const saveReleaseLetter = (document: ReleaseInput, letter?: ReleaseLetter | null) => request<ReleaseLetter>(letter ? `/${letter.id}` : "", { method: letter ? "PATCH" : "POST", body: JSON.stringify(letter ? { document, version: letter.version } : document) });
 export const changeReleaseStatus = (letter: ReleaseLetter, action: "submit" | "approve" | "issue" | "return" | "void", reason?: string, signatureAuthorization?: { reference: string; confirmed: true }) => request<ReleaseLetter>(`/${letter.id}/transition`, { method: "POST", body: JSON.stringify({ action, version: letter.version, reason, signatureAuthorization }) });
-export async function releasePdf(id: number, purpose: "preview" | "download" | "print") {
-  const response = await fetch(`${base}/${id}/pdf?purpose=${purpose}`, { credentials: "include", cache: "no-store" });
+export async function releasePdf(id: number, purpose: "preview" | "download" | "print", revision?: number) {
+  const response = await fetch(`${base}/${id}/pdf?purpose=${purpose}${revision != null ? `&revision=${revision}` : ""}`, { credentials: "include", cache: "no-store" });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw new Error(error?.error || "The letter PDF could not be generated.");
@@ -49,3 +50,5 @@ export const getReleaseApprovers = () => request<ReleaseApprover[]>("/approvers"
 export const updateReleaseApprover = (approver: ReleaseApprover) => request<ReleaseApprover[]>(`/approvers/${approver.id}`, { method: "PATCH", body: JSON.stringify({ name: approver.name, position: approver.position, active: approver.active, version: approver.version }) });
 
 export const deleteReleaseLetter = (letter: ReleaseLetter) => request<{ id: number; deleted: boolean }>(`/${letter.id}`, { method: "DELETE", body: JSON.stringify({ version: letter.version }) });
+
+export const generateSignedRevision = (letter: ReleaseLetter, reason: string, signatureAuthorization: { reference: string; confirmed: true }) => request<{ id: number; revision: number; sha256: string; created_at: string }>(`/${letter.id}/signed-revisions`, { method: "POST", body: JSON.stringify({ version: letter.version, expectedRevision: letter.revisions?.at(-1)?.revision ?? 0, reason, signatureAuthorization }) });

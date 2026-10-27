@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, jsonb, timestamp, customType, check, index, foreignKey } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, jsonb, timestamp, customType, check, index, foreignKey, unique } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 const binary = customType<{ data: Buffer }>({ dataType: () => "bytea" });
@@ -51,4 +51,29 @@ export const hseReleaseLetterAuditTable = pgTable("hse_release_letter_audit", {
 }, table => [
   foreignKey({ name: "hse_release_letter_audit_letter_id_fkey", columns: [table.letterId], foreignColumns: [hseReleaseLettersTable.id] }),
   index("hse_release_letter_audit_letter_idx").on(table.letterId, table.id),
+]);
+
+// Separately retained immutable documents; never replace issuedPdf on the parent.
+export const hseReleaseLetterSignedRevisionsTable = pgTable("hse_release_letter_signed_revisions", {
+  id: serial("id").primaryKey(),
+  letterId: integer("letter_id").notNull().references(() => hseReleaseLettersTable.id),
+  revision: integer("revision").notNull(),
+  pdf: binary("pdf").notNull(),
+  sha256: text("sha256").notNull(),
+  originalSha256: text("original_sha256").notNull(),
+  authorizationReference: text("authorization_reference").notNull(),
+  reason: text("reason").notNull(),
+  signatureSha256: text("signature_sha256").notNull(),
+  signatoryName: text("signatory_name").notNull(),
+  signatoryPosition: text("signatory_position").notNull(),
+  createdBy: integer("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  unique("hse_release_letter_signed_revisions_letter_id_revision_key").on(table.letterId, table.revision),
+  check("hse_release_letter_signed_revisions_revision_check", sql`${table.revision} > 0`),
+  check("hse_release_letter_signed_revisions_sha256_check", sql`${table.sha256} ~ '^[a-f0-9]{64}$'`),
+  check("hse_release_letter_signed_revisions_original_sha256_check", sql`${table.originalSha256} ~ '^[a-f0-9]{64}$'`),
+  check("hse_release_letter_signed_revisions_signature_sha256_check", sql`${table.signatureSha256} ~ '^[a-f0-9]{64}$'`),
+  check("hse_release_letter_signed_revisions_authorization_reference_check", sql`length(trim(${table.authorizationReference})) BETWEEN 3 AND 500`),
+  check("hse_release_letter_signed_revisions_reason_check", sql`length(trim(${table.reason})) BETWEEN 3 AND 2000`),
 ]);

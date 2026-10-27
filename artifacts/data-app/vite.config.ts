@@ -66,7 +66,7 @@ export default defineConfig({
     fs: {
       strict: true,
       // Private signing assets must also be inaccessible through Vite's /@fs route.
-      deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/server/private/**"],
+      deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/server/private/**", "**/.cache/**"],
     },
   },
   preview: {

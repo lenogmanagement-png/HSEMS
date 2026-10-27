@@ -40,3 +40,5 @@ artifacts/api-server/release-letter-samples
 !server/private/release-letter-signatures/
 !server/private/release-letter-signatures/02 Dwayne_LSB.jpg
 !server/private/release-letter-signatures/03 Faiq_LSB.jpg
+
+!lib/db/migrations/007_release_letter_signed_revisions.sql

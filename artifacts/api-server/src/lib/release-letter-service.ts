@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { checkRevisionConverter, renderSignedRevision } from "./release-letter-revision";
 import { loadReleaseSignature, releaseSignatureConfig, signatureAuthorizationSchema } from "./release-letter-signatures";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod/v4";
@@ -65,7 +67,9 @@ export class ReleaseLetterService {
     this.permit(actor, "read");
     const check = await this.pool.query("SELECT to_regclass('hse_release_letters') IS NOT NULL AS ready, to_regclass('hse_release_letter_approvers') IS NOT NULL AS approvers_ready");
     const deletion = await this.deletionSchema();
-    return { ...await this.templates.config(), signatures: await releaseSignatureConfig(), deletionReady: deletion.ready, approversReady: check.rows[0].approvers_ready, approvers: check.rows[0].approvers_ready ? await this.approvers() : [], databaseReady: check.rows[0].ready, permissions: { ...releasePermissions(actor), delete: releasePermissions(actor).delete && deletion.ready }, effectivePeriodConvention: "inclusive_calendar_days" };
+    let revisionConverterError: string | null = null;
+    try { await checkRevisionConverter(); } catch (error) { revisionConverterError = (error as Error).message; }
+    return { signatureIntegrationVersion: "signed-revisions-v1", revisionsReady: await this.revisionSchema(), revisionConverterError, ...await this.templates.config(), signatures: await releaseSignatureConfig(), deletionReady: deletion.ready, approversReady: check.rows[0].approvers_ready, approvers: check.rows[0].approvers_ready ? await this.approvers() : [], databaseReady: check.rows[0].ready, permissions: { ...releasePermissions(actor), delete: releasePermissions(actor).delete && deletion.ready }, effectivePeriodConvention: "inclusive_calendar_days" };
   }
   private async transaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
@@ -110,7 +114,44 @@ export class ReleaseLetterService {
     this.permit(actor, "read");
     const row = await this.row(this.pool, id);
     const history = await this.pool.query("SELECT id,actor_id,actor_name,event,details,created_at FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [id]);
-    return { ...this.shape(row, releasePermissions(actor).write), submitted_by: [...history.rows].reverse().find(entry => entry.event === "Submitted")?.actor_id ?? row.created_by, audit: history.rows };
+    return { originalPdfSha256: releasePermissions(actor).write && row.issued_pdf ? createHash("sha256").update(row.issued_pdf).digest("hex") : null, signatureAuthorizationRecordedAtIssue: history.rows.some(entry => entry.event === "Issued" && entry.details?.signature), ...this.shape(row, releasePermissions(actor).write), submitted_by: [...history.rows].reverse().find(entry => entry.event === "Submitted")?.actor_id ?? row.created_by, revisions: await this.revisions(this.pool, id), audit: history.rows };
+  }
+  private async revisionSchema(client: Pick<PoolClient, "query"> = this.pool) {
+    return (await client.query("SELECT to_regclass('hse_release_letter_signed_revisions') IS NOT NULL AS ready")).rows[0].ready as boolean;
+  }
+  private async revisions(client: Pick<PoolClient, "query">, id: number) {
+    if (!await this.revisionSchema(client)) return [];
+    return (await client.query(`SELECT id,revision,sha256,original_sha256,authorization_reference,reason,signatory_name,signatory_position,created_by,created_at
+      FROM hse_release_letter_signed_revisions WHERE letter_id=$1 ORDER BY revision`, [id])).rows;
+  }
+  async generateSignedRevision(actor: ReleaseActor, id: number, input: unknown) {
+    this.permit(actor, "administer");
+    const value = z.object({ version: z.number().int().positive(), expectedRevision: z.number().int().min(0), reason: z.string().trim().min(3).max(2000), signatureAuthorization: signatureAuthorizationSchema }).strict().parse(input);
+    return this.transaction(async client => {
+      const row = await this.row(client, id, true);
+      if (!await this.revisionSchema(client)) throw new ReleaseError(503, "Signed revision database setup is required. Apply migration 007; original PDFs remain available.");
+      if (row.version !== value.version) throw new ReleaseError(409, "This letter changed. Reload before generating a signed revision.");
+      if (row.status !== "Issued" || !row.issued_pdf || !row.reference || !row.approved_by || !row.approved_at) throw new ReleaseError(409, "Only an issued letter with its retained original PDF and recorded approval can receive a signed revision.");
+      const revisions = await this.revisions(client, id);
+      const latest = revisions.at(-1)?.revision ?? 0;
+      if (latest !== value.expectedRevision) throw new ReleaseError(409, "A signed revision was already created. Reload and review it before requesting another revision.");
+      const signedAtIssue = await client.query("SELECT 1 FROM hse_release_letter_audit WHERE letter_id=$1 AND event='Issued' AND details->'signature' IS NOT NULL LIMIT 1", [id]);
+      if (signedAtIssue.rowCount) throw new ReleaseError(409, "The original was already signed during issuance. Review its original PDF; another handwritten signature will not be overlaid.");
+      // Use historical name/designation only. Never refresh from today's roster or
+      // signatory dropdown, and allow pre-configuration records without record IDs.
+      const signature = await loadReleaseSignature(row.document);
+      const revision = latest + 1; const timestamp = new Date();
+      const rendered = await renderSignedRevision(row.issued_pdf, row.document, signature, revision, timestamp);
+      const originalSha256 = createHash("sha256").update(row.issued_pdf).digest("hex");
+      const sha256 = createHash("sha256").update(rendered.bytes).digest("hex");
+      const saved = await client.query(`INSERT INTO hse_release_letter_signed_revisions
+        (letter_id,revision,pdf,sha256,original_sha256,authorization_reference,reason,signature_sha256,signatory_name,signatory_position,created_by,created_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,revision,sha256,created_at`,
+        [id,revision,rendered.bytes,sha256,originalSha256,value.signatureAuthorization.reference,value.reason,signature.sha256,row.document.approverName,row.document.approverPosition,actor.id,timestamp]);
+      await this.audit(client, actor, id, "Signed Revision Generated", { revision, revisionId: saved.rows[0].id, reference: row.reference, originalSha256, sha256, authorizationReference: value.signatureAuthorization.reference, confirmed: true, reason: value.reason, signatoryName: row.document.approverName, signatoryPosition: row.document.approverPosition, signatureFile: signature.filename, signatureSha256: signature.sha256, responsibleUser: actor.id, timestamp: timestamp.toISOString(), placement: rendered.placement });
+      // The original letter row (including version, dates and bytes) is untouched.
+      return saved.rows[0];
+    });
   }
   async remove(actor: ReleaseActor, id: number, version: number) {
     this.permit(actor, "delete");
@@ -252,7 +293,7 @@ export class ReleaseLetterService {
     const document = await this.resolveApprover(releaseDocument(input));
     return renderReleaseLetter(await this.templates.get(document.template), document, document.runningNumber || null, DRAFT_LABEL);
   }
-  async pdf(actor: ReleaseActor, id: number, purpose: "preview" | "download" | "print") {
+  async pdf(actor: ReleaseActor, id: number, purpose: "preview" | "download" | "print", revision?: number) {
     this.permit(actor, "write");
     // The row lock makes export and void serialize: an export cannot read an
     // unvoided snapshot after the void has already committed.
@@ -260,13 +301,19 @@ export class ReleaseLetterService {
       const row = await this.row(client, id, true);
       if (purpose !== "preview" && !row.issued_pdf) throw new ReleaseError(409, "Download and print are available after issuance.");
       let bytes: Buffer;
-      if (row.issued_pdf) bytes = row.status === "Voided" ? await watermarkIssuedPdf(row.issued_pdf, "VOIDED") : row.issued_pdf;
+      if (revision != null) {
+        if (!row.issued_pdf || !await this.revisionSchema(client)) throw new ReleaseError(404, "Signed revision not found.");
+        const saved = await client.query("SELECT pdf FROM hse_release_letter_signed_revisions WHERE letter_id=$1 AND revision=$2", [id, revision]);
+        if (!saved.rows[0]) throw new ReleaseError(404, "Signed revision not found.");
+        bytes = row.status === "Voided" ? await watermarkIssuedPdf(saved.rows[0].pdf, "VOIDED") : saved.rows[0].pdf;
+      }
+      else if (row.issued_pdf) bytes = row.status === "Voided" ? await watermarkIssuedPdf(row.issued_pdf, "VOIDED") : row.issued_pdf;
       else {
         const bundle = row.template_pdf && row.template_snapshot ? { pdf: row.template_pdf, snapshot: row.template_snapshot } : await this.templates.get(row.document.template);
         bytes = await renderReleaseLetter(bundle, row.document, row.reference, row.status === "Voided" ? "VOIDED - NOT ISSUED" : DRAFT_LABEL);
       }
-      await this.audit(client, actor, id, `PDF ${purpose}`, { version: row.version, reference: row.reference, status: row.status });
-      return { bytes, filename: `${row.reference ?? `Draft-${row.id}`}${row.status === "Voided" ? "-VOIDED" : ""}.pdf` };
+      await this.audit(client, actor, id, `PDF ${purpose}`, { version: row.version, reference: row.reference, status: row.status, revision: revision ?? null });
+      return { bytes, filename: `${row.reference ?? `Draft-${row.id}`}${revision != null ? `-SIGNED-REV-${revision}` : ""}${row.status === "Voided" ? "-VOIDED" : ""}.pdf` };
     });
   }
 }

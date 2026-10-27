@@ -10,7 +10,9 @@ import { requireAuth } from "../middlewares/auth";
 import { releaseLetterRouter } from "../routes/hseReleaseLetters";
 import { ReleaseLetterService, type ReleaseActor } from "./release-letter-service";
 import { fixtures } from "./release-letter.fixtures";
-import { OfficialTemplateProvider } from "./release-letter-pdf";
+import { releaseDocument } from "./release-letter-document";
+import { signatureIdentities } from "./release-letter-signatures";
+import { OfficialTemplateProvider, renderReleaseLetter } from "./release-letter-pdf";
 
 test("browser: navigation, personnel selection, template switching, draft persistence, submission, read-only permissions", async () => {
   const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL;
@@ -31,6 +33,7 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text,company_type text,status text,position text)");
     await pool.query("INSERT INTO users VALUES(301,'Dwayne','SYNTHETIC UI APPROVER','lenog','approved','UI HSE Manager')");
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/007_release_letter_signed_revisions.sql", import.meta.url), "utf8"));
     const app = express(); app.use(express.json());
     app.get("/api/auth/me", (_req, res) => res.json({ user: { ...actor, email: "test@example.invalid" } }));
     app.get("/api/auth/sso/config", (_req, res) => res.json({ enabled: false, portalUrl: null }));
@@ -356,6 +359,51 @@ test("browser: navigation, personnel selection, template switching, draft persis
         await page.getByRole("button", { name: "Print PDF", exact: true }).click();
         const popup = await popupEvent;
         assert.equal((await printResponse).status(), 200); await popup.close();
+        await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+      }
+    }
+    if (process.env.RELEASE_BROWSER_OFFICIAL_TEMPLATES === "true") {
+      for (const [signatoryIndex, identity] of signatureIdentities.entries()) for (const count of [1, 2]) {
+        const historical = releaseDocument({ ...duplicateDocument, runningNumber: `SYNTHETIC/LEGACY/${signatoryIndex}/${count}`, approverRecordId: null, approverName: identity.name, approverPosition: identity.position, manpower: Array.from({ length: count }, (_, i) => ({ sourceId: null, fullName: `SYNTHETIC LEGACY WORKER ${i + 1}`, icNumber: `TEST-LEGACY-IC-${i}`, position: "TEST ONLY" })) });
+        const bundle = await templates.get(historical.template);
+        const original = await renderReleaseLetter(bundle, historical, historical.runningNumber);
+        const inserted: { id: number } = (await pool.query(`INSERT INTO hse_release_letters(document,reference,status,created_by,approved_by,approved_at,issued_by,issued_at,template_snapshot,template_pdf,issued_pdf)
+          VALUES($1,$2,'Issued',201,203,'2026-01-01',203,'2026-01-02',$3,$4,$5) RETURNING *`, [JSON.stringify(historical),historical.runningNumber,JSON.stringify(bundle.snapshot),bundle.pdf,original])).rows[0];
+        await page.reload();
+        await page.getByRole("row").filter({ hasText: historical.runningNumber }).getByRole("button", { name: "View", exact: true }).click();
+        await page.getByRole("button", { name: "Generate Signed Revision", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Generate Signed Revision", exact: true });
+        assert.ok(await dialog.getByRole("button", { name: "Confirm", exact: true }).isDisabled());
+        await dialog.getByLabel("Documented signatory authorization reference", { exact: true }).fill("SYNTHETIC-REVISION-CONSENT-NOT-REAL-AUTHORIZATION");
+        await dialog.getByLabel("Reason", { exact: true }).fill("Synthetic historical signature revision test");
+        assert.ok(await dialog.getByRole("button", { name: "Confirm", exact: true }).isDisabled());
+        await dialog.getByRole("checkbox").check();
+        await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+        const version = page.getByLabel("PDF version for preview, download and print", { exact: true });
+        await version.waitFor(); assert.equal(await version.inputValue(), "1");
+        for (const revision of [1, undefined]) {
+          await version.selectOption(revision == null ? "original" : "1");
+          const previewResponse = page.waitForResponse(r => r.url().includes(`/${inserted.id}/pdf?purpose=preview`));
+          await page.getByRole("button", { name: "PDF Preview", exact: true }).click();
+          const response = await previewResponse;
+          assert.equal(response.status(), 200);
+          assert.equal(new URL(response.url()).searchParams.get("revision"), revision == null ? null : "1");
+          const text = spawnSync("pdftotext", ["-", "-"], { input: await response.body(), encoding: "utf8" }).stdout;
+          if (revision) assert.match(text, /SIGNED REVISION 1/); else assert.doesNotMatch(text, /SIGNED REVISION/);
+          await page.getByTitle("Release Letter PDF", { exact: true }).waitFor();
+          await page.getByRole("dialog", { name: "Release Letter PDF Preview", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
+          const downloadEvent = page.waitForEvent("download");
+          await page.getByRole("button", { name: "Download PDF", exact: true }).click();
+          assert.equal((await downloadEvent).suggestedFilename().includes("SIGNED-REV-1"), revision === 1);
+          const popupEvent = page.waitForEvent("popup");
+          const printResponse = page.waitForResponse(r => r.url().includes(`/${inserted.id}/pdf?purpose=print`));
+          await page.getByRole("button", { name: "Print PDF", exact: true }).click();
+          const popup = await popupEvent; const printable = await printResponse;
+          assert.equal(printable.status(), 200);
+          assert.equal(new URL(printable.url()).searchParams.get("revision"), revision == null ? null : "1");
+          await popup.close();
+        }
+        assert.deepEqual((await pool.query("SELECT * FROM hse_release_letters WHERE id=$1", [inserted.id])).rows[0], inserted);
         await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
       }
     }
