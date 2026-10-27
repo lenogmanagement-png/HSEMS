@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import { pool } from "@workspace/db";
 import { requireOperationOrSuperAdmin } from "../middlewares/auth";
 import { logger } from "../lib/logger";
+import { signatureAuthorizationSchema } from "../lib/release-letter-signatures";
 import { releaseLetterStatuses } from "../lib/release-letter-document";
 import { ReleaseLetterService, ReleaseError } from "../lib/release-letter-service";
 import { OfficialTemplateProvider, TemplateUnavailable } from "../lib/release-letter-pdf";
@@ -50,8 +51,8 @@ export function releaseLetterRouter(service: ReleaseLetterService) {
     res.json(await service.restore(req.user!, id(req), body.version));
   }));
   router.post(`${base}/:id/transition`, handle(async (req, res) => {
-    const body = z.object({ action: z.enum(["submit", "approve", "issue", "return", "void"]), version: z.number().int().positive(), reason: z.string().trim().max(2000).optional() }).strict().parse(req.body);
-    res.json(await service.transition(req.user!, id(req), body.action, body.version, body.reason));
+    const body = z.object({ action: z.enum(["submit", "approve", "issue", "return", "void"]), version: z.number().int().positive(), reason: z.string().trim().max(2000).optional(), signatureAuthorization: signatureAuthorizationSchema.optional() }).strict().parse(req.body);
+    res.json(await service.transition(req.user!, id(req), body.action, body.version, body.reason, body.signatureAuthorization));
   }));
   router.get(`${base}/:id/pdf`, handle(async (req, res) => {
     const purpose = z.enum(["preview", "download", "print"]).parse(req.query.purpose ?? "preview");

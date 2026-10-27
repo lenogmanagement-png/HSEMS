@@ -6,7 +6,7 @@ export type ReleaseDocument = ReleaseInput & { validityExpiry: string; template:
 export type ReleaseAudit = { id: number; actor_id: number; actor_name: string; event: string; details: Record<string, unknown>; created_at: string };
 export type ReleaseLetter = { id: number; version: number; status: ReleaseStatus; reference: string | null; document: ReleaseDocument; created_by: number; submitted_by?: number; approved_by: number | null; approved_at: string | null; issued_at: string | null; void_reason: string | null; created_at: string; updated_at: string; templateVersion: string | null; hasIssuedPdf: boolean; audit?: ReleaseAudit[] };
 export type ReleaseApprover = { id: number; code: string; name: string; position: string; userId: number | null; active: boolean; version: number };
-export type ReleaseConfig = { deletionReady: boolean; approversReady: boolean; approvers: ReleaseApprover[]; ready: boolean; databaseReady: boolean; requiresRunningNumber?: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string; permissions: { read: boolean; write: boolean; delete: boolean; approve: boolean; administer: boolean }; effectivePeriodConvention: string };
+export type ReleaseConfig = { signatures?: { ready: boolean; errors: string[] }; deletionReady: boolean; approversReady: boolean; approvers: ReleaseApprover[]; ready: boolean; databaseReady: boolean; requiresRunningNumber?: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string; permissions: { read: boolean; write: boolean; delete: boolean; approve: boolean; administer: boolean }; effectivePeriodConvention: string };
 const base = "/api/hse/release-letters";
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(base + path, { credentials: "include", cache: "no-store", ...init, headers: { "content-type": "application/json", ...init?.headers } });
@@ -20,7 +20,7 @@ export const listReleaseLetters = (search: string, status: string, page: number)
 export const getReleaseLetter = (id: number) => request<ReleaseLetter>(`/${id}`);
 export const searchReleaseManpower = (search: string) => request<(Omit<ReleasePerson, "sourceId"> & { id: number })[]>(`/manpower?${new URLSearchParams({ search })}`);
 export const saveReleaseLetter = (document: ReleaseInput, letter?: ReleaseLetter | null) => request<ReleaseLetter>(letter ? `/${letter.id}` : "", { method: letter ? "PATCH" : "POST", body: JSON.stringify(letter ? { document, version: letter.version } : document) });
-export const changeReleaseStatus = (letter: ReleaseLetter, action: "submit" | "approve" | "issue" | "return" | "void", reason?: string) => request<ReleaseLetter>(`/${letter.id}/transition`, { method: "POST", body: JSON.stringify({ action, version: letter.version, reason }) });
+export const changeReleaseStatus = (letter: ReleaseLetter, action: "submit" | "approve" | "issue" | "return" | "void", reason?: string, signatureAuthorization?: { reference: string; confirmed: true }) => request<ReleaseLetter>(`/${letter.id}/transition`, { method: "POST", body: JSON.stringify({ action, version: letter.version, reason, signatureAuthorization }) });
 export async function releasePdf(id: number, purpose: "preview" | "download" | "print") {
   const response = await fetch(`${base}/${id}/pdf?purpose=${purpose}`, { credentials: "include", cache: "no-store" });
   if (!response.ok) {

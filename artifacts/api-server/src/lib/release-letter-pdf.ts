@@ -6,6 +6,7 @@ import { z } from "zod/v4";
 import { ARTIFACT_ROOT } from "./paths";
 import { checkConverter, docxBundle, renderDocx } from "./release-letter-docx";
 import type { ReleaseLetterDocument } from "./release-letter-document";
+import type { ReleaseSignature } from "./release-letter-signatures";
 
 const field = z.object({ key: z.enum(["reference", "letterDate", "effectiveDate", "effectivePeriod", "validityExpiry", "fullName", "icNumber", "position", "approverName", "approverPosition"]), page: z.number().int().min(0), x: z.number().min(0), y: z.number().min(0), width: z.number().positive(), fontSize: z.number().min(8).max(16).default(11) });
 const personnel = z.object({ page: z.number().int().min(0), y: z.number().min(0), rowHeight: z.number().min(16), capacity: z.number().int().min(1).max(50), columns: z.array(z.object({ key: z.enum(["number", "fullName", "icNumber", "position"]), x: z.number().min(0), width: z.number().positive() })).min(4).max(4) });
@@ -92,11 +93,13 @@ export class OfficialTemplateProvider implements TemplateProvider {
   }
 }
 
-export async function renderReleaseLetter(bundle: TemplateBundle, document: ReleaseLetterDocument, reference: string | null, watermark?: string): Promise<Buffer> {
+export async function renderReleaseLetter(bundle: TemplateBundle, document: ReleaseLetterDocument, reference: string | null, watermark?: string, signature?: ReleaseSignature): Promise<Buffer> {
+  if (signature && watermark) throw new TemplateUnavailable("Unissued and watermarked letters cannot receive a handwritten signature.");
   if (bundle.snapshot.format === "docx-v1") {
-    const bytes = await renderDocx(bundle, document, reference);
+    const bytes = await renderDocx(bundle, document, reference, signature);
     return watermark ? watermarkIssuedPdf(bytes, watermark) : bytes;
   }
+  if (signature) throw new TemplateUnavailable("Handwritten signatures require the official Word template signature section.");
   for (const key of ["approverName", "approverPosition"] as const) {
     if (document[key] && !bundle.snapshot.fields.some(f => f.key === key)) {
       throw new TemplateUnavailable("The approved template needs an approver name and position mapping in its signature section. Return the letter to Draft and approve it with the updated template.");

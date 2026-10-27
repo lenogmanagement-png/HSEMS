@@ -34,3 +34,9 @@ screenshots
 artifacts/api-server/release-letter-samples
 
 !lib/db/migrations/003_release_letter_approvers.sql
+
+# Required private runtime assets; never copy into the web public directory.
+!server/private/
+!server/private/release-letter-signatures/
+!server/private/release-letter-signatures/02 Dwayne_LSB.jpg
+!server/private/release-letter-signatures/03 Faiq_LSB.jpg

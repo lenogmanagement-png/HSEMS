@@ -10,6 +10,7 @@ import { DOMParser, XMLSerializer, type Element } from "@xmldom/xmldom";
 import { PDFDocument } from "pdf-lib";
 import { TemplateUnavailable, type TemplateBundle } from "./release-letter-pdf";
 import type { ReleaseLetterDocument } from "./release-letter-document";
+import type { ReleaseSignature } from "./release-letter-signatures";
 
 const run = promisify(execFile);
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -76,7 +77,7 @@ export async function docxBundle(directory: string, type: 1 | 2): Promise<Templa
   const hash = createHash("sha256").update(original).digest("hex");
   return { pdf: prepareDocx(original, type), snapshot: { format: "docx-v1", version: `docx-v1-${hash}`, pdfFile: name, sha256: hash, fields: [], mainPageCount: 0, verifiedBy: "LENOG project original; structural mapping v1", verifiedAt: "2026-10-16", referencePrefix: "", sequenceMode: "continuous" } };
 }
-export async function renderDocx(bundle: TemplateBundle, document: ReleaseLetterDocument, reference: string | null) {
+export async function renderDocx(bundle: TemplateBundle, document: ReleaseLetterDocument, reference: string | null, signature?: ReleaseSignature) {
   await checkConverter();
   const zip = new PizZip(bundle.pdf); const doc = new DOMParser().parseFromString(zip.file("word/document.xml")!.asText(), "application/xml");
   const date = (s: string) => s.split("-").reverse().join("/");
@@ -106,6 +107,31 @@ export async function renderDocx(bundle: TemplateBundle, document: ReleaseLetter
   if (!props) { props = doc.createElementNS(W, "w:trPr"); header.insertBefore(props, header.firstChild); }
   props.appendChild(doc.createElementNS(W, "w:tblHeader"));
   paragraphs.forEach(p => elements(p, "t").forEach(t => { t.textContent = (t.textContent || "").replace(/\{(\w+)\}/g, (token, key) => key in values ? values[key] : token); }));
+  if (signature) {
+    const line = paragraphs.find(p => text(p).startsWith("___________________"));
+    if (!line || signatureStart < 0 || signatureEnd < 0) throw new TemplateUnavailable("Signature section could not be mapped safely. Return this unissued letter to Draft and approve with the current template.");
+    // Float in the original two blank paragraphs above the signature line.
+    // The anchor adds no line height, so all existing text positions are preserved.
+    const scale = Math.min(140 / signature.width, 32 / signature.height);
+    const cx = Math.round(signature.width * scale * 12700); const cy = Math.round(signature.height * scale * 12700);
+    const relationNS = "http://schemas.openxmlformats.org/package/2006/relationships";
+    const rels = new DOMParser().parseFromString(zip.file("word/_rels/document.xml.rels")!.asText(), "application/xml");
+    const ids = new Set(Array.from(rels.getElementsByTagName("Relationship")).map(r => r.getAttribute("Id")));
+    let id = "rIdReleaseSignature"; while (ids.has(id)) id += "X";
+    const relationship = rels.createElementNS(relationNS, "Relationship");
+    relationship.setAttribute("Id", id); relationship.setAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image");
+    relationship.setAttribute("Target", "media/lenog-release-signature.jpg"); rels.documentElement!.appendChild(relationship);
+    zip.file("word/_rels/document.xml.rels", new XMLSerializer().serializeToString(rels));
+    zip.file("word/media/lenog-release-signature.jpg", signature.bytes);
+    const types = new DOMParser().parseFromString(zip.file("[Content_Types].xml")!.asText(), "application/xml");
+    const override = types.createElementNS("http://schemas.openxmlformats.org/package/2006/content-types", "Override");
+    override.setAttribute("PartName", "/word/media/lenog-release-signature.jpg"); override.setAttribute("ContentType", "image/jpeg"); types.documentElement!.appendChild(override);
+    zip.file("[Content_Types].xml", new XMLSerializer().serializeToString(types));
+    const drawingIds = Array.from(doc.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing", "docPr")).map(e => Number(e.getAttribute("id")) || 0);
+    const drawingId = Math.max(0, ...drawingIds) + 1;
+    const drawing = new DOMParser().parseFromString(`<w:r xmlns:w="${W}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>-${cy}</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${drawingId}" name="Authorized Release Letter signature"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Authorized signature"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`, "application/xml");
+    line.appendChild(doc.importNode(drawing.documentElement!, true));
+  }
   zip.file("word/document.xml", new XMLSerializer().serializeToString(doc));
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "lenog-release-"));
   try {

@@ -115,10 +115,10 @@ test("DOCX saved records: approval snapshot, regeneration and immutable issued e
     await pool.query(await fs.readFile(path.resolve(ARTIFACT_ROOT, "../../lib/db/migrations/003_release_letter_approvers.sql"), "utf8"));
     const service = new ReleaseLetterService(pool, new OfficialTemplateProvider());
     assert.equal((await service.config(author)).ready, true);
-    for (const count of [1, 2]) {
-      const input = { runningNumber: `SAMPLE/DB/${count}`, letterDate: "2026-10-16", effectiveDate: "2026-10-17", effectivePeriodDays: 10, approverRecordId: count === 1 ? 1 : 2, manpower: Array.from({ length: count }, (_, i) => ({ fullName: `SAMPLE SAVED WORKER ${i + 1}`, icNumber: `SAMPLE-SAVED-IC-${i + 1}`, position: "Sample Technician", sourceId: null })) };
+    for (const signatory of [1, 2]) for (const count of [1, 2]) {
+      const input = { runningNumber: `SAMPLE/DB/${signatory}/${count}`, letterDate: "2026-10-16", effectiveDate: "2026-10-17", effectivePeriodDays: 10, approverRecordId: signatory, manpower: Array.from({ length: count }, (_, i) => ({ fullName: `SAMPLE SAVED WORKER ${i + 1}`, icNumber: `SAMPLE-SAVED-IC-${i + 1}`, position: "Sample Technician", sourceId: null })) };
       let letter = await service.save(author, input);
-      assert.equal(letter.document.approverPosition, count === 1 ? "Chief Project Officer" : "Assistant Operation Manager");
+      assert.equal(letter.document.approverPosition, signatory === 1 ? "Chief Project Officer" : "Assistant Operation Manager");
       const preview = await service.pdf(author, letter.id, "preview");
       await fs.mkdir(path.join(ARTIFACT_ROOT, ".cache/release-letter-samples"), { recursive: true });
       await fs.writeFile(path.join(ARTIFACT_ROOT, ".cache/release-letter-samples", count === 1 ? "approver-dwayne-DRAFT.pdf" : "approver-faiq-DRAFT.pdf"), preview.bytes);
@@ -134,14 +134,30 @@ test("DOCX saved records: approval snapshot, regeneration and immutable issued e
       // An approved record can render from its saved DOCX even without source templates.
       const unavailable: ReleaseLetterService = new ReleaseLetterService(pool, new OfficialTemplateProvider("/nonexistent-sample-templates"));
       assert.ok((await unavailable.pdf(author, letter.id, "preview")).bytes.length > 1000);
-      letter = await unavailable.transition(approver, letter.id, "issue", letter.version);
+      await assert.rejects(unavailable.transition(approver, letter.id, "issue", letter.version), /Documented signatory authorization/);
+      await assert.rejects(unavailable.transition(approver, letter.id, "issue", letter.version, undefined, { reference: "SYNTHETIC-TEST-CONSENT", confirmed: false }), /Documented signatory authorization/);
+      letter = await unavailable.transition(approver, letter.id, "issue", letter.version, undefined, { reference: "SYNTHETIC-TEST-CONSENT-NOT-REAL-AUTHORIZATION", confirmed: true });
       const download: { bytes: Buffer; filename: string } = await unavailable.pdf(author, letter.id, "download");
       assert.deepEqual((await unavailable.pdf(author, letter.id, "print")).bytes, download.bytes);
       const extracted = execFileSync("pdftotext", ["-", "-"], { input: download.bytes }).toString();
       assert.ok(extracted.includes(input.runningNumber));
-      assert.ok(extracted.includes(count === 1 ? "Dwayne Marshall Labangka" : "Muhammad Fa'iq Aim Bin Jusnih"));
-      assert.ok(extracted.includes(count === 1 ? "Chief Project Officer" : "Assistant Operation Manager"));
-      assert.equal(letter.document.approverRecordId, count === 1 ? 1 : 2);
+      assert.ok(extracted.includes(signatory === 1 ? "Dwayne Marshall Labangka" : "Muhammad Fa'iq Aim Bin Jusnih"));
+      assert.ok(extracted.includes(signatory === 1 ? "Chief Project Officer" : "Assistant Operation Manager"));
+      assert.equal(letter.document.approverRecordId, signatory);
+      const issuedAudit: { signature: { authorizationReference: string; signatureSha256: string } } = (await pool.query("SELECT details FROM hse_release_letter_audit WHERE letter_id=$1 AND event='Issued'", [letter.id])).rows[0].details;
+      assert.equal(issuedAudit.signature.authorizationReference, "SYNTHETIC-TEST-CONSENT-NOT-REAL-AUTHORIZATION");
+      assert.match(issuedAudit.signature.signatureSha256, /^[a-f0-9]{64}$/);
+      await fs.writeFile(path.join(ARTIFACT_ROOT, ".cache/release-letter-samples", `signed-${signatory === 1 ? "dwayne" : "faiq"}-template-${count}.pdf`), download.bytes);
+      const images = execFileSync("pdfimages", ["-list", "-"], { input: download.bytes }).toString();
+      const imageRows = images.split("\n").filter(line => /^\s+\d+\s+\d+\s+image/.test(line));
+      assert.equal(imageRows.length, 2, "Letterhead plus exactly one handwritten signature");
+      const dimensions = imageRows[1].trim().split(/\s+/).slice(3, 5).map(Number);
+      assert.ok(Math.abs(dimensions[0] / dimensions[1] - (signatory === 1 ? 346 / 128 : 445 / 296)) < 0.01, "Signature proportions preserved through converter downsampling");
+      const unsignedImages = execFileSync("pdfimages", ["-list", "-"], { input: preview.bytes }).toString();
+      assert.equal(unsignedImages.split("\n").filter(line => /^\s+\d+\s+\d+\s+image/.test(line)).length, 1, "Draft includes only the original letterhead");
+      // Floating signature must preserve every printed word's position exactly.
+      const bounds = (bytes: Buffer) => execFileSync("pdftotext", ["-bbox", "-", "-"], { input: bytes }).toString().match(/<word[^>]*>[^<]*<\/word>/g)!.filter(w => !/DRAFT|OFFICIAL|USE|NOT|FOR|–/.test(w));
+      assert.deepEqual(bounds(download.bytes), bounds(preview.bytes));
       assert.ok(!extracted.includes(DRAFT_LABEL));
       assert.equal((await new ReleaseLetterService(pool, new OfficialTemplateProvider()).detail(author, letter.id)).status, "Issued");
       assert.deepEqual((await unavailable.pdf(author, letter.id, "preview")).bytes, download.bytes);
@@ -155,4 +171,23 @@ test("DOCX saved records: approval snapshot, regeneration and immutable issued e
   } finally {
     await pool?.end(); await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.end();
   }
+});
+
+test("private JPEG configuration validates both exact filenames and rejects missing, corrupt or mismatched mappings", async () => {
+  const { loadReleaseSignature, signatureIdentities, releaseSignatureConfig } = await import("./release-letter-signatures");
+  assert.equal((await releaseSignatureConfig()).ready, true);
+  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "lenog-signature-errors-"));
+  try {
+    for (const identity of signatureIdentities) {
+      const document = { approverName: identity.name, approverPosition: identity.position };
+      const signature = await loadReleaseSignature(document);
+      assert.equal(signature.filename, identity.filename);
+      await assert.rejects(loadReleaseSignature(document, temporary), /missing or unreadable/);
+      await fs.writeFile(path.join(temporary, identity.filename), Buffer.from("not a valid jpg"));
+      await assert.rejects(loadReleaseSignature(document, temporary), /missing or unreadable/);
+      await assert.rejects(renderReleaseLetter(await new OfficialTemplateProvider().get(1), releaseDocument({ letterDate: "2026-10-27", effectiveDate: "2026-10-27", effectivePeriodDays: 1, ...document, manpower: [{ fullName: "SYNTHETIC", icNumber: "TEST", position: "TEST" }] }), "TEST", DRAFT_LABEL, signature), /cannot receive/);
+    }
+    await assert.rejects(loadReleaseSignature({ approverName: "Unknown", approverPosition: "Chief Project Officer" }), /mapping/);
+    await assert.rejects(loadReleaseSignature({ approverName: signatureIdentities[0].name, approverPosition: "Changed designation" }), /mapping/);
+  } finally { await fs.rm(temporary, { recursive: true, force: true }); }
 });

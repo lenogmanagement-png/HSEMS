@@ -213,7 +213,7 @@ test("browser: navigation, personnel selection, template switching, draft persis
     actor.role = "hse_super_admin";
     let protectedVersion = (await pool.query("SELECT version FROM hse_release_letters WHERE id=1")).rows[0].version;
     for (const action of ["issue"] as const) {
-      const response = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/1/transition`, { data: { action, version: protectedVersion } });
+      const response = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/1/transition`, { data: { action, version: protectedVersion, signatureAuthorization: { reference: "SYNTHETIC-UI-CONSENT-NOT-REAL-AUTHORIZATION", confirmed: true } } });
       assert.equal(response.status(), 200);
       const protectedLetter = await response.json();
       protectedVersion = protectedLetter.version;
@@ -313,6 +313,52 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await page.unroute("**/api/hse/release-letters?*");
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await page.getByText("2 letters · Page 1", { exact: true }).waitFor();
+    Object.assign(actor, originalActor); actor.role = "hse_super_admin"; actor.moduleViewOnly = [];
+    if (process.env.RELEASE_BROWSER_OFFICIAL_TEMPLATES === "true") {
+      for (const signatory of [1, 2]) for (const count of [1, 2]) {
+        actor.id = 201;
+        const reference = `SYNTHETIC/UI/${signatory}/${count}`;
+        const created = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters`, { data: { ...duplicateDocument, runningNumber: reference, approverRecordId: signatory, manpower: Array.from({ length: count }, (_, i) => ({ sourceId: null, fullName: `SYNTHETIC SIGNATURE WORKER ${i + 1}`, icNumber: `SYNTHETIC-IC-${i + 1}`, position: "TEST ONLY" })) } });
+        assert.equal(created.status(), 201);
+        let testLetter = await created.json();
+        const transitionApi = async (action: string) => {
+          const response = await page.request.post(`http://127.0.0.1:${port}/api/hse/release-letters/${testLetter.id}/transition`, { data: { action, version: testLetter.version } });
+          assert.equal(response.status(), 200); testLetter = await response.json();
+        };
+        await transitionApi("submit"); actor.id = 203; await transitionApi("approve");
+        await page.reload();
+        await page.getByRole("row").filter({ hasText: reference }).getByRole("button", { name: "View", exact: true }).click();
+        await page.getByRole("button", { name: "Issue Letter", exact: true }).click();
+        const issuance = page.getByRole("dialog", { name: "Issue Letter", exact: true });
+        assert.ok(await issuance.getByRole("button", { name: "Confirm", exact: true }).isDisabled());
+        await issuance.getByLabel("Documented signatory authorization reference", { exact: true }).fill("SYNTHETIC-UI-CONSENT-NOT-REAL-AUTHORIZATION");
+        assert.ok(await issuance.getByRole("button", { name: "Confirm", exact: true }).isDisabled());
+        await issuance.getByRole("checkbox").check();
+        await issuance.getByRole("button", { name: "Confirm", exact: true }).click();
+        await page.getByText(`Issued · Template ${count} · ${count === 1 ? "Single manpower" : "Numbered personnel table"}`, { exact: true }).waitFor();
+        let expected: Buffer | undefined;
+        for (const purpose of ["preview", "download", "print"] as const) {
+          const response = await page.request.get(`http://127.0.0.1:${port}/api/hse/release-letters/${testLetter.id}/pdf?purpose=${purpose}`);
+          assert.equal(response.status(), 200);
+          const bytes = await response.body();
+          if (expected) assert.deepEqual(bytes, expected); else expected = bytes;
+          const images = spawnSync("pdfimages", ["-list", "-"], { input: bytes, encoding: "utf8" });
+          assert.equal(images.status, 0); assert.equal(images.stdout.split("\n").filter(line => /^\s+\d+\s+\d+\s+image/.test(line)).length, 2);
+        }
+        await page.getByRole("button", { name: "PDF Preview", exact: true }).click();
+        await page.getByTitle("Release Letter PDF", { exact: true }).waitFor();
+        await page.getByRole("dialog", { name: "Release Letter PDF Preview", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
+        const downloadEvent = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Download PDF", exact: true }).click();
+        await downloadEvent;
+        const popupEvent = page.waitForEvent("popup");
+        const printResponse = page.waitForResponse(r => r.url().includes(`/${testLetter.id}/pdf?purpose=print`));
+        await page.getByRole("button", { name: "Print PDF", exact: true }).click();
+        const popup = await popupEvent;
+        assert.equal((await printResponse).status(), 200); await popup.close();
+        await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+      }
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

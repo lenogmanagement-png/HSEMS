@@ -1,3 +1,4 @@
+import { loadReleaseSignature, releaseSignatureConfig, signatureAuthorizationSchema } from "./release-letter-signatures";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod/v4";
 import { releaseDocument, redactedDocument, type ReleaseLetterDocument } from "./release-letter-document";
@@ -64,7 +65,7 @@ export class ReleaseLetterService {
     this.permit(actor, "read");
     const check = await this.pool.query("SELECT to_regclass('hse_release_letters') IS NOT NULL AS ready, to_regclass('hse_release_letter_approvers') IS NOT NULL AS approvers_ready");
     const deletion = await this.deletionSchema();
-    return { ...await this.templates.config(), deletionReady: deletion.ready, approversReady: check.rows[0].approvers_ready, approvers: check.rows[0].approvers_ready ? await this.approvers() : [], databaseReady: check.rows[0].ready, permissions: { ...releasePermissions(actor), delete: releasePermissions(actor).delete && deletion.ready }, effectivePeriodConvention: "inclusive_calendar_days" };
+    return { ...await this.templates.config(), signatures: await releaseSignatureConfig(), deletionReady: deletion.ready, approversReady: check.rows[0].approvers_ready, approvers: check.rows[0].approvers_ready ? await this.approvers() : [], databaseReady: check.rows[0].ready, permissions: { ...releasePermissions(actor), delete: releasePermissions(actor).delete && deletion.ready }, effectivePeriodConvention: "inclusive_calendar_days" };
   }
   private async transaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
@@ -168,12 +169,13 @@ export class ReleaseLetterService {
       return this.shape(row, true);
     });
   }
-  async transition(actor: ReleaseActor, id: number, action: "submit" | "approve" | "issue" | "return" | "void", version: number, reason?: string) {
+  async transition(actor: ReleaseActor, id: number, action: "submit" | "approve" | "issue" | "return" | "void", version: number, reason?: string, signatureAuthorization?: unknown) {
     this.permit(actor, action === "approve" ? "approve" : action === "issue" || action === "void" ? "administer" : "write");
     return this.transaction(async client => {
       if (action === "issue") await client.query("SELECT pg_advisory_xact_lock(784930123)");
       const previous = await this.row(client, id, true);
       if (previous.version !== version) throw new ReleaseError(409, "This letter changed. Reload it before continuing.");
+      let signatureAudit: Record<string, unknown> | undefined;
       let status: string; let event: string; let extra: Record<string, unknown> = {};
       if (action === "submit") {
         if (previous.status !== "Draft") throw new ReleaseError(409, "Only drafts can be submitted.");
@@ -215,7 +217,18 @@ export class ReleaseLetterService {
             reference = `${bundle.snapshot.referencePrefix}-${period}_${String(count.rows[0].value).padStart(3, "0")}`;
           } while ((await client.query("SELECT 1 FROM hse_release_letters WHERE reference=$1", [reference])).rowCount);
         }
-        const pdf = await renderReleaseLetter(bundle, previous.document, reference);
+        let signature;
+        if (bundle.snapshot.format === "docx-v1") {
+          if (!previous.approved_by || !previous.approved_at) throw new ReleaseError(409, "A recorded workflow approval is required before signing and issuance.");
+          const authorization = signatureAuthorizationSchema.safeParse(signatureAuthorization);
+          if (!authorization.success) throw new ReleaseError(400, "Documented signatory authorization is required. Enter its reference and confirm it permits applying this signature to this approved letter.");
+          // Recheck current eligibility without rewriting the approved document snapshot.
+          const configured = (await this.approvers(client)).find(a => a.id === previous.document.approverRecordId);
+          if (!configured || configured.name !== previous.document.approverName || configured.position !== previous.document.approverPosition) throw new ReleaseError(409, "The approved signatory configuration has changed or is inactive. Return the unissued letter to Draft and obtain approval again.");
+          signature = await loadReleaseSignature(previous.document);
+          signatureAudit = { authorizationReference: authorization.data.reference, confirmed: true, authorizedBy: actor.id, signatoryRecordId: configured.id, signatoryName: configured.name, signatoryPosition: configured.position, signatureFile: signature.filename, signatureSha256: signature.sha256, approvedVersion: previous.version, approvedBy: previous.approved_by, approvedAt: previous.approved_at };
+        }
+        const pdf = await renderReleaseLetter(bundle, previous.document, reference, undefined, signature);
         status = "Issued"; event = "Issued"; extra = { reference, issued_pdf: pdf, issued_at: new Date(), issued_by: actor.id };
       } else {
         if (previous.status === "Voided") throw new ReleaseError(409, "This letter is already voided.");
@@ -230,7 +243,7 @@ export class ReleaseLetterService {
       }
       parameters.push(id);
       const row: LetterRow = (await client.query(`UPDATE hse_release_letters SET ${assignments.join(",")} WHERE id=$${parameters.length} RETURNING *`, parameters)).rows[0];
-      await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null });
+      await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null, ...(signatureAudit ? { signature: signatureAudit } : {}) });
       return this.shape(row, true);
     });
   }
