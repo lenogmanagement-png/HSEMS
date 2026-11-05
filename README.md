@@ -168,23 +168,32 @@ on port 24452, then run:
 pnpm --filter @workspace/api-server run test:release-letters:browser
 ```
 
-### System Super Admin approval override
+### System Super Admin approval with document signatory selection
 
 The system `super_admin` role may approve another person's Pending Approval
-letter even when the selected signatory has no linked account or has a different
-account. Other roles, including `hse_super_admin`, still require the selected
-active approver's linked account to match their authenticated ID. Both the
-creator and latest submitter remain blocked, including System Super Admins.
-Template, signature, active-signatory, running-number and version checks remain.
+letter on behalf of an active configured signatory. Its confirmation displays
+Document Signatory as a select list and Approved By as the authenticated system
+administrator. A configured signatory must be explicitly submitted; arbitrary
+names and signatory changes from other roles are rejected server-side. Neither
+the selected signatory's login nor an account link is required for this flow.
 
-The confirmation explicitly identifies administrative authority and offers
-optional remarks. The API also requires an explicit override acknowledgement;
-client-supplied flags never grant authority. Approval preserves the saved Document
-Signatory Name, Position and account selection. It records the actual actor in
-`approved_by` and appends `Approved by Super Admin Override` to Audit History,
-with the reference, selected signatory/record ID, actual authenticated actor ID
-and name, approval time, remarks and existing signature hash. Existing letters
-and historical audit entries are not backfilled. No new migration is required.
+The server locks and validates the selected record, saves its configured name,
+designation and linked account ID in the approved document, and uses that
+snapshot for rendering. A stored signature is retained byte-for-byte and applied
+at issuance using the existing authorization and template flow. An active
+signatory without a configured image is explicitly recorded as unsigned and
+renders without borrowing another person's signature. Missing/corrupt configured
+images and inconsistent configured mappings still block approval. Existing
+historical signature-loading behavior is retained.
+
+`approved_by` and `systemApprovalActor` identify the actual authenticated actor;
+`documentSignatory` identifies the selected PDF signatory. Audit History records
+`Super Admin Approval on Behalf of Selected Signatory`, the reference, both
+identities, timestamp, optional remarks and signature hash. The creator and
+latest submitter remain blocked for every role. Other roles, including
+`hse_super_admin`, retain linked-account matching and cannot change the signatory
+at approval. Templates, references, optimistic versions and immutable issued PDFs
+remain protected. No schema migration or historical backfill is required.
 
 ### Release Letter live account linking and startup migrations
 
@@ -211,8 +220,8 @@ Only administrators can save or unlink mappings. A different existing link must
 be explicitly unlinked first. A portal account cannot be linked to two active
 signatories; all mapping and activation changes serialize before checking this.
 Link/unlink actions have a separate audit table and do not modify letter history.
-Approval still requires the selected active account and HSE write authority, and
-blocks the creator/latest submitter. Successful approval records the reference,
+Normal approval still requires the selected active account and HSE write authority.
+Every approval blocks the creator/latest submitter. Successful approval records the reference,
 configured approver record ID, authenticated account ID, name, action, timestamp
 and signature information together with the letter update.
 

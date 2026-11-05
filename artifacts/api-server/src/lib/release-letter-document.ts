@@ -31,7 +31,7 @@ export const releaseLetterInput = z.object({
   });
 });
 export type ReleaseLetterInput = z.infer<typeof releaseLetterInput>;
-export type ReleaseLetterDocument = ReleaseLetterInput & { validityExpiry: string; template: 1 | 2; approvalSignature?: { filename: string; sha256: string; imageBase64: string; width: number; height: number } };
+export type ReleaseLetterDocument = ReleaseLetterInput & { validityExpiry: string; template: 1 | 2; approvalSignatureConfigured?: boolean; approvalSignature?: { filename: string; sha256: string; imageBase64: string; width: number; height: number } };
 
 export function releaseDocument(input: unknown): ReleaseLetterDocument {
   const value = releaseLetterInput.parse(input);

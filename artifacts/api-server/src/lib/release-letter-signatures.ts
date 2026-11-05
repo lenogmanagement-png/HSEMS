@@ -29,6 +29,13 @@ export async function loadReleaseSignature(document: Pick<ReleaseLetterDocument,
     return { bytes, width: decoded.width, height: decoded.height, sha256: createHash("sha256").update(bytes).digest("hex"), filename: identity.filename };
   } catch { throw new TemplateUnavailable(`Signature configuration error: ${identity.filename} is missing or unreadable in the private Release Letter signature directory. Contact an administrator. No signature was applied; existing records and PDFs are unchanged.`); }
 }
+// Configured signatories without a stored image may be approved unsigned.
+// A known image mapping that is missing/corrupt or has a changed designation
+// still fails closed; it must never silently become an unsigned signature.
+export async function loadOptionalReleaseSignature(document: Pick<ReleaseLetterDocument, "approverName" | "approverPosition">, approverCode?: string): Promise<ReleaseSignature | undefined> {
+  if (!signatureIdentities.some(identity => identity.name === document.approverName || identity.code === approverCode)) return undefined;
+  return loadReleaseSignature(document);
+}
 export async function releaseSignatureConfig() {
   const errors: string[] = [];
   const files: { filename: string; readable: boolean; width?: number; height?: number; sha256?: string }[] = [];

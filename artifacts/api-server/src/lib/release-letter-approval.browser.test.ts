@@ -205,18 +205,21 @@ test("Development: separate database-backed sessions approve only their selected
       await page.getByRole("button",{ name: "Approve",exact: true }).click();
       const confirmation=page.getByRole("dialog",{ name: "Approve Letter",exact: true });
       await confirmation.getByText(/You are approving this Release Letter using Super Admin authority/).waitFor();
+      await confirmation.getByLabel("Document Signatory").selectOption("2");
+      await confirmation.getByText("Actual System Admin · Super Admin",{ exact: false }).waitFor();
       await confirmation.getByLabel("Reason / remarks (optional)").fill("Reviewed as system administrator");
       await confirmation.getByRole("button",{ name: "Confirm",exact: true }).click();
       await page.getByText("Approved · Template 1 · Single manpower",{ exact: true }).waitFor();
       const saved: pg.QueryResultRow=(await pool.query("SELECT * FROM hse_release_letters WHERE id=$1",[letter.id])).rows[0];
       assert.equal(saved.approved_by,1006);
-      assert.deepEqual(saved.document,signatory);
+      assert.deepEqual(saved.document,{ ...signatory,approverRecordId: 2,approverId: 1003,approverName: "Muhammad Fa'iq Aim Bin Jusnih",approverPosition: "Assistant Operation Manager" });
       const audit: pg.QueryResultRow=(await pool.query("SELECT * FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id DESC LIMIT 1",[letter.id])).rows[0];
-      assert.equal(audit.event,"Approved by Super Admin Override");
+      assert.equal(audit.event,"Super Admin Approval on Behalf of Selected Signatory");
       assert.equal(audit.actor_name,"Actual System Admin");
       assert.equal(audit.details.reason,"Reviewed as system administrator");
       assert.equal(audit.details.authenticatedPortalUserId,1006);
-      assert.equal(audit.details.approverName,signatory.approverName);
+      assert.equal(audit.details.approverName,"Muhammad Fa'iq Aim Bin Jusnih");
+      assert.equal(audit.details.approverRecordId,2);
       await page.close();
     }
     await pool.query("UPDATE hse_release_letter_approvers SET user_id=1002 WHERE id=1");

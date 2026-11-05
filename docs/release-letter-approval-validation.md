@@ -1,3 +1,41 @@
+# Current flow — configured signatory selection during Super Admin approval
+
+Super Admin confirmation now offers only the active authorized records from
+Approver Settings, shows the selected name/designation and the actual authenticated
+administrator, and sends the selected record ID with explicit acknowledgement.
+The API rejects arbitrary names, missing/nonexistent/inactive IDs and any attempt
+by another role to select on behalf. It locks the chosen configuration, validates
+it again, and commits the new signatory snapshot with the approval and audit.
+
+The document snapshot uses the chosen configured name, position and linked ID;
+`approved_by` remains the actual actor. The approval event is now
+`Super Admin Approval on Behalf of Selected Signatory`, with separate
+`documentSignatory` and `systemApprovalActor` objects, reference, time, remarks
+and existing signature hash. Earlier audit events remain unchanged.
+
+The chosen signature's original bytes are retained without quality changes.
+Configured images that are missing/corrupt or have inconsistent identity mappings
+still fail closed. An additional configured signatory with no image is explicitly
+approved unsigned and renders its own name/designation with no borrowed signature.
+Normal-user account checks, creator/latest-submitter separation, references,
+version checks and historical PDF/signature behavior remain protected. No new
+migration or production-data operation is required.
+
+Validation passed: workspace type checking, API/frontend builds, 48 combined
+backend/account-linking/LOS authorization tests, and both Release Letter browser
+suites. All six DOCX/private-signature checks passed across the full run and a
+focused rerun of the affected saved-record/layout and image-validation checks.
+The tests switch between the two stored signatures on both official templates,
+compare retained image bytes exactly, verify printed text and word positions,
+and issue an explicitly unsigned synthetic Jason record with no borrowed image.
+The production database and deployed application were not modified or published.
+Existing nonfatal frontend sourcemap and bundle-size warnings remain.
+
+The following sections document earlier implementation stages; their fixed saved
+signatory behavior is superseded by this explicit approval-time selection.
+
+---
+
 # System Super Admin override follow-up
 
 System `super_admin` now bypasses only the missing-account and identity-mismatch
