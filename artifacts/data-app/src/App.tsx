@@ -52,8 +52,13 @@ const queryClient = new QueryClient({
   },
 });
 
-// Routes reachable without a signed-in session. Sign-in is only through
-// Lenog, so /login is a "Sign in with Lenog" button.
+// Preserve only account-link invitations across the existing LOS sign-in flow.
+const accountLinkToken = new URLSearchParams(window.location.search).get("accountLink");
+if (window.location.pathname === "/hse/release-letters" && accountLinkToken && /^[a-f0-9]{64}$/.test(accountLinkToken)) {
+  sessionStorage.setItem("hse-account-link-return", `/hse/release-letters?accountLink=${accountLinkToken}`);
+}
+
+// Routes reachable without a session; /login uses normal Lenog sign-in.
 function PublicRouter() {
   return (
     <Switch>

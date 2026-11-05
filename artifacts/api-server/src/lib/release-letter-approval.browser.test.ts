@@ -35,6 +35,7 @@ test("Development: separate database-backed sessions approve only their selected
       const config = getTableConfig(table);
       await pool.query(`CREATE TABLE "${config.name}" (${config.columns.map(c => `"${c.name}" ${c.getSQLType()}`).join(",")})`);
     }
+    await pool.query("ALTER TABLE users ADD PRIMARY KEY(id)");
     await pool.query("ALTER TABLE sessions ALTER COLUMN created_at SET DEFAULT now(), ALTER COLUMN last_active_at SET DEFAULT now()");
     const accounts: [number, string, string, string, string[]][] = [
       [1001, "Synthetic", "Submitter", "user", []],
@@ -47,7 +48,7 @@ test("Development: separate database-backed sessions approve only their selected
       await pool.query("INSERT INTO users(id,first_name,last_name,email,password_hash,phone,company_type,department,status,role,module_access,module_view_only) VALUES($1,$2,$3,$4,'!SSO','', 'lenog','Operation','approved',$5,ARRAY['hse'],$6)", [id, first, last, `synthetic-${id}@example.invalid`, role, viewOnly]);
       await pool.query("INSERT INTO sso_identities(user_id,issuer,subject) VALUES($1,'https://synthetic.example.invalid',$2)", [id, `stable-portal-${id}`]);
     }
-    for (const name of ["001_release_letters", "002_release_letter_details", "003_release_letter_approvers", "004_release_letter_soft_delete", "007_release_letter_signed_revisions"]) {
+    for (const name of ["001_release_letters", "002_release_letter_details", "003_release_letter_approvers", "004_release_letter_soft_delete", "007_release_letter_signed_revisions", "008_release_letter_account_linking"]) {
       await pool.query(await fs.readFile(new URL(`../../../../lib/db/migrations/${name}.sql`, import.meta.url), "utf8"));
     }
     assert.deepEqual((await pool.query("SELECT user_id FROM hse_release_letter_approvers ORDER BY id")).rows, [{ user_id: null }, { user_id: null }], "matching names must not grant identity");
@@ -75,15 +76,51 @@ test("Development: separate database-backed sessions approve only their selected
     }
     const author = contexts.get(1001)!;
     const administrator = contexts.get(1004)!;
+    // Exercise self-linking, duplicate rejection, and unlink through the real UI.
+    const adminPage=await administrator.newPage();
+    await adminPage.goto(`${origin}/hse/release-letters`);
+    await adminPage.getByRole("button",{ name: "Approver Settings",exact: true }).click();
+    assert.equal(await adminPage.locator('input[type="number"]').count(),0,"no numeric account entry");
+    await adminPage.getByRole("button",{ name: "Link Account",exact: true }).first().click();
+    await adminPage.getByRole("button",{ name: "Link My Current Account",exact: true }).click();
+    await adminPage.getByRole("dialog",{ name: "Confirm Account Link",exact: true }).getByRole("button",{ name: "Confirm",exact: true }).click();
+    await adminPage.getByRole("button",{ name: "Unlink Account",exact: true }).waitFor();
+    let currentSettings=await (await administrator.request.get(`${origin}/api/hse/release-letters/approvers`)).json();
+    assert.equal(currentSettings[0].userId,1004);
+    const duplicate=await administrator.request.post(`${origin}/api/hse/release-letters/approvers/2/account`,{ data: { action: "self",version: currentSettings[1].version,expectedUserId: 1004 } });
+    assert.equal(duplicate.status(),409);
+    await adminPage.getByRole("button",{ name: "Unlink Account",exact: true }).click();
+    await adminPage.getByRole("dialog",{ name: "Unlink Account",exact: true }).getByRole("button",{ name: "Confirm",exact: true }).click();
+    await adminPage.getByRole("dialog",{ name: "Unlink Account",exact: true }).waitFor({ state: "hidden" });
+    await adminPage.close();
     const settings = await (await administrator.request.get(`${origin}/api/hse/release-letters/approvers`)).json();
-    // Configure verified IDs through the real settings API, without changing roles.
+    // Link through admin invitations claimed by the actual authenticated accounts.
     for (const [index, userId] of [[0, 1002], [1, 1003]]) {
-      const a = settings[index];
-      const response = await administrator.request.patch(`${origin}/api/hse/release-letters/approvers/${a.id}`, { data: { name: a.name, position: a.position, active: true, version: a.version, userId } });
-      assert.equal(response.status(), 200);
+      const a=settings[index];
+      const invitation=await administrator.request.post(`${origin}/api/hse/release-letters/approvers/${a.id}/invitations`,{ data: { version: a.version } });
+      assert.equal(invitation.status(),200);
+      const { token }=await invitation.json();
+      const selected=contexts.get(userId)!;
+      const page=await selected.newPage();
+      await page.goto(`${origin}/hse/release-letters?accountLink=${token}`);
+      await page.getByRole("button",{ name: "Confirm My Account",exact: true }).click();
+      await page.getByRole("dialog",{ name: "Confirm Portal Account",exact: true }).waitFor({ state: "hidden" });
+      await page.close();
+      const options=await (await administrator.request.get(`${origin}/api/hse/release-letters/approvers`)).json();
+      const claim=options[index].pendingClaims[0];
+      assert.equal(claim.userId,userId);
+      const review=await administrator.newPage();
+      await review.goto(`${origin}/hse/release-letters`);
+      await review.getByRole("button",{ name: "Approver Settings",exact: true }).click();
+      await review.getByRole("button",{ name: `Review ${claim.name} (ID ${userId})`,exact: true }).click();
+      await review.getByRole("dialog",{ name: "Confirm Account Link",exact: true }).getByRole("button",{ name: "Confirm",exact: true }).click();
+      await review.getByRole("dialog",{ name: "Confirm Account Link",exact: true }).waitFor({ state: "hidden" });
+      const linked=await (await administrator.request.get(`${origin}/api/hse/release-letters/approvers`)).json();
+      assert.equal(linked[index].userId,userId);
+      await review.close();
     }
-    const invalid = await administrator.request.patch(`${origin}/api/hse/release-letters/approvers/1`, { data: { ...settings[0], code: undefined, id: undefined, userId: 999999, version: 2 } });
-    assert.equal(invalid.status(), 400);
+    const invalid = await administrator.request.patch(`${origin}/api/hse/release-letters/approvers/1`, { data: { name: settings[0].name,position: settings[0].position,active: true,userId: 999999,version: 2 } });
+    assert.equal(invalid.status(),400,"manual account IDs are forbidden");
     const usersBefore = (await pool.query("SELECT * FROM users ORDER BY id")).rows;
     for (const [recordId, userId] of [[1, 1002], [2, 1003]]) {
       const create = await author.request.post(`${origin}/api/hse/release-letters`, { data: { runningNumber: `TEST/IDENTITY/${recordId}`, approverRecordId: recordId, approverId: 1004, approverName: "Forged client name", letterDate: "2026-11-05", effectiveDate: "2026-11-06", effectivePeriodDays: 1, manpower: [{ fullName: "SYNTHETIC WORKER", icNumber: "TEST-ONLY", position: "Test" }] } });
@@ -139,6 +176,8 @@ test("Development: separate database-backed sessions approve only their selected
       const history: pg.QueryResultRow[] = (await pool.query("SELECT * FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [letter.id])).rows;
       assert.deepEqual(history.slice(0, historyBefore.length), historyBefore);
       assert.equal(history.at(-1)!.event, "Approved"); assert.equal(history.at(-1)!.actor_id, userId);
+      assert.equal(history.at(-1)!.details.authenticatedPortalUserId,userId);
+      assert.equal(history.at(-1)!.details.approverRecordId,recordId);
       assert.equal(history.at(-1)!.details.approverPosition, stored.document.approverPosition);
       const repeated = await selected.request.post(`${path}/transition`, { data: { action: "approve", version: stored.version } });
       assert.equal(repeated.status(), 409);

@@ -233,6 +233,8 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
     await pool.query(`INSERT INTO users VALUES(301,'Dwayne Marshall','Labangka','lenog','pending','Account Title'),(302,'Muhammad Fa''iq Aim Bin','Jusnih','other','pending',NULL)`);
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/004_release_letter_soft_delete.sql", import.meta.url), "utf8"));
+    await pool.query("CREATE TABLE sso_identities(user_id integer REFERENCES users(id))");
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/008_release_letter_account_linking.sql", import.meta.url), "utf8"));
     await pool.query("UPDATE hse_release_letter_approvers SET user_id=CASE WHEN id=1 THEN 102 ELSE 302 END");
     const service = new ReleaseLetterService(pool, fixtures);
     let letter = await service.save(author, input());

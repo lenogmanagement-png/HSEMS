@@ -1,3 +1,4 @@
+-- Idempotent startup migration: existing tables and receipts are preserved.
 -- PPE-only retry receipts. No backfill or changes to existing inspections.
 CREATE TABLE IF NOT EXISTS ppe_inspection_submissions (
   actor_id integer NOT NULL,

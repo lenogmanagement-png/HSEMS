@@ -42,3 +42,10 @@ artifacts/api-server/release-letter-samples
 !server/private/release-letter-signatures/03 Faiq_LSB.jpg
 
 !lib/db/migrations/007_release_letter_signed_revisions.sql
+
+# Startup migration source and bundled runtime SQL.
+!lib/db/migrations/004_release_letter_soft_delete.sql
+!lib/db/migrations/005_ppe_evaluation_version.sql
+!lib/db/migrations/006_ppe_submission_retries.sql
+!lib/db/migrations/008_release_letter_account_linking.sql
+!artifacts/api-server/dist/migrations/*.sql

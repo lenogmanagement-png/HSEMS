@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { checkRevisionConverter, renderSignedRevision } from "./release-letter-revision";
 import { loadReleaseSignature, releaseSignatureConfig, signatureAuthorizationSchema } from "./release-letter-signatures";
 import type { Pool, PoolClient } from "pg";
@@ -41,17 +41,96 @@ export class ReleaseLetterService {
   }
   async manageApprovers(actor: ReleaseActor) {
     this.permit(actor, "administer");
-    return this.approvers(this.pool, true);
+    const options = await this.approvers(this.pool, true);
+    const accounts = await this.pool.query(`SELECT u.id, u.first_name || ' ' || u.last_name AS name,u.status,
+      EXISTS(SELECT 1 FROM sso_identities s WHERE s.user_id=u.id) AS portal_linked FROM users u
+      WHERE u.id=ANY($1::integer[])`, [options.flatMap(a => a.userId ? [a.userId] : [])]);
+    const claims = await this.pool.query(`SELECT l.token_hash AS "requestId",l.approver_id AS "approverId",l.claimed_by AS "userId",
+      u.first_name || ' ' || u.last_name AS name FROM hse_release_letter_account_links l JOIN users u ON u.id=l.claimed_by
+      WHERE l.completed_at IS NULL AND l.expires_at>now() ORDER BY l.created_at DESC`);
+    return options.map(a => ({ ...a, linkedAccount: accounts.rows.find(u => u.id === a.userId) ?? null,
+      pendingClaims: claims.rows.filter(c => c.approverId === a.id) }));
   }
   async updateApprover(actor: ReleaseActor, id: number, input: unknown) {
     this.permit(actor, "administer");
-    const value = z.object({ name: z.string().trim().min(1).max(200), position: z.string().trim().min(1).max(150), active: z.boolean(), userId: z.number().int().positive().nullable().optional(), version: z.number().int().positive() }).strict().parse(input);
-    if (value.userId != null && !(await this.pool.query("SELECT id FROM users WHERE id=$1", [value.userId])).rowCount) throw new ReleaseError(400, "The linked account ID does not exist. Verify the portal-linked account before saving.");
-    const updated = await this.pool.query(`UPDATE hse_release_letter_approvers
-      SET user_id=CASE WHEN $7 THEN $8 ELSE user_id END,name=$1,position=$2,active=$3,version=version+1,updated_by=$4,updated_at=now()
-      WHERE id=$5 AND version=$6 RETURNING id`, [value.name, value.position, value.active, actor.id, id, value.version, value.userId !== undefined, value.userId ?? null]);
-    if (!updated.rowCount) throw new ReleaseError(409, "This approver changed or no longer exists. Reload the approver settings before saving.");
-    return this.approvers(this.pool, true);
+    const value = z.object({ name: z.string().trim().min(1).max(200), position: z.string().trim().min(1).max(150), active: z.boolean(), version: z.number().int().positive() }).strict().parse(input);
+    await this.transaction(async client => {
+      await client.query("SELECT pg_advisory_xact_lock(784930123)");
+      const current = await client.query("SELECT * FROM hse_release_letter_approvers WHERE id=$1 FOR UPDATE", [id]);
+      if (!current.rows[0] || current.rows[0].version !== value.version) throw new ReleaseError(409, "This approver changed or no longer exists. Reload the approver settings before saving.");
+      if (value.active && current.rows[0].user_id) await this.ensureUniqueLink(client, id, current.rows[0].user_id);
+      await client.query(`UPDATE hse_release_letter_approvers SET name=$1,position=$2,active=$3,version=version+1,updated_by=$4,updated_at=now()
+        WHERE id=$5`, [value.name,value.position,value.active,actor.id,id]);
+    });
+    return this.manageApprovers(actor);
+  }
+  private async ensurePortalAccount(client: Pick<PoolClient, "query">, userId: number) {
+    const result = await client.query(`SELECT u.id FROM users u JOIN sso_identities s ON s.user_id=u.id WHERE u.id=$1 AND u.status='approved'`, [userId]);
+    if (!result.rowCount) throw new ReleaseError(403, "This account must sign in through LENOG LOS SSO and be approved before it can be linked.");
+  }
+  private async ensureUniqueLink(client: Pick<PoolClient, "query">, id: number, userId: number) {
+    if ((await client.query("SELECT id FROM hse_release_letter_approvers WHERE id<>$1 AND user_id=$2 AND active", [id,userId])).rowCount)
+      throw new ReleaseError(409, "This portal account is already linked to another active approver. Unlink that account first.");
+  }
+  async linkAccount(actor: ReleaseActor, id: number, input: unknown) {
+    this.permit(actor, "administer");
+    const value = z.object({ action: z.enum(["self", "unlink", "confirm"]), version: z.number().int().positive(),
+      expectedUserId: z.number().int().positive().optional(), requestId: z.string().regex(/^[a-f0-9]{64}$/).optional() }).strict().parse(input);
+    await this.transaction(async client => {
+      await client.query("SELECT pg_advisory_xact_lock(784930123)");
+      const selected = (await client.query("SELECT * FROM hse_release_letter_approvers WHERE id=$1 FOR UPDATE", [id])).rows[0];
+      if (!selected || selected.version !== value.version) throw new ReleaseError(409, "This approver changed. Reload Approver Settings.");
+      let userId: number | null = null;
+      if (value.action === "self") {
+        if (value.expectedUserId !== actor.id) throw new ReleaseError(409, "Your signed-in account changed. Reopen the confirmation.");
+        userId = actor.id; // Never an ID supplied by the client.
+      } else if (value.action === "confirm") {
+        const request = (await client.query(`SELECT * FROM hse_release_letter_account_links
+          WHERE token_hash=$1 AND approver_id=$2 AND completed_at IS NULL AND expires_at>now() FOR UPDATE`, [value.requestId,id])).rows[0];
+        if (!request || !request.claimed_by || request.approver_version !== selected.version) throw new ReleaseError(409, "This invitation expired or the approver changed. Create a new invitation.");
+        userId = request.claimed_by; // Captured from the approver's authenticated session.
+      }
+      if (userId !== null) {
+        if (!selected.active) throw new ReleaseError(409, "Enable this approver before linking an account.");
+        if (selected.user_id !== null && selected.user_id !== userId) throw new ReleaseError(409, "Unlink the current account before linking another account.");
+        await this.ensurePortalAccount(client,userId);
+        await this.ensureUniqueLink(client,id,userId);
+      }
+      await client.query("UPDATE hse_release_letter_approvers SET user_id=$1,version=version+1,updated_by=$2,updated_at=now() WHERE id=$3", [userId,actor.id,id]);
+      await client.query("UPDATE hse_release_letter_account_links SET completed_at=now() WHERE approver_id=$1 AND completed_at IS NULL", [id]);
+      await client.query(`INSERT INTO hse_release_letter_account_link_audit(approver_id,actor_id,previous_user_id,linked_user_id,action)
+        VALUES($1,$2,$3,$4,$5)`, [id,actor.id,selected.user_id,userId,userId === null ? "Unlinked" : "Linked"]);
+    });
+    return this.manageApprovers(actor);
+  }
+  async inviteAccount(actor: ReleaseActor, id: number, input: unknown) {
+    this.permit(actor,"administer");
+    const { version } = z.object({ version: z.number().int().positive() }).strict().parse(input);
+    const token = randomBytes(32).toString("hex");
+    await this.transaction(async client => {
+      const selected = (await client.query("SELECT * FROM hse_release_letter_approvers WHERE id=$1 FOR UPDATE", [id])).rows[0];
+      if (!selected || selected.version !== version || !selected.active || selected.user_id !== null) throw new ReleaseError(409,"Reload settings and select an active, unlinked approver.");
+      await client.query("UPDATE hse_release_letter_account_links SET completed_at=now() WHERE approver_id=$1 AND completed_at IS NULL", [id]);
+      await client.query(`INSERT INTO hse_release_letter_account_links(token_hash,approver_id,approver_version,requested_by,expires_at)
+        VALUES($1,$2,$3,$4,now()+interval '30 minutes')`, [createHash("sha256").update(token).digest("hex"),id,version,actor.id]);
+    });
+    return { token };
+  }
+  async accountInvitation(actor: ReleaseActor, token: string, claim = false) {
+    this.permit(actor,"read");
+    z.string().regex(/^[a-f0-9]{64}$/).parse(token);
+    return this.transaction(async client => {
+      const request = (await client.query(`SELECT l.*,a.name,a.active,a.version FROM hse_release_letter_account_links l
+        JOIN hse_release_letter_approvers a ON a.id=l.approver_id
+        WHERE l.token_hash=$1 AND l.completed_at IS NULL AND l.expires_at>now() FOR UPDATE OF l`, [createHash("sha256").update(token).digest("hex")])).rows[0];
+      if (!request || !request.active || request.version !== request.approver_version) throw new ReleaseError(409,"This account invitation expired or changed. Ask an HSE administrator for a new invitation.");
+      if (claim) {
+        await this.ensurePortalAccount(client,actor.id);
+        if (request.claimed_by && request.claimed_by !== actor.id) throw new ReleaseError(409,"This invitation was already accepted by another account.");
+        await client.query("UPDATE hse_release_letter_account_links SET claimed_by=$1 WHERE token_hash=$2",[actor.id,request.token_hash]);
+      }
+      return { approverName: request.name, userId: actor.id, userName: `${actor.firstName} ${actor.lastName}`.trim(), claimed: claim || request.claimed_by === actor.id };
+    });
   }
   private async resolveApprover(document: ReleaseLetterDocument, client: Pick<PoolClient, "query"> = this.pool) {
     if (!document.approverRecordId && !document.approverId) return document; // Historical manual snapshots remain readable.
@@ -122,7 +201,7 @@ export class ReleaseLetterService {
     if (row.document.approverRecordId && !selected) return denied("The selected approver is inactive or unavailable. Return the letter to Draft and select an active approver.");
     const selectedId = selected ? selected.userId : row.document.approverId;
     if (!selectedId) return denied("The selected approver has no linked portal account ID. An HSE administrator must verify and link the account in Approver Settings.");
-    if (selectedId !== actor.id) return denied("You are not the selected approver for this letter (account ID mismatch).");
+    if (selectedId !== actor.id) return denied("Your portal account is not linked to this approver (account ID mismatch).");
     const config = await this.templates.config();
     if (!config.ready) return denied(config.blockers.join(" ") || "Official Release Letter templates are unavailable.", 503);
     if (config.requiresRunningNumber && !row.document.approverRecordId) return denied("Select a configured Release Letter approver before approval. Return this letter to Draft to update it.", 400);
@@ -316,7 +395,7 @@ export class ReleaseLetterService {
       }
       parameters.push(id);
       const row: LetterRow = (await client.query(`UPDATE hse_release_letters SET ${assignments.join(",")} WHERE id=$${parameters.length} RETURNING *`, parameters)).rows[0];
-      await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null, ...(action === "approve" ? { approverId: actor.id, approverName: row.document.approverName, approverPosition: row.document.approverPosition, approvedAt: row.approved_at, signatureSha256: row.document.approvalSignature?.sha256 ?? null } : {}), ...(signatureAudit ? { signature: signatureAudit } : {}) });
+      await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null, ...(action === "approve" ? { action: "Approved", approverRecordId: row.document.approverRecordId ?? null, authenticatedPortalUserId: actor.id, approverId: actor.id, approverName: row.document.approverName, approverPosition: row.document.approverPosition, approvedAt: row.approved_at, signatureSha256: row.document.approvalSignature?.sha256 ?? null } : {}), ...(signatureAudit ? { signature: signatureAudit } : {}) });
       return this.shape(row, true);
     });
   }

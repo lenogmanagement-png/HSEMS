@@ -28,6 +28,16 @@ export function releaseLetterRouter(service: ReleaseLetterService) {
   router.get(`${base}/config`, handle(async (req, res) => { res.json(await service.config(req.user!)); }));
   router.get(`${base}/approvers`, handle(async (req, res) => { res.json(await service.manageApprovers(req.user!)); }));
   router.patch(`${base}/approvers/:id`, handle(async (req, res) => { res.json(await service.updateApprover(req.user!, id(req), req.body)); }));
+  // Mapping changes are administrator-only; invitation claims capture a session
+  // identity and never grant permissions or write the approver mapping themselves.
+  router.post(`${base}/approvers/:id/account`, handle(async (req,res) => { res.json(await service.linkAccount(req.user!,id(req),req.body)); }));
+  router.post(`${base}/approvers/:id/invitations`, handle(async (req,res) => { res.json(await service.inviteAccount(req.user!,id(req),req.body)); }));
+  router.get(`${base}/account-invitations/:token`, handle(async (req,res) => { res.json(await service.accountInvitation(req.user!,String(req.params.token))); }));
+  router.post(`${base}/account-invitations/:token`, handle(async (req,res) => {
+    const body=z.object({ expectedUserId: z.number().int().positive() }).strict().parse(req.body);
+    if (body.expectedUserId!==req.user!.id) throw new ReleaseError(409,"Your signed-in account changed. Reopen the invitation.");
+    res.json(await service.accountInvitation(req.user!,String(req.params.token),true));
+  }));
   router.get(`${base}/manpower`, handle(async (req, res) => { res.json(await service.manpower(req.user!, z.string().max(200).parse(req.query.search ?? ""))); }));
   router.get(base, handle(async (req, res) => {
     const query = z.object({ search: z.string().max(200).default(""), status: z.enum(["", ...releaseLetterStatuses]).default(""), page: z.coerce.number().int().min(1).max(100000).default(1) }).parse(req.query);

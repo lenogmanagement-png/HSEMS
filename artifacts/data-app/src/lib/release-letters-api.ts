@@ -6,7 +6,7 @@ export type ReleaseDocument = ReleaseInput & { validityExpiry: string; template:
 export type ReleaseAudit = { id: number; actor_id: number; actor_name: string; event: string; details: Record<string, unknown>; created_at: string };
 export type ReleaseRevision = { id: number; revision: number; sha256: string; original_sha256: string; authorization_reference: string; reason: string; signatory_name: string; signatory_position: string; created_by: number; created_at: string };
 export type ReleaseLetter = { approval?: { userId: number; allowed: boolean; reason: string | null }; signatureAuthorizationRecordedAtIssue?: boolean; originalPdfSha256?: string | null; revisions?: ReleaseRevision[]; id: number; version: number; status: ReleaseStatus; reference: string | null; document: ReleaseDocument; created_by: number; submitted_by?: number; approved_by: number | null; approved_at: string | null; issued_at: string | null; void_reason: string | null; created_at: string; updated_at: string; templateVersion: string | null; hasIssuedPdf: boolean; audit?: ReleaseAudit[] };
-export type ReleaseApprover = { id: number; code: string; name: string; position: string; userId: number | null; active: boolean; version: number };
+export type ReleaseApprover = { id: number; code: string; name: string; position: string; userId: number | null; active: boolean; version: number; linkedAccount?: { id: number; name: string; status: string; portal_linked: boolean } | null; pendingClaims?: { requestId: string; userId: number; name: string }[] };
 export type ReleaseConfig = { revisionsReady?: boolean; revisionConverterError?: string | null; signatures?: { ready: boolean; errors: string[] }; deletionReady: boolean; approversReady: boolean; approvers: ReleaseApprover[]; ready: boolean; databaseReady: boolean; requiresRunningNumber?: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string; permissions: { read: boolean; write: boolean; delete: boolean; approve: boolean; administer: boolean }; effectivePeriodConvention: string };
 const base = "/api/hse/release-letters";
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -47,8 +47,14 @@ export async function previewReleasePdf(document: ReleaseInput) {
 }
 
 export const getReleaseApprovers = () => request<ReleaseApprover[]>("/approvers");
-export const updateReleaseApprover = (approver: ReleaseApprover) => request<ReleaseApprover[]>(`/approvers/${approver.id}`, { method: "PATCH", body: JSON.stringify({ name: approver.name, position: approver.position, active: approver.active, userId: approver.userId, version: approver.version }) });
+export const updateReleaseApprover = (approver: ReleaseApprover) => request<ReleaseApprover[]>(`/approvers/${approver.id}`, { method: "PATCH", body: JSON.stringify({ name: approver.name, position: approver.position, active: approver.active, version: approver.version }) });
 
 export const deleteReleaseLetter = (letter: ReleaseLetter) => request<{ id: number; deleted: boolean }>(`/${letter.id}`, { method: "DELETE", body: JSON.stringify({ version: letter.version }) });
 
 export const generateSignedRevision = (letter: ReleaseLetter, reason: string, signatureAuthorization: { reference: string; confirmed: true }) => request<{ id: number; revision: number; sha256: string; created_at: string }>(`/${letter.id}/signed-revisions`, { method: "POST", body: JSON.stringify({ version: letter.version, expectedRevision: letter.revisions?.at(-1)?.revision ?? 0, reason, signatureAuthorization }) });
+
+export type AccountInvitation = { approverName: string; userId: number; userName: string; claimed: boolean };
+export const linkReleaseAccount = (id: number, value: { action: "self" | "unlink" | "confirm"; version: number; expectedUserId?: number; requestId?: string }) => request<ReleaseApprover[]>(`/approvers/${id}/account`, { method: "POST", body: JSON.stringify(value) });
+export const inviteReleaseAccount = (approver: ReleaseApprover) => request<{ token: string }>(`/approvers/${approver.id}/invitations`, { method: "POST", body: JSON.stringify({ version: approver.version }) });
+export const getAccountInvitation = (token: string) => request<AccountInvitation>(`/account-invitations/${token}`);
+export const claimAccountInvitation = (token: string, expectedUserId: number) => request<AccountInvitation>(`/account-invitations/${token}`, { method: "POST", body: JSON.stringify({ expectedUserId }) });

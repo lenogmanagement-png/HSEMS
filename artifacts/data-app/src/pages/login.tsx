@@ -67,7 +67,7 @@ export default function Login() {
             <Button
               type="button"
               className="w-full"
-              onClick={() => window.location.assign(ssoStartUrl())}
+              onClick={() => window.location.assign(ssoStartUrl(sessionStorage.getItem("hse-account-link-return") ?? "/"))}
             >
               Sign in with Lenog
             </Button>

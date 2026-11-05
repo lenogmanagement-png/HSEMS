@@ -34,6 +34,8 @@ test("browser: navigation, personnel selection, template switching, draft persis
     await pool.query("INSERT INTO users VALUES(301,'Dwayne','SYNTHETIC UI APPROVER','lenog','approved','UI HSE Manager')");
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/007_release_letter_signed_revisions.sql", import.meta.url), "utf8"));
+    await pool.query("CREATE TABLE sso_identities(user_id integer REFERENCES users(id))");
+    await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/008_release_letter_account_linking.sql", import.meta.url), "utf8"));
     await pool.query("UPDATE hse_release_letter_approvers SET user_id=203 WHERE id=2");
     const app = express(); app.use(express.json());
     app.get("/api/auth/me", (_req, res) => res.json({ user: { ...actor, email: "test@example.invalid" } }));

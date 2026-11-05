@@ -168,6 +168,36 @@ on port 24452, then run:
 pnpm --filter @workspace/api-server run test:release-letters:browser
 ```
 
+### Release Letter live account linking and startup migrations
+
+Before accepting requests, the API applies migrations 005, 006, 007 and 008 in
+order using the same database pool as application requests (`APP_DATABASE_URL`
+first, then `DATABASE_URL`). An advisory lock serializes concurrent starts. The
+transactional migration ledger skips completed scripts, checks their hashes and
+validates the resulting schema. Any failure rolls back pending changes and stops
+startup. Existing installations need the base application schema, including
+Release Letter migrations 001–004. Runtime SQL is packaged with the API bundle.
+No startup migration backfills accounts, edits letters or issues documents.
+
+In Approver Settings, administrators see each signatory's account name, local
+portal user ID, active/account status and link status. Numeric ID entry is removed.
+An administrator who is the signatory can choose Link Account → Link My Current
+Account and confirm the authenticated account. For a different signatory, create
+an approver sign-in link. The signatory opens it, signs in through normal LENOG
+LOS SSO and confirms their own account. An HSE administrator then reviews that
+session-derived account in Approver Settings and confirms the mapping. Invitations
+expire after 30 minutes and cannot be reused after linking or an approver edit.
+Names and emails are never used to select an identity. Linking grants no roles.
+
+Only administrators can save or unlink mappings. A different existing link must
+be explicitly unlinked first. A portal account cannot be linked to two active
+signatories; all mapping and activation changes serialize before checking this.
+Link/unlink actions have a separate audit table and do not modify letter history.
+Approval still requires the selected active account and HSE write authority, and
+blocks the creator/latest submitter. Successful approval records the reference,
+configured approver record ID, authenticated account ID, name, action, timestamp
+and signature information together with the letter update.
+
 ### Release Letter soft deletion and recovery
 
 Apply `004_release_letter_soft_delete.sql` through the migration runner to a

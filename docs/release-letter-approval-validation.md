@@ -1,3 +1,51 @@
+# Current implementation follow-up — live session account linking
+
+The original Development validation below is historical. Its manually entered
+account-ID workflow has been replaced by authenticated account linking. Production
+IDs no longer need to be discovered from Development.
+
+The API now runs migrations 005–008 before listening, against its actual runtime
+database pool, under an advisory lock and an atomic transaction. Completed scripts
+are recorded by checksum and skipped. Existing data is not backfilled or rewritten.
+Migration 008 adds only account-link requests and a separate mapping audit table.
+
+Administrator self-linking obtains the ID exclusively from the server session.
+For ordinary approvers, an administrator creates a 30-minute invitation; the
+approver signs in normally and confirms their session account, then an
+administrator reviews and confirms that captured identity. Invitations store only
+a token hash, are bound to the selected approver/version, and become unusable on
+completion, replacement or expiry. Only administrators can save/unlink mappings.
+No typed account ID is accepted. Duplicate active mappings and silent replacement
+of an existing different account are rejected.
+
+Approval retains the existing permission, active approver, creator/latest submitter,
+version and signature checks. Its audit payload additionally identifies the
+configured approver record and authenticated portal/local user ID explicitly.
+All verification writes use isolated local PostgreSQL schemas; no deployment,
+production mapping, letter approval or historical-data update was performed.
+
+Validation of the follow-up completed successfully:
+
+- Workspace type checking and API/frontend production builds passed.
+- Release Letter backend and account-linking/migration tests: 25 passed.
+- LOS integration authorization, PPE/inspection backend, DOCX/signature and signed
+  revision tests: 37 passed.
+- Release Letter browser suites: 2 passed, including administrator self-link/unlink,
+  duplicate rejection, separate-session invitation claim and administrator review.
+- Dedicated authorization command: 23 passed (overlaps the suites above).
+- Built production API smoke test: startup applied packaged migrations 005–008 on
+  an isolated database, retained existing PPE rows, became healthy, then restarted
+  with the same four migration records and unchanged data.
+- Pending-migration rollback, concurrent startup, checksum refusal, invitation
+  expiration/staleness, forged IDs, permissions and historical-data preservation
+  are covered. Database writes were confined to temporary local test databases.
+
+The expanded settings dialog scrolls within the viewport so both configured
+approvers and their review actions remain reachable. Existing nonfatal frontend
+sourcemap and bundle-size warnings remain. No application was published.
+
+---
+
 # Release Letter approval — Development validation, 2026-11-05
 
 The Development implementation permits an approved HSE editor to approve a Pending Approval letter when their authenticated account ID matches its selected approver. The creator and latest submitter of that same letter remain blocked, including when selected or holding either administrator role. No separate HSE Super Admin is required for approval.

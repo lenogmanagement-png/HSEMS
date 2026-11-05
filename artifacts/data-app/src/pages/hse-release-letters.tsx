@@ -10,7 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { generateSignedRevision, deleteReleaseLetter, getReleaseApprovers, updateReleaseApprover, type ReleaseApprover, previewReleasePdf, RELEASE_STATUSES, getReleaseConfig, listReleaseLetters, getReleaseLetter, searchReleaseManpower, saveReleaseLetter, changeReleaseStatus, releasePdf, releaseExpiry, type ReleaseLetter, type ReleaseInput, type ReleasePerson } from "@/lib/release-letters-api";
+import { linkReleaseAccount, inviteReleaseAccount, getAccountInvitation, claimAccountInvitation, generateSignedRevision, deleteReleaseLetter, getReleaseApprovers, updateReleaseApprover, type ReleaseApprover, previewReleasePdf, RELEASE_STATUSES, getReleaseConfig, listReleaseLetters, getReleaseLetter, searchReleaseManpower, saveReleaseLetter, changeReleaseStatus, releasePdf, releaseExpiry, type ReleaseLetter, type ReleaseInput, type ReleasePerson } from "@/lib/release-letters-api";
 
 const blankPerson = (): ReleasePerson => ({ sourceId: null, fullName: "", icNumber: "", position: "" });
 const localDate = () => { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; };
@@ -112,9 +112,10 @@ export default function ReleaseLettersPage() {
   };
   const action = (item: ReleaseLetter, value: NonNullable<typeof confirm>["action"]) => { setReason(""); setAuthorizationReference(""); setSignatureConfirmed(false); setConfirm({ letter: item, action: value }); };
   return <div className="p-4 md:p-6 space-y-5 max-w-[1500px] mx-auto">
+    <AccountLinkInvitation />
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold flex items-center gap-2"><FileText className="h-6 w-6" />Release Letters</h1><p className="text-sm text-muted-foreground mt-1">Prepare, approve and issue LENOG manpower release letters.</p></div><Button disabled={!canWrite || !config.data?.databaseReady || busy} onClick={() => { setLetter(null); setForm(empty()); setOpen(true); }}><Plus className="h-4 w-4 mr-2" />New Release Letter</Button></div>
     {canAdminister && config.data?.approversReady && <Button variant="outline" disabled={busy} onClick={() => setSettingsOpen(true)}>Approver Settings</Button>}
-    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}><DialogContent className="max-w-2xl"><DialogHeader><DialogTitle>Release Letter Approver Settings</DialogTitle><DialogDescription>Maintain the names and designations printed on release letters. Link the selected approver to their verified portal-linked account ID. Approval also requires existing HSE write/edit permission; the link grants no role permissions. Saved letters keep their recorded details.</DialogDescription></DialogHeader>{settingsOpen && <ReleaseApproverSettings />}</DialogContent></Dialog>
+    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}><DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>Release Letter Approver Settings</DialogTitle><DialogDescription>Maintain the names and designations printed on release letters. Link an approver using their authenticated LENOG LOS session. Approval also requires existing HSE write/edit permission; the link grants no role permissions. Saved letters keep their recorded details.</DialogDescription></DialogHeader>{settingsOpen && <ReleaseApproverSettings />}</DialogContent></Dialog>
     {config.isLoading && <p className="text-sm">Checking module availability…</p>}
     {config.isError && <div role="alert" className="border border-destructive rounded-lg p-4 text-sm">{config.error.message}<Button variant="outline" className="ml-3" onClick={() => config.refetch()}>Retry</Button></div>}
     {config.data && !config.data.databaseReady && <div role="alert" className="border border-destructive rounded-lg p-4 text-sm">Release Letter database setup has not been applied in this environment.</div>}
@@ -165,7 +166,7 @@ export default function ReleaseLettersPage() {
 
 function ReleaseApproverSettings() {
   const qc = useQueryClient(); const { toast } = useToast();
-  const settings = useQuery({ queryKey: ["release-approver-settings"], queryFn: getReleaseApprovers });
+  const settings = useQuery({ queryKey: ["release-approver-settings"], queryFn: getReleaseApprovers, refetchInterval: 5000 });
   const update = async (value: ReleaseApprover) => {
     try {
       const result = await updateReleaseApprover(value);
@@ -176,9 +177,52 @@ function ReleaseApproverSettings() {
   };
   if (settings.isLoading) return <p>Loading approvers…</p>;
   if (settings.isError) return <p role="alert" className="text-destructive">{settings.error.message}</p>;
-  return <div className="space-y-4">{settings.data?.map(value => <ReleaseApproverEditor key={`${value.id}-${value.version}`} value={value} update={update} />)}</div>;
+  return <div className="space-y-4">{settings.data?.map(value => <ReleaseApproverEditor key={`${value.id}-${value.version}`} value={value} update={update} linked={async (rows) => { qc.setQueryData(["release-approver-settings"],rows); await qc.invalidateQueries({ queryKey: ["release-config"] }); }} />)}</div>;
 }
-function ReleaseApproverEditor({ value, update }: { value: ReleaseApprover; update: (value: ReleaseApprover) => Promise<void> }) {
+function ReleaseApproverEditor({ value, update, linked }: { value: ReleaseApprover; update: (value: ReleaseApprover) => Promise<void>; linked: (rows: ReleaseApprover[]) => Promise<void> }) {
+  const { user } = useAuth(); const { toast } = useToast();
   const [edited, setEdited] = useState(value); const [saving, setSaving] = useState(false);
-  return <form className="border rounded-lg p-4 space-y-3" onSubmit={async event => { event.preventDefault(); setSaving(true); try { await update(edited); } catch { /* Error is shown by the settings handler. */ } finally { setSaving(false); } }}><fieldset disabled={saving} className="space-y-3"><div><Label htmlFor={`approver-settings-name-${value.id}`}>Full name</Label><Input id={`approver-settings-name-${value.id}`} required maxLength={200} value={edited.name} onChange={e => setEdited(v => ({ ...v, name: e.target.value }))} /></div><div><Label htmlFor={`approver-settings-position-${value.id}`}>Designation</Label><Input id={`approver-settings-position-${value.id}`} required maxLength={150} value={edited.position} onChange={e => setEdited(v => ({ ...v, position: e.target.value }))} /></div><div><Label htmlFor={`approver-settings-user-${value.id}`}>HSE account ID linked to portal</Label><Input id={`approver-settings-user-${value.id}`} type="number" min={1} value={edited.userId ?? ""} onChange={e => setEdited(v => ({ ...v, userId: e.target.value ? Number(e.target.value) : null }))} /><p className="text-xs text-muted-foreground">Use the account ID verified in Users or the signed-in account profile. Display names do not identify accounts.</p></div><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edited.active} onChange={e => setEdited(v => ({ ...v, active: e.target.checked }))} />Available for selection</label><Button type="submit" disabled={saving}>Save approver</Button></fieldset></form>;
+  const [linkOpen,setLinkOpen] = useState(false); const [invitation,setInvitation] = useState("");
+  const [confirmation,setConfirmation] = useState<{ action: "self" | "unlink" | "confirm"; name: string; expectedUserId?: number; requestId?: string } | null>(null);
+  const perform = async (fn: () => Promise<void>) => {
+    setSaving(true);
+    try { await fn(); } catch(error) { toast({ title: "Approver account", description: error instanceof Error ? error.message : "Request failed", variant: "destructive" }); }
+    finally { setSaving(false); }
+  };
+  return <div className="border rounded-lg p-4 space-y-3">
+    <form onSubmit={async event => { event.preventDefault(); await perform(() => update(edited)); }}>
+      <fieldset disabled={saving} className="space-y-3">
+        <div><Label htmlFor={`approver-settings-name-${value.id}`}>Approver Name</Label><Input id={`approver-settings-name-${value.id}`} required maxLength={200} value={edited.name} onChange={e => setEdited(v => ({ ...v,name: e.target.value }))} /></div>
+        <div><Label htmlFor={`approver-settings-position-${value.id}`}>Position</Label><Input id={`approver-settings-position-${value.id}`} required maxLength={150} value={edited.position} onChange={e => setEdited(v => ({ ...v,position: e.target.value }))} /></div>
+        <dl className="text-sm space-y-1"><div><dt className="inline font-medium">Linked Portal Account: </dt><dd className="inline">{value.linkedAccount?.name ?? (value.userId ? "Account unavailable" : "Not Linked")}</dd></div>
+          <div><dt className="inline font-medium">Portal User ID: </dt><dd className="inline">{value.userId ?? "—"}</dd></div>
+          <div><dt className="inline font-medium">Status: </dt><dd className="inline">{value.active ? "Active" : "Inactive"}{value.linkedAccount ? ` · Account ${value.linkedAccount.status}` : ""}</dd></div>
+          <div><dt className="inline font-medium">Link Status: </dt><dd className="inline">{value.userId == null ? "Not Linked" : value.linkedAccount?.portal_linked ? "Linked" : "Portal verification required"}</dd></div></dl>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edited.active} onChange={e => setEdited(v => ({ ...v,active: e.target.checked }))} />Available for selection</label>
+        <Button type="submit">Save approver</Button>
+      </fieldset>
+    </form>
+    <div className="flex gap-2 flex-wrap">
+      {value.userId == null ? <Button variant="outline" disabled={saving || !value.active} onClick={() => setLinkOpen(true)}>Link Account</Button> : <Button variant="outline" disabled={saving} onClick={() => setConfirmation({ action: "unlink",name: value.linkedAccount?.name ?? "this account" })}>Unlink Account</Button>}
+      {value.pendingClaims?.map(claim => <Button key={claim.requestId} variant="outline" disabled={saving} onClick={() => setConfirmation({ action: "confirm",name: claim.name,requestId: claim.requestId })}>Review {claim.name} (ID {claim.userId})</Button>)}
+    </div>
+    <Dialog open={linkOpen} onOpenChange={setLinkOpen}><DialogContent><DialogHeader><DialogTitle>Link Account</DialogTitle><DialogDescription>Select how to link {value.name}. Use your current account only if this approver represents you. For another person, create an invitation for them to open after normal LOS sign-in, then review their authenticated account here.</DialogDescription></DialogHeader>
+      <Button disabled={saving || !user} onClick={() => { setLinkOpen(false); setConfirmation({ action: "self",name: `${user?.firstName} ${user?.lastName}`,expectedUserId: user?.id }); }}>Link My Current Account</Button>
+      <Button variant="outline" disabled={saving} onClick={() => perform(async () => { const result=await inviteReleaseAccount(value); const url=new URL(window.location.pathname,window.location.origin); url.searchParams.set("accountLink",result.token); setInvitation(url.href); })}>Create Approver Sign-in Link</Button>
+      {invitation && <div><Label htmlFor={`invitation-${value.id}`}>Send this link to the authorized approver (expires in 30 minutes)</Label><Input id={`invitation-${value.id}`} readOnly value={invitation} onFocus={e => e.currentTarget.select()} /><p className="text-sm">After they confirm their account, return here and review it to complete linking.</p></div>}
+    </DialogContent></Dialog>
+    <Dialog open={confirmation !== null} onOpenChange={open => { if (!open && !saving) setConfirmation(null); }}><DialogContent><DialogHeader><DialogTitle>{confirmation?.action === "unlink" ? "Unlink Account" : "Confirm Account Link"}</DialogTitle><DialogDescription>{confirmation?.action === "unlink" ? `Unlink ${confirmation.name} from approver ${value.name}?` : `Link ${confirmation?.name} to approver ${value.name}?`}</DialogDescription></DialogHeader><div className="flex gap-2 justify-end"><Button variant="outline" disabled={saving} onClick={() => setConfirmation(null)}>Cancel</Button><Button disabled={saving} onClick={() => perform(async () => { if (!confirmation) return; const rows=await linkReleaseAccount(value.id,{ action: confirmation.action,version: value.version,expectedUserId: confirmation.expectedUserId,requestId: confirmation.requestId }); setConfirmation(null); await linked(rows); toast({ title: "Approver account updated" }); })}>Confirm</Button></div></DialogContent></Dialog>
+  </div>;
+}
+
+function AccountLinkInvitation() {
+  const { user } = useAuth(); const { toast } = useToast();
+  const [token,setToken] = useState(() => new URLSearchParams(window.location.search).get("accountLink") ?? new URLSearchParams(sessionStorage.getItem("hse-account-link-return")?.split("?")[1] ?? "").get("accountLink"));
+  const [busy,setBusy] = useState(false);
+  const invitation=useQuery({ queryKey: ["release-account-invitation",token,user?.id],queryFn: () => getAccountInvitation(token!),enabled: !!token && !!user,retry: false });
+  const close=() => { setToken(null); sessionStorage.removeItem("hse-account-link-return"); const url=new URL(window.location.href); url.searchParams.delete("accountLink"); window.history.replaceState(null,"",url); };
+  return <Dialog open={!!token} onOpenChange={open => { if (!open && !busy) close(); }}><DialogContent><DialogHeader><DialogTitle>Confirm Portal Account</DialogTitle><DialogDescription>{invitation.data ? `Link ${invitation.data.userName} to approver ${invitation.data.approverName}? An HSE administrator must review and confirm this account before the link becomes active.` : "Checking the invitation using your authenticated account…"}</DialogDescription></DialogHeader>
+    {invitation.isError && <p role="alert" className="text-destructive">{invitation.error.message}</p>}
+    <Button disabled={busy || !invitation.data || invitation.isError} onClick={async () => { setBusy(true); try { const result=await claimAccountInvitation(token!,invitation.data!.userId); toast({ title: "Account confirmed",description: `${result.userName}: ask the HSE administrator to complete the link in Approver Settings.` }); close(); } catch(error) { toast({ title: "Account link",description: error instanceof Error ? error.message : "Request failed",variant: "destructive" }); } finally { setBusy(false); } }}>Confirm My Account</Button>
+  </DialogContent></Dialog>;
 }
