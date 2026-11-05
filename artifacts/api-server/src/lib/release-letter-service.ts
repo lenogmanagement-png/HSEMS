@@ -192,25 +192,26 @@ export class ReleaseLetterService {
     return { letters: rows.rows.map(row => this.shape(row, false)), total: count.rows[0].total, page, pageSize: 25 };
   }
   private async approvalEligibility(actor: ReleaseActor, row: LetterRow, submittedBy: number, client: Pick<PoolClient, "query"> = this.pool) {
-    const denied = (reason: string, status = 403) => ({ allowed: false, reason, status });
+    const denied = (reason: string, status = 403) => ({ allowed: false, reason, status, superAdminOverride: false });
     if (row.status !== "Pending Approval") return denied("Only Pending Approval letters can be approved.", 409);
     if (!releasePermissions(actor).approve) return denied("Your account must be approved and have HSE write/edit permission to approve this letter.");
     if (actor.id === row.created_by || actor.id === submittedBy) return denied("You created or submitted this letter. You cannot approve your own submission; a different selected approver is required.");
     // Selection is resolved through an explicit account ID. Names never authorize.
     const selected = row.document.approverRecordId ? (await this.approvers(client)).find(a => a.id === row.document.approverRecordId) : null;
     if (row.document.approverRecordId && !selected) return denied("The selected approver is inactive or unavailable. Return the letter to Draft and select an active approver.");
+    const superAdminOverride = actor.role === "super_admin";
     const selectedId = selected ? selected.userId : row.document.approverId;
-    if (!selectedId) return denied("The selected approver has no linked portal account ID. An HSE administrator must verify and link the account in Approver Settings.");
-    if (selectedId !== actor.id) return denied("Your portal account is not linked to this approver (account ID mismatch).");
+    if (!superAdminOverride && !selectedId) return denied("The selected approver has no linked portal account ID. An HSE administrator must verify and link the account in Approver Settings.");
+    if (!superAdminOverride && selectedId !== actor.id) return denied("Your portal account is not linked to this approver (account ID mismatch).");
     const config = await this.templates.config();
     if (!config.ready) return denied(config.blockers.join(" ") || "Official Release Letter templates are unavailable.", 503);
     if (config.requiresRunningNumber && !row.document.approverRecordId) return denied("Select a configured Release Letter approver before approval. Return this letter to Draft to update it.", 400);
     if (config.requiresRunningNumber && !row.reference) return denied("Enter a Running Number before approval. Return this letter to Draft to update it.", 400);
     if (config.requiresRunningNumber) {
-      try { await loadReleaseSignature(selected ? { approverName: selected.name, approverPosition: selected.position } : row.document); }
+      try { await loadReleaseSignature(!superAdminOverride && selected ? { approverName: selected.name, approverPosition: selected.position } : row.document); }
       catch (error) { return denied((error as Error).message, 503); }
     }
-    return { allowed: true, reason: null, status: 200 };
+    return { allowed: true, reason: null, status: 200, superAdminOverride };
   }
   async detail(actor: ReleaseActor, id: number) {
     this.permit(actor, "read");
@@ -313,7 +314,7 @@ export class ReleaseLetterService {
       return this.shape(row, true);
     });
   }
-  async transition(actor: ReleaseActor, id: number, action: "submit" | "approve" | "issue" | "return" | "void", version: number, reason?: string, signatureAuthorization?: unknown) {
+  async transition(actor: ReleaseActor, id: number, action: "submit" | "approve" | "issue" | "return" | "void", version: number, reason?: string, signatureAuthorization?: unknown, superAdminOverrideConfirmed = false) {
     this.permit(actor, action === "approve" ? "approve" : action === "issue" || action === "void" ? "administer" : "write");
     return this.transaction(async client => {
       if (action === "issue") await client.query("SELECT pg_advisory_xact_lock(784930123)");
@@ -337,10 +338,13 @@ export class ReleaseLetterService {
         if (previous.document.approverRecordId) await client.query("SELECT id FROM hse_release_letter_approvers WHERE id=$1 FOR SHARE", [previous.document.approverRecordId]);
         const eligibility = await this.approvalEligibility(actor, previous, submittedBy, client);
         if (!eligibility.allowed) throw new ReleaseError(eligibility.status, eligibility.reason!);
+        if (eligibility.superAdminOverride && !superAdminOverrideConfirmed) throw new ReleaseError(400, "Confirm that you are approving using Super Admin authority. This action will be recorded as an administrative override.");
         const config = await this.templates.config();
         if (!config.ready) throw new TemplateUnavailable(config.blockers.join(" "));
         const bundle = await this.templates.get(previous.document.template);
-        let document = await this.resolveApprover(previous.document, client);
+        // An administrative actor never replaces or refreshes the selected
+        // document signatory. Retain the saved name, position and account ID.
+        let document = eligibility.superAdminOverride ? { ...previous.document } : await this.resolveApprover(previous.document, client);
         if (bundle.snapshot.format === "docx-v1") {
           if (!previous.reference) throw new ReleaseError(400, "Enter a Running Number before approval. Automatic numbering has not been configured for the uploaded DOCX templates.");
           if (!document.approverRecordId) throw new ReleaseError(400, "Select a configured Release Letter approver before approval.");
@@ -350,7 +354,7 @@ export class ReleaseLetterService {
           document = { ...document, approvalSignature: { filename: signature.filename, sha256: signature.sha256, width: signature.width, height: signature.height, imageBase64: signature.bytes.toString("base64") } };
         }
         await renderReleaseLetter(bundle, document, previous.reference, DRAFT_LABEL);
-        status = "Approved"; event = "Approved";
+        status = "Approved"; event = eligibility.superAdminOverride ? "Approved by Super Admin Override" : "Approved";
         extra = { document, approved_by: actor.id, approved_at: new Date(), template_snapshot: bundle.snapshot, template_pdf: bundle.pdf };
       } else if (action === "issue") {
         if (previous.status !== "Approved") throw new ReleaseError(409, "Only approved letters can be issued.");
@@ -395,7 +399,7 @@ export class ReleaseLetterService {
       }
       parameters.push(id);
       const row: LetterRow = (await client.query(`UPDATE hse_release_letters SET ${assignments.join(",")} WHERE id=$${parameters.length} RETURNING *`, parameters)).rows[0];
-      await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null, ...(action === "approve" ? { action: "Approved", approverRecordId: row.document.approverRecordId ?? null, authenticatedPortalUserId: actor.id, approverId: actor.id, approverName: row.document.approverName, approverPosition: row.document.approverPosition, approvedAt: row.approved_at, signatureSha256: row.document.approvalSignature?.sha256 ?? null } : {}), ...(signatureAudit ? { signature: signatureAudit } : {}) });
+      await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null, ...(action === "approve" ? { action: event, administrativeOverride: actor.role === "super_admin", actualApproverName: `${actor.firstName} ${actor.lastName}`.trim(), selectedApproverUserId: row.document.approverId ?? null, approverRecordId: row.document.approverRecordId ?? null, authenticatedPortalUserId: actor.id, approverId: actor.id, approverName: row.document.approverName, approverPosition: row.document.approverPosition, approvedAt: row.approved_at, signatureSha256: row.document.approvalSignature?.sha256 ?? null } : {}), ...(signatureAudit ? { signature: signatureAudit } : {}) });
       return this.shape(row, true);
     });
   }

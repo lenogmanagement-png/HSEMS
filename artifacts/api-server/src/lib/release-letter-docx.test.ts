@@ -117,6 +117,9 @@ test("DOCX saved records: approval snapshot, regeneration and immutable issued e
     const service = new ReleaseLetterService(pool, new OfficialTemplateProvider());
     assert.equal((await service.config(author)).ready, true);
     for (const signatory of [1, 2]) for (const count of [1, 2]) {
+      const override=count === 2;
+      const approvalActor=override ? { ...approver,id: 905,role: "super_admin",lastName: "System Administrator" } : approver;
+      await pool.query("UPDATE hse_release_letter_approvers SET user_id=$1 WHERE id=$2",[override ? (signatory === 1 ? null : 903) : 902,signatory]);
       const input = { runningNumber: `SAMPLE/DB/${signatory}/${count}`, letterDate: "2026-10-16", effectiveDate: "2026-10-17", effectivePeriodDays: 10, approverRecordId: signatory, manpower: Array.from({ length: count }, (_, i) => ({ fullName: `SAMPLE SAVED WORKER ${i + 1}`, icNumber: `SAMPLE-SAVED-IC-${i + 1}`, position: "Sample Technician", sourceId: null })) };
       let letter = await service.save(author, input);
       assert.equal(letter.document.approverPosition, signatory === 1 ? "Chief Project Officer" : "Assistant Operation Manager");
@@ -128,13 +131,16 @@ test("DOCX saved records: approval snapshot, regeneration and immutable issued e
       await assert.rejects(service.pdf(author, letter.id, "download"), /after issuance/);
       letter = await service.transition(author, letter.id, "submit", letter.version);
       assert.ok(execFileSync("pdftotext", ["-", "-"], { input: (await service.pdf(author, letter.id, "preview")).bytes }).toString().includes(DRAFT_LABEL));
-      letter = await service.transition(approver, letter.id, "approve", letter.version);
+      const selectedSignatory={ name: letter.document.approverName,position: letter.document.approverPosition,id: letter.document.approverId };
+      letter = await service.transition(approvalActor, letter.id, "approve", letter.version,override ? "Administrative document review" : undefined,undefined,override);
+      assert.equal(letter.approved_by,approvalActor.id);
+      assert.deepEqual({ name: letter.document.approverName,position: letter.document.approverPosition,id: letter.document.approverId },selectedSignatory);
       const storedApproval: pg.QueryResultRow = (await pool.query("SELECT document,approved_at FROM hse_release_letters WHERE id=$1", [letter.id])).rows[0];
       const savedSignature: { imageBase64: string; sha256: string } = storedApproval.document.approvalSignature;
       assert.ok(savedSignature.imageBase64.length > 100);
       assert.equal(createHash("sha256").update(Buffer.from(savedSignature.imageBase64, "base64")).digest("hex"), savedSignature.sha256);
       assert.equal("approvalSignature" in letter.document, false, "private signature bytes must not leave the API");
-      const approvalEvent: { signatureSha256: string; approvedAt: string } = (await pool.query("SELECT details FROM hse_release_letter_audit WHERE letter_id=$1 AND event='Approved'", [letter.id])).rows[0].details;
+      const approvalEvent: { signatureSha256: string; approvedAt: string } = (await pool.query("SELECT details FROM hse_release_letter_audit WHERE letter_id=$1 AND event=$2", [letter.id,override ? "Approved by Super Admin Override" : "Approved"])).rows[0].details;
       assert.equal(approvalEvent.signatureSha256, savedSignature.sha256);
       assert.equal(new Date(approvalEvent.approvedAt).getTime(), storedApproval.approved_at.getTime());
       assert.ok(execFileSync("pdftotext", ["-", "-"], { input: (await service.pdf(author, letter.id, "preview")).bytes }).toString().includes(DRAFT_LABEL));

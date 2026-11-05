@@ -61,8 +61,8 @@ export function releaseLetterRouter(service: ReleaseLetterService) {
     res.json(await service.restore(req.user!, id(req), body.version));
   }));
   router.post(`${base}/:id/transition`, handle(async (req, res) => {
-    const body = z.object({ action: z.enum(["submit", "approve", "issue", "return", "void"]), version: z.number().int().positive(), reason: z.string().trim().max(2000).optional(), signatureAuthorization: signatureAuthorizationSchema.optional() }).strict().parse(req.body);
-    res.json(await service.transition(req.user!, id(req), body.action, body.version, body.reason, body.signatureAuthorization));
+    const body = z.object({ action: z.enum(["submit", "approve", "issue", "return", "void"]), version: z.number().int().positive(), reason: z.string().trim().max(2000).optional(), signatureAuthorization: signatureAuthorizationSchema.optional(), superAdminOverrideConfirmed: z.literal(true).optional() }).strict().parse(req.body);
+    res.json(await service.transition(req.user!, id(req), body.action, body.version, body.reason, body.signatureAuthorization, body.superAdminOverrideConfirmed));
   }));
   router.post(`${base}/:id/signed-revisions`, handle(async (req, res) => {
     res.status(201).json(await service.generateSignedRevision(req.user!, id(req), req.body));

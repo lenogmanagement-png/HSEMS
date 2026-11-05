@@ -168,6 +168,24 @@ on port 24452, then run:
 pnpm --filter @workspace/api-server run test:release-letters:browser
 ```
 
+### System Super Admin approval override
+
+The system `super_admin` role may approve another person's Pending Approval
+letter even when the selected signatory has no linked account or has a different
+account. Other roles, including `hse_super_admin`, still require the selected
+active approver's linked account to match their authenticated ID. Both the
+creator and latest submitter remain blocked, including System Super Admins.
+Template, signature, active-signatory, running-number and version checks remain.
+
+The confirmation explicitly identifies administrative authority and offers
+optional remarks. The API also requires an explicit override acknowledgement;
+client-supplied flags never grant authority. Approval preserves the saved Document
+Signatory Name, Position and account selection. It records the actual actor in
+`approved_by` and appends `Approved by Super Admin Override` to Audit History,
+with the reference, selected signatory/record ID, actual authenticated actor ID
+and name, approval time, remarks and existing signature hash. Existing letters
+and historical audit entries are not backfilled. No new migration is required.
+
 ### Release Letter live account linking and startup migrations
 
 Before accepting requests, the API applies migrations 005, 006, 007 and 008 in

@@ -43,6 +43,7 @@ test("Development: separate database-backed sessions approve only their selected
       [1003, "Muhammad Fa'iq Aim Bin", "Jusnih", "user", []],
       [1004, "Dwayne Marshall", "Labangka", "hse_super_admin", []],
       [1005, "Synthetic", "Reader", "user", ["hse"]],
+      [1006, "Actual", "System Admin", "super_admin", []],
     ];
     for (const [id, first, last, role, viewOnly] of accounts) {
       await pool.query("INSERT INTO users(id,first_name,last_name,email,password_hash,phone,company_type,department,status,role,module_access,module_view_only) VALUES($1,$2,$3,$4,'!SSO','', 'lenog','Operation','approved',$5,ARRAY['hse'],$6)", [id, first, last, `synthetic-${id}@example.invalid`, role, viewOnly]);
@@ -183,6 +184,42 @@ test("Development: separate database-backed sessions approve only their selected
       assert.equal(repeated.status(), 409);
       await page.close();
     }
+    // A separate system Super Admin sees and explicitly confirms the override.
+    const superAdmin=contexts.get(1006)!;
+    for (const linkedId of [null,1002]) {
+      await pool.query("UPDATE hse_release_letter_approvers SET user_id=$1 WHERE id=1",[linkedId]);
+      const create=await author.request.post(`${origin}/api/hse/release-letters`,{ data: { runningNumber: `TEST/OVERRIDE/${linkedId ?? "MISSING"}`,approverRecordId: 1,letterDate: "2026-11-05",effectiveDate: "2026-11-06",effectivePeriodDays: 1,manpower: [{ fullName: "SYNTHETIC OVERRIDE",icNumber: "TEST-ONLY",position: "Test" }] } });
+      assert.equal(create.status(),201);
+      let letter=await create.json();
+      const signatory={ ...letter.document };
+      letter=await (await author.request.post(`${origin}/api/hse/release-letters/${letter.id}/transition`,{ data: { action: "submit",version: letter.version } })).json();
+      const path=`${origin}/api/hse/release-letters/${letter.id}`;
+      const detail=await (await superAdmin.request.get(path)).json();
+      assert.equal(detail.approval.allowed,true);
+      assert.equal(detail.approval.superAdminOverride,true);
+      const noConfirmation=await superAdmin.request.post(`${path}/transition`,{ data: { action: "approve",version: letter.version } });
+      assert.equal(noConfirmation.status(),400);
+      const page=await superAdmin.newPage();
+      await page.goto(`${origin}/hse/release-letters`);
+      await page.getByRole("row").filter({ hasText: letter.reference }).getByRole("button",{ name: "View",exact: true }).click();
+      await page.getByRole("button",{ name: "Approve",exact: true }).click();
+      const confirmation=page.getByRole("dialog",{ name: "Approve Letter",exact: true });
+      await confirmation.getByText(/You are approving this Release Letter using Super Admin authority/).waitFor();
+      await confirmation.getByLabel("Reason / remarks (optional)").fill("Reviewed as system administrator");
+      await confirmation.getByRole("button",{ name: "Confirm",exact: true }).click();
+      await page.getByText("Approved · Template 1 · Single manpower",{ exact: true }).waitFor();
+      const saved: pg.QueryResultRow=(await pool.query("SELECT * FROM hse_release_letters WHERE id=$1",[letter.id])).rows[0];
+      assert.equal(saved.approved_by,1006);
+      assert.deepEqual(saved.document,signatory);
+      const audit: pg.QueryResultRow=(await pool.query("SELECT * FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id DESC LIMIT 1",[letter.id])).rows[0];
+      assert.equal(audit.event,"Approved by Super Admin Override");
+      assert.equal(audit.actor_name,"Actual System Admin");
+      assert.equal(audit.details.reason,"Reviewed as system administrator");
+      assert.equal(audit.details.authenticatedPortalUserId,1006);
+      assert.equal(audit.details.approverName,signatory.approverName);
+      await page.close();
+    }
+    await pool.query("UPDATE hse_release_letter_approvers SET user_id=1002 WHERE id=1");
     // Both the creator and a different latest submitter are blocked even when selected.
     for (const createdBySelected of [true, false]) {
       const selected = contexts.get(1002)!;

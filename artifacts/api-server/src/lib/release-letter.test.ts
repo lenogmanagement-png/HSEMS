@@ -303,7 +303,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
         }
         assert.deepEqual(await service.detail(admin, other.id), pendingBefore);
         const startedAt = Date.now();
-        other = await service.transition(admin, other.id, "approve", other.version);
+        other = await service.transition(admin, other.id, "approve", other.version, undefined, undefined, role === "super_admin");
         assert.equal(other.status, "Approved");
         assert.equal(other.approved_by, admin.id);
         assert.ok(other.approved_at instanceof Date && other.approved_at.getTime() >= startedAt);
@@ -311,7 +311,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
         const history = (await service.detail(admin, other.id)).audit;
         assert.deepEqual(history.slice(0, pendingBefore.audit.length), pendingBefore.audit);
         const approved = history[history.length - 1];
-        assert.equal(approved.event, "Approved");
+        assert.equal(approved.event, role === "super_admin" ? "Approved by Super Admin Override" : "Approved");
         assert.equal(approved.actor_id, admin.id);
         assert.equal(approved.actor_name, "Synthetic " + role);
         assert.ok(approved.created_at instanceof Date);
@@ -320,6 +320,64 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       }
     });
     await pool!.query("UPDATE hse_release_letter_approvers SET user_id=102 WHERE id=1");
+    await t.test("system Super Admin overrides only identity checks, preserves signatory and records actual authority", async () => {
+      const systemAdmin = { ...author,id: 118,role: "super_admin",firstName: "Actual",lastName: "System Admin" };
+      for (const linkedId of [null,302]) {
+        await pool!.query("UPDATE hse_release_letter_approvers SET user_id=$1 WHERE id=1",[linkedId]);
+        let pending=await service.save(author,{ ...input(),approverRecordId: 1,runningNumber: `TEST/OVERRIDE/${linkedId ?? "MISSING"}` });
+        const originalDocument={ ...pending.document };
+        pending=await service.transition(author,pending.id,"submit",pending.version);
+        const before=await service.detail(systemAdmin,pending.id);
+        assert.equal(before.approval.allowed,true);
+        assert.equal(before.approval.superAdminOverride,true);
+        for (const denied of [approver,{ ...approver,role: "user" },{ ...approver,role: "hr_super_admin" },{ ...approver,role: "dc_super_admin" }]) {
+          const detail=await service.detail(denied,pending.id);
+          assert.equal(detail.approval.allowed,false);
+          assert.match(detail.approval.reason!,linkedId === null ? /no linked/ : /account ID mismatch/);
+          await assert.rejects(service.transition(denied,pending.id,"approve",pending.version,"forged override",undefined,true),{ status: 403 });
+        }
+        for (const status of ["pending","rejected"]) await assert.rejects(service.transition({ ...systemAdmin,status },pending.id,"approve",pending.version,undefined,undefined,true),{ status: 403 });
+        await assert.rejects(service.transition(systemAdmin,pending.id,"approve",pending.version),/Confirm.*Super Admin authority/);
+        assert.deepEqual((await service.detail(systemAdmin,pending.id)).audit,before.audit);
+        await pool!.query("UPDATE hse_release_letter_approvers SET active=false WHERE id=1");
+        assert.match((await service.detail(systemAdmin,pending.id)).approval.reason!,/inactive/);
+        await assert.rejects(service.transition(systemAdmin,pending.id,"approve",pending.version,undefined,undefined,true),{ status: 403 });
+        await pool!.query("UPDATE hse_release_letter_approvers SET active=true WHERE id=1");
+        const approved=await service.transition(systemAdmin,pending.id,"approve",pending.version,"Verified administrative review",undefined,true);
+        assert.equal(approved.approved_by,systemAdmin.id);
+        assert.deepEqual(approved.document,originalDocument);
+        const after=await service.detail(systemAdmin,approved.id);
+        assert.deepEqual(after.audit.slice(0,-1),before.audit);
+        const event=after.audit.at(-1)!;
+        assert.equal(event.event,"Approved by Super Admin Override");
+        assert.equal(event.actor_id,systemAdmin.id);
+        assert.equal(event.actor_name,"Actual System Admin");
+        assert.equal(event.details.action,event.event);
+        assert.equal(event.details.administrativeOverride,true);
+        assert.equal(event.details.authenticatedPortalUserId,systemAdmin.id);
+        assert.equal(event.details.actualApproverName,"Actual System Admin");
+        assert.equal(event.details.approverRecordId,1);
+        assert.equal(event.details.selectedApproverUserId,linkedId);
+        assert.equal(event.details.approverName,originalDocument.approverName);
+        assert.equal(event.details.approverPosition,originalDocument.approverPosition);
+        assert.equal(event.details.reference,pending.reference);
+        assert.equal(event.details.reason,"Verified administrative review");
+        assert.equal(new Date(event.details.approvedAt as string).getTime(),approved.approved_at!.getTime());
+        await assert.rejects(service.transition(systemAdmin,approved.id,"approve",approved.version,undefined,undefined,true),{ status: 409 });
+      }
+      // System Super Admin remains subject to creator AND latest-submitter separation.
+      for (const creatorIsAdmin of [true,false]) {
+        const creator=creatorIsAdmin ? systemAdmin : author;
+        let own=await service.save(creator,{ ...input(),approverRecordId: 1 });
+        own=await service.transition(systemAdmin,own.id,"submit",own.version);
+        const before=await service.detail(systemAdmin,own.id);
+        assert.equal(before.approval.allowed,false);
+        assert.match(before.approval.reason!,/own submission/);
+        await assert.rejects(service.transition(systemAdmin,own.id,"approve",own.version,undefined,undefined,true),{ status: 403 });
+        assert.deepEqual(await service.detail(systemAdmin,own.id),before);
+      }
+      await pool!.query("UPDATE hse_release_letter_approvers SET user_id=102 WHERE id=1");
+    });
     await t.test("ordinary editor approval records the actual actor and rejects self, inactive and unauthorized approval", async () => {
       const editor = { ...author, id: 105, firstName: "Ordinary", lastName: "Editor", department: "Finance" };
       await pool!.query("UPDATE hse_release_letter_approvers SET user_id=$1 WHERE id=1", [editor.id]);

@@ -1,3 +1,35 @@
+# System Super Admin override follow-up
+
+System `super_admin` now bypasses only the missing-account and identity-mismatch
+checks when approving another person's pending letter. Other roles retain their
+existing account-match requirements. Creator/latest-submitter separation and
+active-signatory/template/signature/reference/version checks remain enforced.
+
+The detail response exposes the server-calculated override mode. The UI displays
+an explicit authority warning and optional remarks. The API requires override
+acknowledgement and derives authority from the authenticated actor, never the
+client flag. It preserves the saved selected signatory name/position/account,
+records the actual administrator in `approved_by`, and appends an immutable
+`Approved by Super Admin Override` event containing both identities, reference,
+approval time, remarks and signature information. No schema change or historical
+record update is needed.
+
+Regression coverage includes unlinked/mismatched selected accounts, normal-user
+and other-admin denial, rejected/pending accounts, explicit confirmation, inactive
+signatories, creator/latest-submitter denial, repeated approval, retained signatory
+metadata and DOCX signature hashes. Browser acceptance covers the warning, remarks,
+actual system-admin session, and preserved selected signatory. All database tests
+use isolated schemas on a temporary local PostgreSQL instance.
+
+Validation completed: workspace type checking and production API/frontend builds
+passed; Release Letter backend suite 26 passed; both browser suites passed;
+DOCX/private signature suite 6 passed; authorization suite 23 passed (some account
+linking tests overlap the backend suite). Existing frontend sourcemap and bundle
+size warnings remain nonfatal. No production data or deployed application was
+changed, and no publication occurred.
+
+---
+
 # Current implementation follow-up — live session account linking
 
 The original Development validation below is historical. Its manually entered
