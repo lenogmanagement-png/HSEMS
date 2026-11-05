@@ -88,11 +88,16 @@ HSE Admin → Release Letters is below Manpower Database, at
 the Manpower Database, automatic single/multiple template selection, status
 filtering, name/reference search, optimistic edit locking, and append-only audit
 history. ICs are masked in registers/audits and for view-only users; full ICs and
-PDFs require HSE edit access. Active approved accounts with HSE write/edit access may approve Pending Approval
-letters. Creators and the latest submitter cannot approve their own submission.
+PDFs require HSE edit access. The selected approver, linked by stable portal-linked
+HSE account ID and holding approved status plus HSE write/edit access, may approve Pending Approval
+letters. Display names grant no approval access. Creators and the latest submitter cannot approve their own submission.
 HSE super admins retain issuance, voiding, approved-letter returns, signatory settings
 and recovery permissions. Document signatories are separate from the actual workflow
-approver recorded by user ID, name and timestamp in Audit History. Issued/voided records cannot be edited. Approved accounts with Release Letter write/edit access may soft-delete Draft
+approver recorded by user ID, name and timestamp in Audit History. Approval retains
+the selected name, designation and private signature snapshot. The frontend displays
+the server-calculated reason whenever Approve is disabled. See
+[approval Development validation](docs/release-letter-approval-validation.md) for
+account mapping requirements, inspected database limitations and test results. Issued/voided records cannot be edited. Approved accounts with Release Letter write/edit access may soft-delete Draft
 or Voided letters. Read-only users cannot delete.
 Pending Approval, Approved and Issued letters cannot be deleted.
 

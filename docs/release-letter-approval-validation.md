@@ -1,0 +1,69 @@
+# Release Letter approval — Development validation, 2026-11-05
+
+The Development implementation permits an approved HSE editor to approve a Pending Approval letter when their authenticated account ID matches its selected approver. The creator and latest submitter of that same letter remain blocked, including when selected or holding either administrator role. No separate HSE Super Admin is required for approval.
+
+## Findings and root cause
+
+The selected approver was treated as document signatory metadata rather than an authorization identity. The frontend used separate permission/template/self-approval checks, hid Approve for some users, and explained only self-approval. The API permitted any authorized HSE editor other than the creator/latest submitter; it did not enforce selected approver identity. Correcting a role message alone would leave that mismatch.
+
+Migration 003 originally attempted to associate Dwayne/Faiq with a local account using normalized display names, only when initially seeding the rows. Missing accounts, differing names or accounts created later left `user_id` NULL. Settings exposed no way to correct the account link. Display names cannot safely authorize a workflow.
+
+The configured database was inspected only inside `BEGIN READ ONLY` transactions. It reported `heliumdb`, one account, no Dwayne/Faiq name candidates, both configured approver `user_id` values NULL, one Release Letter, and zero Pending Approval letters. The previously documented reference `2026/LSB/HSE/223` was absent. The configured database is not verified as the affected deployed application's database. These findings establish a mapping gap in the accessible environment; they do not establish the exact cause of an unseen employee's deployed button state. No actual staff session or external Lenog login was available.
+
+The identity chain was inspected in `ssoAuth.ts`, `auth/session.ts` and `middlewares/auth.ts`: validated OIDC issuer/subject maps through `sso_identities` to stable `users.id`; initial email linking requires the portal's `email_verified=true`. Sessions reload the current local account and permissions. The approval rule compares that authenticated stable local account ID with the selected approver's explicit `user_id`, never the name or unverified client email. No SSO behavior or staff role was changed.
+
+## Implementation
+
+Detail responses contain server-calculated approval eligibility, the authenticated account ID, and a specific failure reason. The frontend uses that result, displays Approve for pending letters even when unavailable, and explains missing/inactive mappings, account mismatch, self-approval, permissions, unavailable templates/signatures, missing references, in-progress work, and changed account identity. Approval checks the same eligibility again while holding the letter row lock. It locks the selected configuration against concurrent reassignment for the duration of approval. Version checking still rejects stale requests.
+
+Approver Settings now accepts an explicit existing HSE account ID. Administrator configuration does not grant login, account approval, module access or role permissions. Fresh seeds no longer infer identity from names. Reapplying the SQL preserves all existing mappings and administrator edits through `ON CONFLICT DO NOTHING`; no backfill, existing-database migration or broad schema push was performed.
+
+Approval saves Approved status, actual actor ID and approval time, selected name/designation and, for official DOCX letters, private signature bytes/dimensions/hash in the existing document JSONB. The Approved audit entry includes actor identity, selected name/designation, approval timestamp and signature hash. The status, snapshot and event commit together. Raw signature bytes are omitted from API documents and redacted audit snapshots. New issuance uses the retained approval signature with an integrity check. Historical letters without that snapshot retain the existing signature-loading path. Existing issuance authorization and document locking remain in place; Draft/Pending PDFs remain unsigned.
+
+## Files changed for this repair
+
+- `artifacts/api-server/src/lib/release-letter-service.ts`: shared eligibility, selected identity authorization, explicit mapping updates, signature retention and audit attribution.
+- `artifacts/api-server/src/lib/release-letter-document.ts`: private approval signature snapshot type and redaction.
+- `artifacts/data-app/src/pages/hse-release-letters.tsx`: authoritative button eligibility, visible reasons and account mapping settings.
+- `artifacts/data-app/src/lib/release-letters-api.ts`: eligibility response and mapping request types.
+- `lib/db/migrations/003_release_letter_approvers.sql`: fresh seeding without name-based account inference; existing records are untouched on rerun.
+- `lib/db/src/schema/hseReleaseLetterApprovers.ts`: clarify the identity mapping and permission boundary; no schema alteration.
+- `artifacts/api-server/src/lib/release-letter-approval.browser.test.ts`: new separate-session identity regression.
+- `artifacts/api-server/src/lib/release-letter.browser.test.ts`, `release-letter.test.ts`, `release-letter-docx.test.ts`: explicit selected accounts and signature/audit/preservation coverage.
+- `artifacts/api-server/package.json`: include the new regression in the browser test command.
+- `README.md` and this report: current approval contract, findings and validation.
+
+The preexisting changes in `docs/release-letter-signatures.md` and untracked `scripts/inspect-live-release-letters.browser.js` were left intact and are not part of this repair.
+
+## Development tests
+
+All writes used a new temporary PostgreSQL instance at `127.0.0.1:55439`, separate from the configured application database. Tests created random isolated schemas and removed them afterward. No public Release Letter, official running-number counter, existing signature image or existing audit record was altered.
+
+| Check | Result |
+| --- | --- |
+| Release Letter backend suite | 23 passed |
+| Browser suites | 2 passed |
+| Official DOCX/PDF and private signatures | 6 passed |
+| Workspace typecheck, API build and frontend build | Passed |
+| Git whitespace/error check | Passed |
+
+The new browser test creates separate database-backed users and opaque sessions through the actual `createSession` implementation, uses production `attachUser`, `requireAuth` and view-only middleware, and opens the real Development frontend. It includes a submitter, ordinary-editor Dwayne, ordinary-editor Faiq, an HSE administrator with the same name as Dwayne, and a reader. Synthetic OIDC links and reserved `.invalid` emails are used; this does not claim real employee SSO acceptance.
+
+Verified behavior includes approval through the UI by each selected Dwayne/Faiq account; correct status/actor/name/designation/time/audit persistence; denial of a same-name administrator and a forged client approver ID; successful matching after changing an account's display name; missing/inactive mapping reasons; immediate permission revocation from the current database row despite an existing session; creator and distinct latest-submitter denial despite being selected; exact self-approval reason beside the disabled button; repeated approval rejection; unchanged audit history on denial; and unchanged account roles/module grants. Official-template tests verify retained signature bytes against their SHA-256 hash, matching audit hash/time, no raw-signature API disclosure, both document templates, and immutable issued PDFs. Existing tests retain coverage of counters, references, migration rollback/repeatability, soft deletion/recovery and immutable audits.
+
+Commands used, with the existing Vite Development server on port 24452:
+
+```bash
+APP_DATABASE_URL=postgresql://runner@127.0.0.1:55439/postgres pnpm --filter @workspace/api-server test:release-letters
+APP_DATABASE_URL=postgresql://runner@127.0.0.1:55439/postgres pnpm --filter @workspace/api-server test:release-letters:browser
+APP_DATABASE_URL=postgresql://runner@127.0.0.1:55439/postgres pnpm --filter @workspace/api-server test:release-letters:docx
+PORT=24452 BASE_PATH=/ pnpm build
+```
+
+Existing frontend sourcemap and bundle-size warnings were nonfatal. No publication or production-data operation occurred.
+
+## Remaining real-account verification
+
+The accessible database has neither affected staff account, so their true portal-linked HSE IDs cannot be safely assigned here. Before real employee acceptance, verify Dwayne's and Faiq's `/api/auth/me` IDs and existing OIDC account links in the intended Development environment, then link those IDs through Approver Settings. Do not guess IDs from display names or use upstream portal numeric IDs in place of the mapped local `users.id`. Confirm approved account status and existing HSE edit access. The mapping is a data prerequisite; it does not require promoting either approver to HSE Super Admin.
+
+No production mapping or deployment is authorized by this repair. Production remains unchanged and unpublished.

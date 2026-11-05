@@ -11,15 +11,11 @@ CREATE TABLE IF NOT EXISTS hse_release_letter_approvers (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Reuse an existing account only for an unambiguous normalized full-name match.
--- Account status and job title do not determine signatory eligibility. No Users rows change.
-WITH requested(code,name,position,identity) AS (VALUES
-  ('dwayne-marshall-labangka','Dwayne Marshall Labangka','Chief Project Officer','dwaynemarshalllabangka'),
-  ('muhammad-faiq-aim-bin-jusnih','Muhammad Fa''iq Aim Bin Jusnih','Assistant Operation Manager','muhammadfaiqaimbinjusnih')
-)
+-- Never infer workflow identity from a display name. An administrator links the
+-- verified portal-linked users.id explicitly in Approver Settings. Reruns retain
+-- all existing mappings, names, designations and active states.
 INSERT INTO hse_release_letter_approvers(code,name,position,user_id)
-SELECT r.code,r.name,r.position,
- (SELECT CASE WHEN count(*)=1 THEN min(id) END FROM users u
-  WHERE regexp_replace(lower(u.first_name || u.last_name),'[^a-z0-9]','','g')=r.identity)
-FROM requested r
+VALUES
+  ('dwayne-marshall-labangka','Dwayne Marshall Labangka','Chief Project Officer',NULL),
+  ('muhammad-faiq-aim-bin-jusnih','Muhammad Fa''iq Aim Bin Jusnih','Assistant Operation Manager',NULL)
 ON CONFLICT(code) DO NOTHING;

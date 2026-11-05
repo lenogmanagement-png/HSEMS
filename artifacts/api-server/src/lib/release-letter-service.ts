@@ -21,7 +21,7 @@ type LetterRow = { id: number; version: number; status: string; reference: strin
 export class ReleaseLetterService {
   constructor(private pool: Pick<Pool, "connect" | "query">, private templates: TemplateProvider) {}
   private permit(actor: ReleaseActor, action: "read" | "write" | "approve" | "delete" | "administer") {
-    if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "delete" ? "Deleting Release Letters requires HSE write/edit access." : action === "administer" ? "This action requires an HSE super admin." : action === "approve" ? "Approving Release Letters requires HSE write/edit access." : "You do not have permission for this action.");
+    if (!releasePermissions(actor)[action]) throw new ReleaseError(403, action === "delete" ? "Deleting Release Letters requires HSE write/edit access." : action === "administer" ? "This action requires an HSE super admin." : action === "approve" ? "Your account must be approved and have HSE write/edit permission to approve this letter." : "You do not have permission for this action.");
   }
   private async deletionSchema(client: Pick<PoolClient, "query"> = this.pool) {
     // Use the relation resolved by this connection's search_path. Do not cache:
@@ -45,10 +45,11 @@ export class ReleaseLetterService {
   }
   async updateApprover(actor: ReleaseActor, id: number, input: unknown) {
     this.permit(actor, "administer");
-    const value = z.object({ name: z.string().trim().min(1).max(200), position: z.string().trim().min(1).max(150), active: z.boolean(), version: z.number().int().positive() }).strict().parse(input);
+    const value = z.object({ name: z.string().trim().min(1).max(200), position: z.string().trim().min(1).max(150), active: z.boolean(), userId: z.number().int().positive().nullable().optional(), version: z.number().int().positive() }).strict().parse(input);
+    if (value.userId != null && !(await this.pool.query("SELECT id FROM users WHERE id=$1", [value.userId])).rowCount) throw new ReleaseError(400, "The linked account ID does not exist. Verify the portal-linked account before saving.");
     const updated = await this.pool.query(`UPDATE hse_release_letter_approvers
-      SET name=$1,position=$2,active=$3,version=version+1,updated_by=$4,updated_at=now()
-      WHERE id=$5 AND version=$6 RETURNING id`, [value.name, value.position, value.active, actor.id, id, value.version]);
+      SET user_id=CASE WHEN $7 THEN $8 ELSE user_id END,name=$1,position=$2,active=$3,version=version+1,updated_by=$4,updated_at=now()
+      WHERE id=$5 AND version=$6 RETURNING id`, [value.name, value.position, value.active, actor.id, id, value.version, value.userId !== undefined, value.userId ?? null]);
     if (!updated.rowCount) throw new ReleaseError(409, "This approver changed or no longer exists. Reload the approver settings before saving.");
     return this.approvers(this.pool, true);
   }
@@ -92,7 +93,8 @@ export class ReleaseLetterService {
   }
   private shape(row: LetterRow, fullIc: boolean) {
     const { template_pdf, issued_pdf, template_snapshot, ...rest } = row;
-    const document = { ...row.document, approverName: row.document.approverName ?? "", approverPosition: row.document.approverPosition ?? "", runningNumber: row.reference ?? row.document.runningNumber ?? "" };
+    const { approvalSignature: _privateSignature, ...publicDocument } = row.document;
+    const document = { ...publicDocument, approverName: row.document.approverName ?? "", approverPosition: row.document.approverPosition ?? "", runningNumber: row.reference ?? row.document.runningNumber ?? "" };
     return { ...rest, document: fullIc ? document : redactedDocument(document), templateVersion: template_snapshot?.version ?? null, hasIssuedPdf: row.has_issued_pdf ?? !!issued_pdf };
   }
   private async audit(client: Pick<PoolClient, "query">, actor: ReleaseActor, id: number, event: string, details: unknown) {
@@ -110,11 +112,33 @@ export class ReleaseLetterService {
     const count = await this.pool.query(`SELECT count(*)::int AS total FROM hse_release_letters WHERE ${where}`, parameters);
     return { letters: rows.rows.map(row => this.shape(row, false)), total: count.rows[0].total, page, pageSize: 25 };
   }
+  private async approvalEligibility(actor: ReleaseActor, row: LetterRow, submittedBy: number, client: Pick<PoolClient, "query"> = this.pool) {
+    const denied = (reason: string, status = 403) => ({ allowed: false, reason, status });
+    if (row.status !== "Pending Approval") return denied("Only Pending Approval letters can be approved.", 409);
+    if (!releasePermissions(actor).approve) return denied("Your account must be approved and have HSE write/edit permission to approve this letter.");
+    if (actor.id === row.created_by || actor.id === submittedBy) return denied("You created or submitted this letter. You cannot approve your own submission; a different selected approver is required.");
+    // Selection is resolved through an explicit account ID. Names never authorize.
+    const selected = row.document.approverRecordId ? (await this.approvers(client)).find(a => a.id === row.document.approverRecordId) : null;
+    if (row.document.approverRecordId && !selected) return denied("The selected approver is inactive or unavailable. Return the letter to Draft and select an active approver.");
+    const selectedId = selected ? selected.userId : row.document.approverId;
+    if (!selectedId) return denied("The selected approver has no linked portal account ID. An HSE administrator must verify and link the account in Approver Settings.");
+    if (selectedId !== actor.id) return denied("You are not the selected approver for this letter (account ID mismatch).");
+    const config = await this.templates.config();
+    if (!config.ready) return denied(config.blockers.join(" ") || "Official Release Letter templates are unavailable.", 503);
+    if (config.requiresRunningNumber && !row.document.approverRecordId) return denied("Select a configured Release Letter approver before approval. Return this letter to Draft to update it.", 400);
+    if (config.requiresRunningNumber && !row.reference) return denied("Enter a Running Number before approval. Return this letter to Draft to update it.", 400);
+    if (config.requiresRunningNumber) {
+      try { await loadReleaseSignature(selected ? { approverName: selected.name, approverPosition: selected.position } : row.document); }
+      catch (error) { return denied((error as Error).message, 503); }
+    }
+    return { allowed: true, reason: null, status: 200 };
+  }
   async detail(actor: ReleaseActor, id: number) {
     this.permit(actor, "read");
     const row = await this.row(this.pool, id);
     const history = await this.pool.query("SELECT id,actor_id,actor_name,event,details,created_at FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [id]);
-    return { originalPdfSha256: releasePermissions(actor).write && row.issued_pdf ? createHash("sha256").update(row.issued_pdf).digest("hex") : null, signatureAuthorizationRecordedAtIssue: history.rows.some(entry => entry.event === "Issued" && entry.details?.signature), ...this.shape(row, releasePermissions(actor).write), submitted_by: [...history.rows].reverse().find(entry => entry.event === "Submitted")?.actor_id ?? row.created_by, revisions: await this.revisions(this.pool, id), audit: history.rows };
+    const submittedBy = [...history.rows].reverse().find(entry => entry.event === "Submitted")?.actor_id ?? row.created_by;
+    return { approval: { ...await this.approvalEligibility(actor, row, submittedBy), userId: actor.id }, originalPdfSha256: releasePermissions(actor).write && row.issued_pdf ? createHash("sha256").update(row.issued_pdf).digest("hex") : null, signatureAuthorizationRecordedAtIssue: history.rows.some(entry => entry.event === "Issued" && entry.details?.signature), ...this.shape(row, releasePermissions(actor).write), submitted_by: submittedBy, revisions: await this.revisions(this.pool, id), audit: history.rows };
   }
   private async revisionSchema(client: Pick<PoolClient, "query"> = this.pool) {
     return (await client.query("SELECT to_regclass('hse_release_letter_signed_revisions') IS NOT NULL AS ready")).rows[0].ready as boolean;
@@ -228,17 +252,23 @@ export class ReleaseLetterService {
         status = "Draft"; event = "Returned to Draft";
         extra = { approved_by: null, approved_at: null, template_snapshot: null, template_pdf: null };
       } else if (action === "approve") {
-        if (previous.status !== "Pending Approval") throw new ReleaseError(409, "Only pending letters can be approved.");
+        if (previous.status !== "Pending Approval") throw new ReleaseError(409, "Only Pending Approval letters can be approved.");
         const submission = await client.query("SELECT actor_id FROM hse_release_letter_audit WHERE letter_id=$1 AND event='Submitted' ORDER BY id DESC LIMIT 1", [id]);
         const submittedBy = submission.rows[0]?.actor_id ?? previous.created_by;
-        if (actor.id === previous.created_by || actor.id === submittedBy) throw new ReleaseError(403, "A different authorized HSE user must approve this letter. You cannot approve your own submission.");
+        if (previous.document.approverRecordId) await client.query("SELECT id FROM hse_release_letter_approvers WHERE id=$1 FOR SHARE", [previous.document.approverRecordId]);
+        const eligibility = await this.approvalEligibility(actor, previous, submittedBy, client);
+        if (!eligibility.allowed) throw new ReleaseError(eligibility.status, eligibility.reason!);
         const config = await this.templates.config();
         if (!config.ready) throw new TemplateUnavailable(config.blockers.join(" "));
         const bundle = await this.templates.get(previous.document.template);
-        const document = await this.resolveApprover(previous.document, client);
+        let document = await this.resolveApprover(previous.document, client);
         if (bundle.snapshot.format === "docx-v1") {
           if (!previous.reference) throw new ReleaseError(400, "Enter a Running Number before approval. Automatic numbering has not been configured for the uploaded DOCX templates.");
           if (!document.approverRecordId) throw new ReleaseError(400, "Select a configured Release Letter approver before approval.");
+        }
+        if (bundle.snapshot.format === "docx-v1") {
+          const signature = await loadReleaseSignature(document);
+          document = { ...document, approvalSignature: { filename: signature.filename, sha256: signature.sha256, width: signature.width, height: signature.height, imageBase64: signature.bytes.toString("base64") } };
         }
         await renderReleaseLetter(bundle, document, previous.reference, DRAFT_LABEL);
         status = "Approved"; event = "Approved";
@@ -266,7 +296,9 @@ export class ReleaseLetterService {
           // Recheck current eligibility without rewriting the approved document snapshot.
           const configured = (await this.approvers(client)).find(a => a.id === previous.document.approverRecordId);
           if (!configured || configured.name !== previous.document.approverName || configured.position !== previous.document.approverPosition) throw new ReleaseError(409, "The approved signatory configuration has changed or is inactive. Return the unissued letter to Draft and obtain approval again.");
-          signature = await loadReleaseSignature(previous.document);
+          const retained = previous.document.approvalSignature;
+          signature = retained ? { bytes: Buffer.from(retained.imageBase64, "base64"), width: retained.width, height: retained.height, sha256: retained.sha256, filename: retained.filename } : await loadReleaseSignature(previous.document);
+          if (createHash("sha256").update(signature.bytes).digest("hex") !== signature.sha256) throw new ReleaseError(409, "The saved approval signature failed its integrity check. Contact an HSE administrator.");
           signatureAudit = { authorizationReference: authorization.data.reference, confirmed: true, authorizedBy: actor.id, signatoryRecordId: configured.id, signatoryName: configured.name, signatoryPosition: configured.position, signatureFile: signature.filename, signatureSha256: signature.sha256, approvedVersion: previous.version, approvedBy: previous.approved_by, approvedAt: previous.approved_at };
         }
         const pdf = await renderReleaseLetter(bundle, previous.document, reference, undefined, signature);
@@ -284,7 +316,7 @@ export class ReleaseLetterService {
       }
       parameters.push(id);
       const row: LetterRow = (await client.query(`UPDATE hse_release_letters SET ${assignments.join(",")} WHERE id=$${parameters.length} RETURNING *`, parameters)).rows[0];
-      await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null, ...(signatureAudit ? { signature: signatureAudit } : {}) });
+      await this.audit(client, actor, id, event, { version: row.version, from: previous.status, to: status, reason: reason?.trim() || null, reference: row.reference, templateVersion: row.template_snapshot?.version ?? null, ...(action === "approve" ? { approverId: actor.id, approverName: row.document.approverName, approverPosition: row.document.approverPosition, approvedAt: row.approved_at, signatureSha256: row.document.approvalSignature?.sha256 ?? null } : {}), ...(signatureAudit ? { signature: signatureAudit } : {}) });
       return this.shape(row, true);
     });
   }

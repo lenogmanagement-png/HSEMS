@@ -16,14 +16,14 @@ const author: ReleaseActor = { id: 101, firstName: "Test", lastName: "Author", r
 const approver: ReleaseActor = { ...author, id: 102, role: "hse_super_admin", lastName: "Approver" };
 const reader: ReleaseActor = { ...author, id: 103, department: null, moduleViewOnly: ["hse"] };
 const outsider: ReleaseActor = { ...author, id: 104, department: "Finance", moduleAccess: [] };
-const input = (count = 1): ReleaseLetterInput => ({ runningNumber: "", approverName: "", approverPosition: "", letterDate: "2026-10-15", effectiveDate: "2026-12-31", effectivePeriodDays: 2, manpower: Array.from({ length: count }, (_, i) => ({ sourceId: null, fullName: `SYNTHETIC PERSON ${i + 1}`, icNumber: `TEST-IC-${i + 1}`, position: "Test Position" })) });
+const input = (count = 1): ReleaseLetterInput => ({ approverId: 102, runningNumber: "", approverName: "", approverPosition: "", letterDate: "2026-10-15", effectiveDate: "2026-12-31", effectivePeriodDays: 2, manpower: Array.from({ length: count }, (_, i) => ({ sourceId: null, fullName: `SYNTHETIC PERSON ${i + 1}`, icNumber: `TEST-IC-${i + 1}`, position: "Test Position" })) });
 
 test("release document validation, dates and permissions", () => {
   assert.equal(releaseDocument({ ...input(), runningNumber: " 2026/LSB/HSE/216 " }).runningNumber, "2026/LSB/HSE/216");
   assert.throws(() => releaseDocument({ ...input(), runningNumber: "invalid reference" }));
   assert.throws(() => releaseDocument({ ...input(), approverName: "A".repeat(201) }));
   assert.throws(() => releaseDocument({ ...input(), approverPosition: "A".repeat(151) }));
-  const { runningNumber, approverName, approverPosition, ...legacyInput } = input();
+  const { runningNumber, approverName, approverPosition, approverId, ...legacyInput } = input();
   assert.equal(releaseDocument(legacyInput).approverName, "");
   assert.equal(releaseDocument(input()).validityExpiry, "2027-01-01");
   assert.equal(releaseDocument(input()).template, 1);
@@ -144,9 +144,15 @@ test("migration runner applies 001–004 atomically and preserves existing appro
       env: { ...process.env, APP_DATABASE_URL: scopedUrl.toString(), DATABASE_URL: "postgresql://invalid.invalid/unreachable" },
       encoding: "utf8", timeout: 20000,
     });
-    // Missing Users makes migration 003 fail: 001 and 002 must roll back too.
+    // Force migration 003 to fail after 001/002; newly created module tables
+    // must roll back, while the preexisting test-only table is preserved.
+    await pool.query("CREATE TABLE hse_release_letter_approvers(code text PRIMARY KEY,name text,position text,user_id integer,CHECK(false))");
     assert.equal(run().status, 1);
-    assert.equal((await pool.query("SELECT count(*)::int n FROM information_schema.tables WHERE table_schema=$1", [schema])).rows[0].n, 0);
+    assert.equal((await pool.query("SELECT to_regclass('hse_release_letters') IS NULL AS rolled_back")).rows[0].rolled_back, true);
+    await pool.query("DROP TABLE hse_release_letter_approvers");
+    // Fresh seeds deliberately have no inferred account identity.
+    assert.equal(run().status, 0);
+    assert.deepEqual((await pool.query("SELECT user_id FROM hse_release_letter_approvers ORDER BY id")).rows, [{ user_id: null }, { user_id: null }]);
     await pool.query("CREATE TABLE users(id integer PRIMARY KEY,first_name text,last_name text)");
     assert.equal(run().status, 0);
     const seeded = (await pool.query("SELECT code,name,position,active FROM hse_release_letter_approvers ORDER BY id")).rows;
@@ -227,6 +233,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
     await pool.query(`INSERT INTO users VALUES(301,'Dwayne Marshall','Labangka','lenog','pending','Account Title'),(302,'Muhammad Fa''iq Aim Bin','Jusnih','other','pending',NULL)`);
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/003_release_letter_approvers.sql", import.meta.url), "utf8"));
     await pool.query(await fs.readFile(new URL("../../../../lib/db/migrations/004_release_letter_soft_delete.sql", import.meta.url), "utf8"));
+    await pool.query("UPDATE hse_release_letter_approvers SET user_id=CASE WHEN id=1 THEN 102 ELSE 302 END");
     const service = new ReleaseLetterService(pool, fixtures);
     let letter = await service.save(author, input());
     await t.test("draft persists across service instances and consumes no number", async () => {
@@ -285,6 +292,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
         await assert.rejects(service.transition(admin, own.id, "approve", own.version), { status: 403, message: /own submission/ });
         assert.deepEqual(await service.detail(admin, own.id), ownBefore);
 
+        await pool!.query("UPDATE hse_release_letter_approvers SET user_id=$1 WHERE id=1", [admin.id]);
         let other = await service.save(author, { ...input(), approverRecordId: 1 });
         other = await service.transition(author, other.id, "submit", other.version);
         const pendingBefore = await service.detail(admin, other.id);
@@ -309,8 +317,10 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
         await assert.rejects(service.transition(admin, other.id, "approve", other.version), { status: 409 });
       }
     });
+    await pool!.query("UPDATE hse_release_letter_approvers SET user_id=102 WHERE id=1");
     await t.test("ordinary editor approval records the actual actor and rejects self, inactive and unauthorized approval", async () => {
       const editor = { ...author, id: 105, firstName: "Ordinary", lastName: "Editor", department: "Finance" };
+      await pool!.query("UPDATE hse_release_letter_approvers SET user_id=$1 WHERE id=1", [editor.id]);
       let row = await service.save(author, { ...input(), approverRecordId: 1 });
       row = await service.transition(author, row.id, "submit", row.version);
       const before = await service.detail(author, row.id);
@@ -337,6 +347,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       assert.equal((await service.detail(editor, row.id)).submitted_by, editor.id);
       await assert.rejects(service.transition(editor, row.id, "approve", row.version), { status: 403 });
       await assert.rejects(service.transition(author, row.id, "approve", row.version), { status: 403 });
+      await pool!.query("UPDATE hse_release_letter_approvers SET user_id=102 WHERE id=1");
       await service.transition(approver, row.id, "approve", row.version);
     });
     await t.test("concurrent issuance allocates unique numbers without duplicate issuance", async () => {
@@ -388,7 +399,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
     await t.test("manual reference and approver details persist, edit, preview and issue in both templates", async () => {
       const countersBefore = (await pool!.query("SELECT * FROM hse_release_letter_counters ORDER BY series")).rows;
       for (const count of [1, 3]) {
-        const document = { ...input(count), runningNumber: `2026/LSB/HSE/${215 + count}`, approverName: "SYNTHETIC APPROVER", approverPosition: "HSE Test Manager" };
+        const document = { ...input(count), approverId: 109, runningNumber: `2026/LSB/HSE/${215 + count}`, approverName: "SYNTHETIC APPROVER", approverPosition: "HSE Test Manager" };
         let row = await service.save(author, document);
         assert.equal(row.reference, document.runningNumber);
         assert.equal(row.document.template, count === 1 ? 1 : 2);
@@ -403,7 +414,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
         assert.equal(stored.document.approverName, "UPDATED APPROVER");
         const preview = await service.pdf(author, row.id, "preview");
         row = await service.transition(author, row.id, "submit", row.version);
-        row = await service.transition(approver, row.id, "approve", row.version);
+        row = await service.transition({ ...approver, id: 109 }, row.id, "approve", row.version);
         row = await service.transition(approver, row.id, "issue", row.version);
         assert.equal(row.reference, document.runningNumber);
         for (const pdf of [preview, await service.pdf(author, row.id, "download")]) {
@@ -459,7 +470,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
     await t.test("approver settings reuse users without granting login permissions and preserve saved snapshots", async () => {
       const options = (await service.config(author)).approvers;
       assert.equal(options.length, 2);
-      assert.deepEqual(options.map(p => p.userId), [301, 302]);
+      assert.deepEqual(options.map(p => p.userId), [102, 302]);
       const originalUsers = (await pool!.query("SELECT * FROM users ORDER BY id")).rows;
       const saved = await service.save(author, { ...input(), approverRecordId: 2 });
       assert.equal(saved.status, "Draft"); assert.equal(saved.approved_at, null);
@@ -537,7 +548,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       assert.deepEqual((await pool!.query("SELECT * FROM hse_release_letter_counters ORDER BY series")).rows, counters);
     });
     await t.test("repeat migration preserves legacy documents and issued PDF bytes", async () => {
-      const { runningNumber, approverName, approverPosition, ...legacyInput } = input();
+      const { runningNumber, approverName, approverPosition, approverId, ...legacyInput } = input();
       const old = (await pool!.query("INSERT INTO hse_release_letters(document,created_by) VALUES($1::jsonb,$2) RETURNING *", [JSON.stringify({ ...legacyInput, template: 1, validityExpiry: "2027-01-01" }), author.id])).rows[0];
       const before = (await pool!.query("SELECT * FROM hse_release_letters ORDER BY id")).rows;
       for (let i = 0; i < 2; i++) await pool!.query(await fs.readFile(new URL("../../../../lib/db/migrations/002_release_letter_details.sql", import.meta.url), "utf8"));

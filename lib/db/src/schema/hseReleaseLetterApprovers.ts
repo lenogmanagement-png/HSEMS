@@ -1,7 +1,8 @@
 import { pgTable, serial, integer, text, boolean, timestamp, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-// Signatory metadata is independent of login status and workflow authorization.
+// Explicit userId binds a selected signatory to a portal-linked HSE account.
+// The mapping grants no role or module permission; approval checks both.
 export const hseReleaseLetterApproversTable = pgTable("hse_release_letter_approvers", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),

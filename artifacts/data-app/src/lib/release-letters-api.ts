@@ -5,7 +5,7 @@ export type ReleaseInput = { approverRecordId?: number | null; approverId?: numb
 export type ReleaseDocument = ReleaseInput & { validityExpiry: string; template: 1 | 2 };
 export type ReleaseAudit = { id: number; actor_id: number; actor_name: string; event: string; details: Record<string, unknown>; created_at: string };
 export type ReleaseRevision = { id: number; revision: number; sha256: string; original_sha256: string; authorization_reference: string; reason: string; signatory_name: string; signatory_position: string; created_by: number; created_at: string };
-export type ReleaseLetter = { signatureAuthorizationRecordedAtIssue?: boolean; originalPdfSha256?: string | null; revisions?: ReleaseRevision[]; id: number; version: number; status: ReleaseStatus; reference: string | null; document: ReleaseDocument; created_by: number; submitted_by?: number; approved_by: number | null; approved_at: string | null; issued_at: string | null; void_reason: string | null; created_at: string; updated_at: string; templateVersion: string | null; hasIssuedPdf: boolean; audit?: ReleaseAudit[] };
+export type ReleaseLetter = { approval?: { userId: number; allowed: boolean; reason: string | null }; signatureAuthorizationRecordedAtIssue?: boolean; originalPdfSha256?: string | null; revisions?: ReleaseRevision[]; id: number; version: number; status: ReleaseStatus; reference: string | null; document: ReleaseDocument; created_by: number; submitted_by?: number; approved_by: number | null; approved_at: string | null; issued_at: string | null; void_reason: string | null; created_at: string; updated_at: string; templateVersion: string | null; hasIssuedPdf: boolean; audit?: ReleaseAudit[] };
 export type ReleaseApprover = { id: number; code: string; name: string; position: string; userId: number | null; active: boolean; version: number };
 export type ReleaseConfig = { revisionsReady?: boolean; revisionConverterError?: string | null; signatures?: { ready: boolean; errors: string[] }; deletionReady: boolean; approversReady: boolean; approvers: ReleaseApprover[]; ready: boolean; databaseReady: boolean; requiresRunningNumber?: boolean; blockers: string[]; referencePrefix?: string; sequenceMode?: string; permissions: { read: boolean; write: boolean; delete: boolean; approve: boolean; administer: boolean }; effectivePeriodConvention: string };
 const base = "/api/hse/release-letters";
@@ -47,7 +47,7 @@ export async function previewReleasePdf(document: ReleaseInput) {
 }
 
 export const getReleaseApprovers = () => request<ReleaseApprover[]>("/approvers");
-export const updateReleaseApprover = (approver: ReleaseApprover) => request<ReleaseApprover[]>(`/approvers/${approver.id}`, { method: "PATCH", body: JSON.stringify({ name: approver.name, position: approver.position, active: approver.active, version: approver.version }) });
+export const updateReleaseApprover = (approver: ReleaseApprover) => request<ReleaseApprover[]>(`/approvers/${approver.id}`, { method: "PATCH", body: JSON.stringify({ name: approver.name, position: approver.position, active: approver.active, userId: approver.userId, version: approver.version }) });
 
 export const deleteReleaseLetter = (letter: ReleaseLetter) => request<{ id: number; deleted: boolean }>(`/${letter.id}`, { method: "DELETE", body: JSON.stringify({ version: letter.version }) });
 

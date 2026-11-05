@@ -121,3 +121,27 @@ For application rollback, retain the additive revision table and all original/re
 Once the recovery gate and actual target are verified, apply only 007, publish both application components and the retained assets, and run the read-only deployed inspection command. Authenticated runtime config must show `signatureIntegrationVersion="signed-revisions-v1"`, both `signatures.files[].readable=true`, `revisionsReady=true`, and `revisionConverterError=null`.
 
 Then an authorized administrator can explicitly generate and validate a signed revision for each intended LIVE letter, after checking its consent/delegation. Until those revisions are generated and their original/revision exports verified, no claim that existing LIVE letters are signed is justified.
+
+## LIVE investigation after republishing — 27 October 2026
+
+This inspection fetched the published application directly; no Development tests were run.
+
+- The LIVE homepage serves `/assets/index-DTgVE3NI.js`. The downloaded asset is 2,084,139 bytes with SHA-256 `641d2b41b9cea9e2f79716e669744027df7f649d9bff340d69bf804d8939190c`, and is byte-for-byte identical to the built frontend containing Generate Signed Revision, the revision POST endpoint, consent confirmation and the original/revision export selector. **The revision frontend is published.**
+- LIVE `/api/healthz` returned HTTP 200 with `{"status":"ok"}`. This verifies backend responsiveness, not its deployed revision implementation.
+- LIVE `/api/hse/release-letters/config` returned HTTP 401 with `{"error":"Not authenticated"}`. Consequently, actual Production migration readiness, backend integration version, private file readability and the four records remain unverified. HTTP 401 is an authentication boundary, not evidence that migration 007 is absent or that the revision endpoint is missing.
+- The available Replit CLI has no Production deployment/shell command. Its secret-name list contains session/SSO configuration only; no Production database connection or authorized staff session is available. Session/SSO secrets were not retrieved or used to manufacture a staff session.
+- No Production database change, signature application, revision generation, publication or local test run was performed in this investigation. No LIVE letter is claimed signed.
+
+The immediate administrator action is to sign into the **published app** as an authorized HSE administrator and open `/api/hse/release-letters/config` in the same browser. Check these fields:
+
+| LIVE field | Required value / action |
+| --- | --- |
+| `signatureIntegrationVersion` | `signed-revisions-v1`; if absent, inspect/update the deployed backend rather than rebuilding the already confirmed frontend. |
+| `permissions.administer` | `true`; otherwise an existing authorized HSE administrator must perform this operation. |
+| `revisionsReady` | `true`; if false, first verify the actual Production database and its current recovery protection, then apply only migration 007 using `node scripts/migrate-release-letter-revisions.mjs` in that deployed environment. Do not run the command against the workspace database as a substitute. |
+| `signatures.ready` and both `signatures.files[].readable` | `true`; if false, inspect/correct the actual deployed `server/private/release-letter-signatures/` files and their read permissions. Keep them private. |
+| `revisionConverterError` | `null`; otherwise correct the deployed Nix converter dependency identified in the error. |
+
+For a single read-only check of config plus references 219, 221, 223 and 224, an administrator can paste `scripts/inspect-live-release-letters.browser.js` into the console of the signed-in LIVE browser. It uses that browser's existing authentication and prints only configuration and record/revision metadata; it makes no mutations and outputs no manpower data, passwords, tokens or PDF bytes. Sharing its output allows the exact Production blocker to be distinguished without providing credentials.
+
+Once those checks pass, open each existing Issued record and click Generate Signed Revision. The administrator must verify applicable documented consent/delegation, enter its reference and a reason, and explicitly confirm permission. After successful generation, select Signed revision 1 (or the returned revision number), verify the handwritten signature in Preview, Download and Print, and confirm Original issued PDF remains selectable and unchanged. No manpower re-entry or historical edits are required. If the button is disabled, the configuration response above identifies the gating setup failure; do not assume another republish will fix it.

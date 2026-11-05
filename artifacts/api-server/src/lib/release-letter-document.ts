@@ -31,7 +31,7 @@ export const releaseLetterInput = z.object({
   });
 });
 export type ReleaseLetterInput = z.infer<typeof releaseLetterInput>;
-export type ReleaseLetterDocument = ReleaseLetterInput & { validityExpiry: string; template: 1 | 2 };
+export type ReleaseLetterDocument = ReleaseLetterInput & { validityExpiry: string; template: 1 | 2; approvalSignature?: { filename: string; sha256: string; imageBase64: string; width: number; height: number } };
 
 export function releaseDocument(input: unknown): ReleaseLetterDocument {
   const value = releaseLetterInput.parse(input);
@@ -47,5 +47,6 @@ export function maskIc(value: string): string {
 }
 
 export function redactedDocument(document: ReleaseLetterDocument): ReleaseLetterDocument {
-  return { ...document, manpower: document.manpower.map(person => ({ ...person, icNumber: maskIc(person.icNumber) })) };
+  const { approvalSignature: _privateSignature, ...publicDocument } = document;
+  return { ...publicDocument, manpower: document.manpower.map(person => ({ ...person, icNumber: maskIc(person.icNumber) })) };
 }
