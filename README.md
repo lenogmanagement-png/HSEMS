@@ -497,15 +497,20 @@ isolated Development tests apply the additive migrations before verifying saves.
 
 The application requires migration 005 before version-2 PPE saves can succeed.
 The reported missing-column error is schema/deployment drift; entering a remark
-does not cause the database failure. The accessible helium/heliumdb public schema
-was inspected read-only and lacks the column, but contains zero PPE records and
-is not verified as the LIVE target. The known published origin returned HTTP 401
+does not cause the database failure. Reinspection on 2026-11-06 found both PPE
+migrations already installed in the accessible helium/heliumdb public schema;
+the ledger records application on 2026-11-05. This connection contains zero
+inspection records and is not verified as the LIVE target. The current API
+also runs these migrations before listening, using its application database pool.
+The known published origin returned HTTP 401
 for inspection access. No authenticated LIVE schema/save verification, Production
 migration or publication has been performed by this repair.
 
 The migration runner now defaults to read-only inspection and requires an exact
 target fingerprint plus a verified readable, protected full backup before applying
-the additive PPE migrations. `--evaluation-only` applies only 005 and is sufficient
+the additive PPE migrations. It also validates the retry table's columns and keys,
+rejects incompatible partial tables and shares the startup migration lock.
+`--evaluation-only` applies only 005 and is sufficient
 for the existing deployed save path that reports the missing column. The nullable
 integer intentionally has no database default: old answers remain NULL, and the
 server explicitly writes version 2 for new answers. Never backfill historical rows.

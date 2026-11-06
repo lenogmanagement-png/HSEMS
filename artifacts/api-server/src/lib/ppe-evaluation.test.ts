@@ -142,10 +142,26 @@ test("actual PPE API saves versioned findings/results, preserves history, and fe
     try {
       assert.equal((await restored.query("SELECT finding FROM inspection_schedule WHERE id=9000")).rows[0].finding, "Saved legacy summary");
       assert.equal((await restored.query("SELECT count(*) FROM ppe_inspection_items")).rows[0].count, "6");
+      // A partially initialized retry table must not let IF NOT EXISTS hide an
+      // unusable schema or commit the evaluation migration ahead of a failure.
+      await restored.query("CREATE TABLE ppe_inspection_submissions(actor_id integer NOT NULL)");
+      await restored.query("INSERT INTO ppe_inspection_submissions VALUES(77)");
+      const restoreEnv = { ...process.env, APP_DATABASE_URL: restoreUrl.toString() };
+      const partial = JSON.parse(execFileSync(process.execPath, [runner.pathname, "--inspect"], { encoding: "utf8", env: restoreEnv }));
+      assert.equal(partial.retry_schema.present, true);
+      assert.equal(partial.retry_schema.valid, false);
+      assert.ok(partial.retry_schema.problems.includes("Missing actor/submission primary key"));
+      assert.ok(partial.retry_schema.problems.includes("Missing inspection foreign key with ON DELETE CASCADE"));
+      assert.throws(() => execFileSync(process.execPath, [runner.pathname, "--apply", "--expected-target", partial.fingerprint,
+        "--backup-dir", path.join(directory, "partial-backups")], { stdio: "pipe", env: restoreEnv }), /retry table is incompatible/);
+      assert.equal((await restored.query("SELECT count(*) FROM information_schema.columns WHERE table_name='ppe_inspection_items' AND column_name='evaluation_version'")).rows[0].count, "0");
+      assert.deepEqual((await restored.query("SELECT * FROM ppe_inspection_submissions")).rows, [{ actor_id: 77 }]);
+      assert.equal((await restored.query("SELECT count(*) FROM ppe_inspection_items")).rows[0].count, "6");
     } finally { await restored.end(); }
     execFileSync(process.execPath, applyArgs, { stdio: "pipe" });
     execFileSync(process.execPath, applyArgs, { stdio: "pipe" });
     assert.equal(inspect().retry_receipts_ready, true);
+    assert.equal(inspect().retry_schema.valid, true);
     assert.deepEqual(await historicalSnapshot(), before);
     assert.equal((await pool.query("SELECT count(*) FROM ppe_inspection_items WHERE evaluation_version IS NOT NULL")).rows[0].count, "43", "repeated migrations preserve explicitly versioned new answers");
     const passResponse = await post([person()]);

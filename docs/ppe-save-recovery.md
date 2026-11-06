@@ -1,6 +1,68 @@
 # PPE inspection save recovery
 
-## Root cause and verified scope
+## Reinspection — 2026-11-06
+
+The currently accessible connection resolves through `DATABASE_URL` to
+`helium/heliumdb`, schema `public`. `APP_DATABASE_URL` is absent. Read-only
+catalog inspection found **no missing objects required by the current PPE
+schema**: the inspection header, manpower and answer tables, nullable integer
+`evaluation_version` without a default, retry receipt table, primary keys,
+unique manpower/item key and expected cascade foreign keys all exist.
+The application migration ledger records 005 and 006 as applied on
+2026-11-05 at 08:44:20 UTC. There are zero Site Reporting inspection records,
+zero PPE manpower/answers and zero Open Action Items in this connection.
+This supersedes the older missing-column observation below for this connection.
+
+The published origin configured by SSO is
+`https://hse-management-system.replit.app`. Read-only requests returned 200
+for its homepage and 401 for `/api/auth/me` and `/api/hse/inspections`.
+Neither that response nor `REPLIT_ENVIRONMENT=production` establishes that the
+published API uses this workspace's empty database. Its actual database target,
+schema and migration/deployment history remain unverified. In particular, the
+runtime prefers `APP_DATABASE_URL` over `DATABASE_URL`; a different published
+value can explain the discrepancy, but has not been confirmed.
+
+No configured-database writes, migrations or publication were performed during
+this reinspection. Do not reapply migrations to the empty accessible database
+and call the LIVE issue fixed. The next required input is secure access to the
+published API's database/deployment configuration and an authenticated LIVE
+session. Apply only the PPE migration actually missing there after target and
+backup verification. Both existing SQL files are additive and idempotent;
+neither rewrites historical answers or other HSE records. The existing wizard
+already displays `PPE inspection saved` after a successful persistence response;
+the setup error must remain for an unavailable schema.
+
+The controlled runner now reports retry-table compatibility, validates column
+types/nullability, creation timestamp default, actor/submission primary key and
+inspection foreign key, and rejects incompatible partial tables before DDL.
+It verifies the result before commit and shares the deployment startup advisory
+lock. Existing migration files/checksums are unchanged. It deliberately does
+not guess how to repair incompatible pre-existing data or constraints.
+
+The existing header supports date/time, inspector, site/location, reference
+override, result, case status, corrective/preventive actions and timestamps.
+Manpower and answer records retain names/identifiers, order, literal Yes/No/N/A
+responses, remarks, evaluation metadata, photo metadata and timestamps. Failed
+submissions create a linked action atomically. Inspector attribution remains
+the existing text field; retry receipts record the submitting actor. This work
+does not introduce new audit fields or redesign the form.
+
+Reinspection validation: all 8 backend tests and both browser tests passed;
+API typechecking and `git diff --check` passed. Backend tests use actual Express
+routes and a temporary PostgreSQL instance, including backup restoration,
+repeat migration, partial-table refusal and historical snapshot preservation.
+Browser tests cover wizard completion, retained data/retries, multiple manpower,
+register viewing, full saved remarks and historical reopening with intercepted
+API responses. These are separate persistence/UI checks, not a browser-to-live-
+database acceptance test. LIVE save/reopen and historical records remain untested.
+
+The current API already invokes checksum-tracked startup migrations 005–008
+on the same pool used for requests, before listening, and bundles their SQL
+files in the build. The older report below describes the earlier implementation;
+its statement that 005 does not run at startup no longer describes this checkout.
+No unrelated startup migrations were changed or run during this investigation.
+
+## Earlier investigation — 2026-10-22
 
 Version-2 PPE submissions explicitly insert `evaluation_version=2` into
 `ppe_inspection_items`. The additive migration 005 was prepared separately and
