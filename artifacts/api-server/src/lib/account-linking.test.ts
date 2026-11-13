@@ -76,8 +76,8 @@ test("startup migrations preserve existing rows, repeat concurrently, and sessio
     assert.equal((await pool.query("SELECT count(*) FROM hse_release_letter_account_link_audit")).rows[0].count,"3");
     const pending=await service.transition(employee,letter.id,"submit",letter.version);
     const own=await service.detail(employee,pending.id);
-    assert.equal(own.approval.allowed,false);
-    assert.match(own.approval.reason!,/created or submitted/);
+    assert.equal(own.approval.allowed,true);
+    assert.equal(own.approval.reason,null);
     assert.equal((await service.detail(administrator,pending.id)).approval.allowed,false);
     await pool.query("UPDATE hse_application_migrations SET sha256='tampered' WHERE name='005_ppe_evaluation_version'");
     await assert.rejects(applyStartupMigrations(pool),/checksum mismatch/);

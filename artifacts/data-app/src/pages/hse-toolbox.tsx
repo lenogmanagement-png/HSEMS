@@ -60,6 +60,7 @@ import {
   fullLocation,
   DEFAULT_TOOLBOX_TITLE,
   MANPOWER_TYPE_LABELS,
+  countToolboxCategories,
   createManualToolboxMeeting,
   addToolboxAttendees,
   type ManpowerType,
@@ -189,17 +190,20 @@ function ParticipantRows({
                   set(i, { manpowerType: v as ManpowerType })
                 }
               >
-                <SelectTrigger className="h-8 text-xs w-[7.5rem] shrink-0">
+                <SelectTrigger
+                  aria-label="Attendee Category"
+                  className="min-h-8 h-auto text-xs w-[9rem] max-w-full shrink-0 [&_span]:whitespace-normal [&_span]:text-left"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(
-                    Object.keys(MANPOWER_TYPE_LABELS) as ManpowerType[]
-                  ).map((t) => (
-                    <SelectItem key={t} value={t} className="text-xs">
-                      {MANPOWER_TYPE_LABELS[t]}
-                    </SelectItem>
-                  ))}
+                  {(Object.keys(MANPOWER_TYPE_LABELS) as ManpowerType[]).map(
+                    (t) => (
+                      <SelectItem key={t} value={t} className="text-xs">
+                        {MANPOWER_TYPE_LABELS[t]}
+                      </SelectItem>
+                    ),
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -386,10 +390,7 @@ function MeetingFields({
                 next.splice(i + 1, 0, "");
                 setForm({ ...form, topics: next });
                 // After the new row renders, put the caret in it.
-                window.setTimeout(
-                  () => topicRefs.current[i + 1]?.focus(),
-                  0,
-                );
+                window.setTimeout(() => topicRefs.current[i + 1]?.focus(), 0);
               }}
             />
             {form.topics.length > 1 && (
@@ -472,7 +473,11 @@ function MeetingDetail({
       }),
     onSuccess: invalidate,
     onError: (e: unknown) =>
-      toast({ title: "Could not update", description: String(e), variant: "destructive" }),
+      toast({
+        title: "Could not update",
+        description: String(e),
+        variant: "destructive",
+      }),
   });
 
   const removeAttendee = useMutation({
@@ -575,7 +580,12 @@ function MeetingDetail({
                   navigator.clipboard
                     .writeText(attendanceUrl(meeting.attendanceToken))
                     .then(() => toast({ title: "Link copied" }))
-                    .catch(() => toast({ title: "Could not copy", variant: "destructive" }));
+                    .catch(() =>
+                      toast({
+                        title: "Could not copy",
+                        variant: "destructive",
+                      }),
+                    );
                 }}
               >
                 <Copy className="w-3.5 h-3.5" /> Copy link
@@ -624,6 +634,22 @@ function MeetingDetail({
             <p className="text-[10px] text-muted-foreground -mt-1">
               Updates automatically every few seconds while this is open.
             </p>
+            <dl
+              aria-label="Attendance by Attendee Category"
+              className="grid grid-cols-2 gap-2 text-[11px]"
+            >
+              {countToolboxCategories(meeting.attendees).map(
+                ({ value, label, count }) => (
+                  <div
+                    key={value}
+                    className="flex items-center justify-between gap-2 rounded-md border p-2"
+                  >
+                    <dt>{label}</dt>
+                    <dd className="font-semibold tabular-nums">{count}</dd>
+                  </div>
+                ),
+              )}
+            </dl>
             {meeting.attendees.length === 0 ? (
               <p className="text-xs text-muted-foreground border rounded-md p-4 text-center">
                 Nobody has signed in yet.
@@ -664,7 +690,8 @@ function MeetingDetail({
                     </div>
                     <Badge
                       variant="secondary"
-                      className="text-[9px] px-1.5 py-0 shrink-0"
+                      aria-label={`Attendee Category: ${MANPOWER_TYPE_LABELS[a.manpowerType] ?? a.manpowerType}`}
+                      className="text-[9px] px-1.5 py-0 shrink-0 max-w-[8rem] whitespace-normal text-center"
                     >
                       {MANPOWER_TYPE_LABELS[a.manpowerType] ??
                         a.manpowerType ??
@@ -833,7 +860,12 @@ export default function HseToolboxPage() {
   ]);
   const [importOpen, setImportOpen] = useState(false);
 
-  const { data: meetings = [], isLoading, isFetching, refetch } = useQuery({
+  const {
+    data: meetings = [],
+    isLoading,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["toolbox-meetings"],
     queryFn: listToolboxMeetings,
     // Attendance arrives from other people's phones while this screen is
@@ -943,7 +975,10 @@ export default function HseToolboxPage() {
                   // one thing about it that is almost certainly wrong.
                   const d = new Date();
                   d.setDate(d.getDate() - 1);
-                  setBackfill({ ...EMPTY, meetingDate: d.toISOString().slice(0, 10) });
+                  setBackfill({
+                    ...EMPTY,
+                    meetingDate: d.toISOString().slice(0, 10),
+                  });
                   setParticipants([{ ...EMPTY_PARTICIPANT }]);
                   setBackfillOpen(true);
                 }}

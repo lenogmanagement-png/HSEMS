@@ -27,8 +27,7 @@ export default function ToolboxAttendancePage() {
     nric: "",
     position: "",
     company: "",
-    // No default: the paper form kept freelance on a separate page, so this
-    // is a real distinction the person signing in has to state.
+    // Each attendee must explicitly select their category.
     manpowerType: "" as ManpowerType | "",
   });
   const [done, setDone] = useState<string | null>(null);
@@ -168,27 +167,42 @@ export default function ToolboxAttendancePage() {
             onChange={(e) => setForm({ ...form, company: e.target.value })}
           />
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Type of manpower</Label>
-          {/* Two large targets rather than a dropdown — this is filled in on
-              a phone, one-handed, standing up. */}
+        <fieldset className="space-y-2">
+          <legend className="text-xs font-medium">Attendee Category</legend>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(MANPOWER_TYPE_LABELS) as ManpowerType[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setForm({ ...form, manpowerType: t })}
-                className={`h-11 rounded-md border text-xs font-medium transition-colors ${
-                  form.manpowerType === t
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-input hover:bg-muted"
-                }`}
-              >
-                {MANPOWER_TYPE_LABELS[t]}
-              </button>
+              <label key={t} className="relative min-w-0 cursor-pointer">
+                <input
+                  type="radio"
+                  name="attendeeCategory"
+                  value={t}
+                  required
+                  checked={form.manpowerType === t}
+                  onChange={() => setForm({ ...form, manpowerType: t })}
+                  className="peer sr-only"
+                />
+                <span
+                  className={`flex min-h-16 h-full items-center gap-2 rounded-lg border p-3 text-xs font-medium transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500 peer-focus-visible:ring-offset-2 ${
+                    form.manpowerType === t
+                      ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                      : "border-input hover:bg-muted"
+                  }`}
+                >
+                  <span className="min-w-0 flex-1 break-words">
+                    {MANPOWER_TYPE_LABELS[t]}
+                  </span>
+                  <CheckCircle2
+                    aria-hidden="true"
+                    className={`h-4 w-4 shrink-0 ${form.manpowerType === t ? "visible" : "invisible"}`}
+                  />
+                </span>
+              </label>
             ))}
           </div>
-        </div>
+          <p className="text-[11px] text-muted-foreground">
+            Select one category to continue.
+          </p>
+        </fieldset>
 
         {submit.isError && (
           <p className="text-xs text-destructive">

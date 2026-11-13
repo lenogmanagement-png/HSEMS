@@ -90,7 +90,7 @@ filtering, name/reference search, optimistic edit locking, and append-only audit
 history. ICs are masked in registers/audits and for view-only users; full ICs and
 PDFs require HSE edit access. The selected approver, linked by stable portal-linked
 HSE account ID and holding approved status plus HSE write/edit access, may approve Pending Approval
-letters. Display names grant no approval access. Creators and the latest submitter cannot approve their own submission.
+letters. Display names grant no approval access. Creators and submitters may approve their own Pending Approval letters when they meet the existing approval eligibility checks.
 HSE super admins retain issuance, voiding, approved-letter returns, signatory settings
 and recovery permissions. Document signatories are separate from the actual workflow
 approver recorded by user ID, name and timestamp in Audit History. Approval retains
@@ -189,8 +189,8 @@ historical signature-loading behavior is retained.
 `approved_by` and `systemApprovalActor` identify the actual authenticated actor;
 `documentSignatory` identifies the selected PDF signatory. Audit History records
 `Super Admin Approval on Behalf of Selected Signatory`, the reference, both
-identities, timestamp, optional remarks and signature hash. The creator and
-latest submitter remain blocked for every role. Other roles, including
+identities, timestamp, optional remarks and signature hash. Creators and
+submitters may approve their own letters. Other roles, including
 `hse_super_admin`, retain linked-account matching and cannot change the signatory
 at approval. Templates, references, optimistic versions and immutable issued PDFs
 remain protected. No schema migration or historical backfill is required.
@@ -221,7 +221,7 @@ be explicitly unlinked first. A portal account cannot be linked to two active
 signatories; all mapping and activation changes serialize before checking this.
 Link/unlink actions have a separate audit table and do not modify letter history.
 Normal approval still requires the selected active account and HSE write authority.
-Every approval blocks the creator/latest submitter. Successful approval records the reference,
+Self-approval is allowed under the existing approval permissions. Successful approval records the reference,
 configured approver record ID, authenticated account ID, name, action, timestamp
 and signature information together with the letter update.
 

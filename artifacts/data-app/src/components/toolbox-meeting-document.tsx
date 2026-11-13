@@ -3,6 +3,7 @@ import {
   toolboxRefNo,
   fullLocation,
   DEFAULT_TOOLBOX_TITLE,
+  MANPOWER_TYPE_LABELS,
   type ToolboxMeeting,
 } from "@/lib/toolbox-api";
 import lenogLogo from "@/assets/lenog-logo.png";
@@ -12,7 +13,7 @@ import lenogLogo from "@/assets/lenog-logo.png";
  *
  * Departures from the controlled document, all requested: the page 2
  * freelance continuation list is dropped and its distinction carried by a
- * Type column, which also replaces the team-designation bands that broke up
+ * Attendee Category column, which also replaces the team-designation bands that broke up
  * the table; the page 3 briefing checklist is not printed (it is still
  * recorded against the meeting in the app); and the Signature column is
  * removed. Everything else — wording, column order, the three numbered topic
@@ -79,7 +80,7 @@ const head: React.CSSProperties = {
   background: HEAD_BG,
   textAlign: "center",
 };
-/** Centred body cell — IC, Type and Position are short, uniform values. */
+/** Centred body cell — IC, Attendee Category and Position are short, uniform values. */
 const cellCentre: React.CSSProperties = { ...cell, textAlign: "center" };
 const band: React.CSSProperties = {
   ...cell,
@@ -137,7 +138,11 @@ function FormHeader() {
   );
 }
 
-export function ToolboxMeetingDocument({ meeting }: { meeting: ToolboxMeeting }) {
+export function ToolboxMeetingDocument({
+  meeting,
+}: {
+  meeting: ToolboxMeeting;
+}) {
   // Defensive defaults: the report must still print from a response that
   // predates any of these fields.
   const attendees = meeting.attendees ?? [];
@@ -210,14 +215,14 @@ export function ToolboxMeetingDocument({ meeting }: { meeting: ToolboxMeeting })
         </tbody>
       </table>
 
-      {/* One list — the team bands are replaced by the Type column. */}
+      {/* One list — the team bands are replaced by the Attendee Category column. */}
       <table style={{ ...table, marginTop: 16 }}>
         <thead>
           <tr>
             <th style={{ ...head, width: "6%" }}>No</th>
             <th style={head}>Name</th>
             <th style={{ ...head, width: "17%" }}>IC</th>
-            <th style={{ ...head, width: "14%" }}>Type</th>
+            <th style={{ ...head, width: "18%" }}>Attendee Category</th>
             {/* The form's "Remark" column, relabelled: the QR sign-in already
                 collects a position, so the column now names what it holds. */}
             <th style={{ ...head, width: "18%" }}>Position</th>
@@ -231,7 +236,7 @@ export function ToolboxMeetingDocument({ meeting }: { meeting: ToolboxMeeting })
               <td style={cell}>{a.name}</td>
               <td style={cellCentre}>{a.nric}</td>
               <td style={cellCentre}>
-                {a.manpowerType === "freelance" ? "Freelance" : "Contract"}
+                {MANPOWER_TYPE_LABELS[a.manpowerType] ?? a.manpowerType}
               </td>
               <td style={cellCentre}>{a.position ?? ""}</td>
               <td style={cellCentre}>{signInTime(a.registeredAt)}</td>

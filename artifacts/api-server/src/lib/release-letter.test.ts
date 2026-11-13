@@ -253,15 +253,15 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       await assert.rejects(() => service.pdf(reader, letter.id, "preview"), /permission/);
       await assert.rejects(() => service.save(author, { ...input(), manpower: [{ ...input().manpower[0], sourceId: 999 }] }), /no longer exists/);
     });
-    await t.test("optimistic editing, approval separation and legal transitions", async () => {
+    await t.test("optimistic editing, approver identity and legal transitions", async () => {
       letter = await service.save(author, input(2), letter.id, letter.version);
       await assert.rejects(() => service.save(author, input(), letter.id, 1), /changed/);
       await assert.rejects(() => service.transition(approver, letter.id, "issue", letter.version), /approved/);
       letter = await service.transition(author, letter.id, "submit", letter.version);
       assert.equal(letter.reference, null);
       await assert.rejects(() => service.save(author, input(), letter.id, letter.version), /Only drafts/);
-      await assert.rejects(() => service.transition(author, letter.id, "approve", letter.version), /own submission/);
-      await assert.rejects(() => service.transition({ ...approver, id: author.id }, letter.id, "approve", letter.version), /different/);
+      await assert.rejects(() => service.transition(author, letter.id, "approve", letter.version), /account ID mismatch/);
+      await assert.rejects(() => service.transition({ ...approver, id: author.id }, letter.id, "approve", letter.version), /account ID mismatch/);
       letter = await service.transition(approver, letter.id, "approve", letter.version);
       assert.equal(letter.reference, null);
       letter = await service.transition(approver, letter.id, "return", letter.version, "Test revision");
@@ -277,7 +277,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       const unavailable = new ReleaseLetterService(pool!, new OfficialTemplateProvider("/missing-originals"));
       assert.deepEqual((await unavailable.pdf(author, letter.id, "download")).bytes, pdf.bytes);
     });
-    await t.test("both admin roles approve another employee's submission but cannot approve their own", async () => {
+    await t.test("both admin roles approve their own and another employee's submissions", async () => {
       // Model the reported approved Super Admin role; these are synthetic actors,
       // not Mohd Syahmi's LIVE account or letter 223.
       for (const [index, role] of ["super_admin", "hse_super_admin"].entries()) {
@@ -288,11 +288,13 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
         for (const status of ["pending", "rejected"]) {
           assert.equal(releasePermissions({ ...admin, status }).approve, false);
         }
-        let own = await service.save(admin, input());
+        let own = await service.save(admin, { ...input(), approverId: admin.id });
         own = await service.transition(admin, own.id, "submit", own.version);
         const ownBefore = await service.detail(admin, own.id);
-        await assert.rejects(service.transition(admin, own.id, "approve", own.version), { status: 403, message: /own submission/ });
-        assert.deepEqual(await service.detail(admin, own.id), ownBefore);
+        assert.equal(ownBefore.approval.allowed, true);
+        own = await service.transition(admin, own.id, "approve", own.version, undefined, undefined, role === "super_admin", role === "super_admin" ? 1 : undefined);
+        assert.equal(own.status, "Approved");
+        assert.equal(own.approved_by, admin.id);
 
         await pool!.query("UPDATE hse_release_letter_approvers SET user_id=$1 WHERE id=1", [admin.id]);
         let other = await service.save(author, { ...input(), approverRecordId: 1 });
@@ -365,16 +367,17 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
         assert.equal(new Date(event.details.approvedAt as string).getTime(),approved.approved_at!.getTime());
         await assert.rejects(service.transition(systemAdmin,approved.id,"approve",approved.version,undefined,undefined,true),{ status: 409 });
       }
-      // System Super Admin remains subject to creator AND latest-submitter separation.
+      // System Super Admin can approve as creator or latest submitter.
       for (const creatorIsAdmin of [true,false]) {
         const creator=creatorIsAdmin ? systemAdmin : author;
         let own=await service.save(creator,{ ...input(),approverRecordId: 1 });
         own=await service.transition(systemAdmin,own.id,"submit",own.version);
         const before=await service.detail(systemAdmin,own.id);
-        assert.equal(before.approval.allowed,false);
-        assert.match(before.approval.reason!,/own submission/);
-        await assert.rejects(service.transition(systemAdmin,own.id,"approve",own.version,undefined,undefined,true),{ status: 403 });
-        assert.deepEqual(await service.detail(systemAdmin,own.id),before);
+        assert.equal(before.approval.allowed,true);
+        const approved=await service.transition(systemAdmin,own.id,"approve",own.version,undefined,undefined,true,1);
+        assert.equal(approved.status,"Approved");
+        assert.equal(approved.approved_by,systemAdmin.id);
+        assert.equal((await service.detail(systemAdmin,own.id)).audit.at(-1)!.actor_id,systemAdmin.id);
       }
       await pool!.query("UPDATE hse_release_letter_approvers SET user_id=102 WHERE id=1");
     });
@@ -408,7 +411,7 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       assert.deepEqual(audit.details.systemApprovalActor,{ userId: systemAdmin.id,name: "Adam Fabian",role: "super_admin" });
       assert.deepEqual(audit.details.documentSignatory,{ approverRecordId: selected.id,linkedPortalUserId: selected.userId,name: selected.name,position: selected.position });
     });
-    await t.test("ordinary editor approval records the actual actor and rejects self, inactive and unauthorized approval", async () => {
+    await t.test("ordinary editor self-approval records the actual actor and rejects inactive and unauthorized approval", async () => {
       const editor = { ...author, id: 105, firstName: "Ordinary", lastName: "Editor", department: "Finance" };
       await pool!.query("UPDATE hse_release_letter_approvers SET user_id=$1 WHERE id=1", [editor.id]);
       let row = await service.save(author, { ...input(), approverRecordId: 1 });
@@ -435,10 +438,26 @@ test("PostgreSQL persistence, lifecycle, numbering, audit and IC permissions", a
       row = await service.transition(approver, row.id, "return", row.version, "Resubmit test");
       row = await service.transition(editor, row.id, "submit", row.version);
       assert.equal((await service.detail(editor, row.id)).submitted_by, editor.id);
-      await assert.rejects(service.transition(editor, row.id, "approve", row.version), { status: 403 });
       await assert.rejects(service.transition(author, row.id, "approve", row.version), { status: 403 });
+      assert.equal((await service.detail(editor, row.id)).approval.allowed, true);
+      row = await service.transition(editor, row.id, "approve", row.version);
+      assert.equal(row.status, "Approved");
+      assert.equal(row.approved_by, editor.id);
+      let own = await service.save(editor, { ...input(), approverRecordId: 1, runningNumber: "TEST/SELF/EDITOR" });
+      own = await service.transition(editor, own.id, "submit", own.version);
+      const ownBefore = await service.detail(editor, own.id);
+      assert.equal(ownBefore.approval.allowed, true);
+      own = await service.transition(editor, own.id, "approve", own.version);
+      assert.equal(own.status, "Approved");
+      assert.equal(own.approved_by, editor.id);
+      assert.equal(own.reference, "TEST/SELF/EDITOR");
+      assert.deepEqual(own.document, ownBefore.document);
+      const ownHistory = (await service.detail(editor, own.id)).audit;
+      assert.deepEqual(ownHistory.slice(0, ownBefore.audit.length), ownBefore.audit);
+      assert.equal(ownHistory.at(-1)!.actor_id, editor.id);
+      assert.equal(ownHistory.at(-1)!.event, "Approved");
+      assert.equal((await PDFDocument.load((await service.pdf(editor, own.id, "preview")).bytes)).getPageCount(), 1);
       await pool!.query("UPDATE hse_release_letter_approvers SET user_id=102 WHERE id=1");
-      await service.transition(approver, row.id, "approve", row.version);
     });
     await t.test("concurrent issuance allocates unique numbers without duplicate issuance", async () => {
       const approved = await Promise.all(Array.from({ length: 10 }, async () => {

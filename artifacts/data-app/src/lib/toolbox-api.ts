@@ -7,11 +7,12 @@ import { hseFormRefNo, HSE_FORM_CODES } from "@/lib/hse-form-ref";
  * sign-in page uses and deliberately work with no session at all.
  */
 
-export type ManpowerType = "contract" | "freelance";
-export const MANPOWER_TYPE_LABELS: Record<ManpowerType, string> = {
-  contract: "Contract Manpower",
-  freelance: "Freelance",
-};
+import type { ManpowerType } from "@workspace/db/toolbox-categories";
+export {
+  MANPOWER_TYPE_LABELS,
+  countToolboxCategories,
+  type ManpowerType,
+} from "@workspace/db/toolbox-categories";
 
 export interface ToolboxAttendee {
   id: number;

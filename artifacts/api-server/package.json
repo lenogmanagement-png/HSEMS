@@ -8,6 +8,8 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:toolbox": "tsx --test src/lib/toolbox-attendance.test.ts",
+    "test:toolbox:browser": "tsx --test src/lib/toolbox-attendance.browser.test.ts",
     "test:inspections:browser": "tsx --test src/lib/inspection-detail.browser.test.ts src/lib/ppe-evaluation.browser.test.ts",
     "test:inspections": "tsx --test src/lib/inspection-checklist-reader.test.ts src/lib/ppe-evaluation.test.ts",
     "test:lenog-integration": "tsx --test src/lib/lenog-integration.test.ts",

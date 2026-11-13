@@ -1,3 +1,32 @@
+# Development update — creator and submitter self-approval (2026-11-06)
+
+Creators and submitters may approve their own Pending Approval letters through
+the existing Approve button. The shared backend eligibility check no longer
+compares the actor with the creator/latest submitter, so both detail responses
+and the locked approval transaction permit self-approval. The frontend retains
+that server eligibility result and replaces the obsolete prohibition text.
+Existing account, selected signatory, permission, template/signature, version
+and status checks remain. No new buttons, fields, stages or permissions were added.
+
+The normal approval path still renders the PDF, snapshots the template/signature,
+sets Approved with the authenticated actor and timestamp, and appends Audit
+History atomically. References, counters, old letters, signatures and earlier
+audit entries are not migrated or rewritten. No schema migration is required.
+
+Development verification uses an independent temporary PostgreSQL instance on
+127.0.0.1:55439, randomly named schemas and synthetic sessions/records. All 27
+backend tests and both browser tests passed, including creator and distinct
+submitter approval, reference/document preservation, PDF rendering, approval audit
+attribution and reopening Approved letters. Existing unauthorized-account,
+identity-mismatch and duplicate-approval checks remain covered. Nothing published.
+All six official DOCX/private-signature regression tests, workspace typechecking
+and API/frontend builds also passed. The frontend build retains existing
+nonfatal sourcemap and bundle-size warnings. Configured application databases
+were not written to; test records use only the temporary local database.
+
+Earlier dated descriptions below that prohibit self-approval are superseded by
+this update; their other workflow behavior remains applicable.
+
 # Current flow — configured signatory selection during Super Admin approval
 
 Super Admin confirmation now offers only the active authorized records from

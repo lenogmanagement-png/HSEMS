@@ -191,11 +191,10 @@ export class ReleaseLetterService {
     const count = await this.pool.query(`SELECT count(*)::int AS total FROM hse_release_letters WHERE ${where}`, parameters);
     return { letters: rows.rows.map(row => this.shape(row, false)), total: count.rows[0].total, page, pageSize: 25 };
   }
-  private async approvalEligibility(actor: ReleaseActor, row: LetterRow, submittedBy: number, client: Pick<PoolClient, "query"> = this.pool, selectedForApproval = false) {
+  private async approvalEligibility(actor: ReleaseActor, row: LetterRow, client: Pick<PoolClient, "query"> = this.pool, selectedForApproval = false) {
     const denied = (reason: string, status = 403) => ({ allowed: false, reason, status, superAdminOverride: false });
     if (row.status !== "Pending Approval") return denied("Only Pending Approval letters can be approved.", 409);
     if (!releasePermissions(actor).approve) return denied("Your account must be approved and have HSE write/edit permission to approve this letter.");
-    if (actor.id === row.created_by || actor.id === submittedBy) return denied("You created or submitted this letter. You cannot approve your own submission; a different selected approver is required.");
     // Selection is resolved through an explicit account ID. Names never authorize.
     const superAdminOverride = actor.role === "super_admin";
     const selected = row.document.approverRecordId ? (await this.approvers(client)).find(a => a.id === row.document.approverRecordId) : null;
@@ -222,7 +221,7 @@ export class ReleaseLetterService {
     const row = await this.row(this.pool, id);
     const history = await this.pool.query("SELECT id,actor_id,actor_name,event,details,created_at FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [id]);
     const submittedBy = [...history.rows].reverse().find(entry => entry.event === "Submitted")?.actor_id ?? row.created_by;
-    return { approval: { ...await this.approvalEligibility(actor, row, submittedBy), userId: actor.id }, originalPdfSha256: releasePermissions(actor).write && row.issued_pdf ? createHash("sha256").update(row.issued_pdf).digest("hex") : null, signatureAuthorizationRecordedAtIssue: history.rows.some(entry => entry.event === "Issued" && entry.details?.signature), ...this.shape(row, releasePermissions(actor).write), submitted_by: submittedBy, revisions: await this.revisions(this.pool, id), audit: history.rows };
+    return { approval: { ...await this.approvalEligibility(actor, row), userId: actor.id }, originalPdfSha256: releasePermissions(actor).write && row.issued_pdf ? createHash("sha256").update(row.issued_pdf).digest("hex") : null, signatureAuthorizationRecordedAtIssue: history.rows.some(entry => entry.event === "Issued" && entry.details?.signature), ...this.shape(row, releasePermissions(actor).write), submitted_by: submittedBy, revisions: await this.revisions(this.pool, id), audit: history.rows };
   }
   private async revisionSchema(client: Pick<PoolClient, "query"> = this.pool) {
     return (await client.query("SELECT to_regclass('hse_release_letter_signed_revisions') IS NOT NULL AS ready")).rows[0].ready as boolean;
@@ -338,10 +337,8 @@ export class ReleaseLetterService {
         extra = { approved_by: null, approved_at: null, template_snapshot: null, template_pdf: null };
       } else if (action === "approve") {
         if (previous.status !== "Pending Approval") throw new ReleaseError(409, "Only Pending Approval letters can be approved.");
-        const submission = await client.query("SELECT actor_id FROM hse_release_letter_audit WHERE letter_id=$1 AND event='Submitted' ORDER BY id DESC LIMIT 1", [id]);
-        const submittedBy = submission.rows[0]?.actor_id ?? previous.created_by;
-        // Evaluate separation/permission checks before accepting an on-behalf selection.
-        const initialEligibility = await this.approvalEligibility(actor,previous,submittedBy,client);
+        // Evaluate existing permission checks before accepting an on-behalf selection.
+        const initialEligibility = await this.approvalEligibility(actor,previous,client);
         if (!initialEligibility.allowed) throw new ReleaseError(initialEligibility.status,initialEligibility.reason!);
         const override=initialEligibility.superAdminOverride;
         if (override && !superAdminOverrideConfirmed) throw new ReleaseError(400,"Confirm that you are approving using Super Admin authority. This action will be recorded as an administrative override.");
@@ -355,7 +352,7 @@ export class ReleaseLetterService {
           const { approvalSignature: _oldSignature,approvalSignatureConfigured: _oldSignatureConfigured,...saved }=previous.document;
           document={ ...saved,approverRecordId: selected.id,approverId: selected.userId,approverName: selected.name,approverPosition: selected.position };
         } else document=await this.resolveApprover(previous.document,client);
-        const eligibility=await this.approvalEligibility(actor,{ ...previous,document },submittedBy,client,true);
+        const eligibility=await this.approvalEligibility(actor,{ ...previous,document },client,true);
         if (!eligibility.allowed) throw new ReleaseError(eligibility.status,eligibility.reason!);
         const config=await this.templates.config();
         if (!config.ready) throw new TemplateUnavailable(config.blockers.join(" "));

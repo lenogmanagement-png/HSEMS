@@ -75,12 +75,14 @@ router.post("/public/toolbox/:token/attend", async (req, res): Promise<void> => 
     nric: req.body?.nric,
     position: req.body?.position || null,
     company: req.body?.company || null,
-    // Defaulted rather than required so an older cached form can still sign
-    // someone in; contract is the majority case.
-    manpowerType: req.body?.manpowerType === "freelance" ? "freelance" : "contract",
+    manpowerType: req.body?.manpowerType,
   });
   if (!parsed.success) {
-    res.status(400).json({ error: "Please fill in your name and NRIC." });
+    res.status(400).json({
+      error: parsed.error.issues.some((issue) => issue.path[0] === "manpowerType")
+        ? "Please select a valid Attendee Category."
+        : "Please fill in your name and NRIC.",
+    });
     return;
   }
 

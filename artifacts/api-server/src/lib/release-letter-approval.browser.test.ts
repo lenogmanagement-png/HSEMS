@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomBytes } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
 import fs from "node:fs/promises";
 import express from "express";
 import cookieParser from "cookie-parser";
@@ -223,26 +224,42 @@ test("Development: separate database-backed sessions approve only their selected
       await page.close();
     }
     await pool.query("UPDATE hse_release_letter_approvers SET user_id=1002 WHERE id=1");
-    // Both the creator and a different latest submitter are blocked even when selected.
+    // The existing Approve button permits both creators and later submitters.
     for (const createdBySelected of [true, false]) {
       const selected = contexts.get(1002)!;
       const creator = createdBySelected ? selected : author;
-      const created = await creator.request.post(`${origin}/api/hse/release-letters`, { data: { approverRecordId: 1, letterDate: "2026-11-05", effectiveDate: "2026-11-06", effectivePeriodDays: 1, manpower: [{ fullName: "SYNTHETIC SELF CHECK", icNumber: "TEST-SELF", position: "Test" }] } });
+      const created = await creator.request.post(`${origin}/api/hse/release-letters`, { data: { runningNumber: `TEST/SELF/${createdBySelected ? "CREATOR" : "SUBMITTER"}`, approverRecordId: 1, letterDate: "2026-11-05", effectiveDate: "2026-11-06", effectivePeriodDays: 1, manpower: [{ fullName: "SYNTHETIC SELF CHECK", icNumber: "TEST-SELF", position: "Test" }] } });
       assert.equal(created.status(), 201);
       let letter = await created.json();
-      letter = await (await selected.request.post(`${origin}/api/hse/release-letters/${letter.id}/transition`, { data: { action: "submit", version: letter.version } })).json();
+      const submitter = createdBySelected ? author : selected;
+      letter = await (await submitter.request.post(`${origin}/api/hse/release-letters/${letter.id}/transition`, { data: { action: "submit", version: letter.version } })).json();
       const path = `${origin}/api/hse/release-letters/${letter.id}`;
       const detail = await (await selected.request.get(path)).json();
-      assert.equal(detail.approval.allowed, false); assert.match(detail.approval.reason, /own submission/);
+      assert.equal(detail.approval.allowed, true); assert.equal(detail.approval.reason, null);
       const before: pg.QueryResultRow[] = (await pool.query("SELECT * FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [letter.id])).rows;
-      const denied = await selected.request.post(`${path}/transition`, { data: { action: "approve", version: letter.version } });
-      assert.equal(denied.status(), 403); assert.equal((await denied.json()).error, detail.approval.reason);
       const page = await selected.newPage();
       await page.goto(`${origin}/hse/release-letters`);
-      await page.getByRole("row").filter({ hasText: `Draft #${letter.id}` }).getByRole("button", { name: "View", exact: true }).click();
-      assert.equal(await page.getByRole("button", { name: "Approve", exact: true }).isDisabled(), true);
-      assert.equal(await page.locator("#release-approval-reason").textContent(), `Approve disabled: ${detail.approval.reason}`);
-      assert.deepEqual((await pool.query("SELECT * FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [letter.id])).rows, before);
+      await page.getByRole("row").filter({ hasText: letter.reference }).getByRole("button", { name: "View", exact: true }).click();
+      assert.equal(await page.getByRole("button", { name: "Approve", exact: true }).isEnabled(), true);
+      await page.getByRole("button", { name: "Approve", exact: true }).click();
+      await page.getByRole("button", { name: "Confirm", exact: true }).click();
+      await page.getByText("Approved · Template 1 · Single manpower", { exact: true }).waitFor();
+      const approved = await (await selected.request.get(path)).json();
+      assert.equal(approved.status, "Approved");
+      assert.equal(approved.approved_by, 1002);
+      assert.equal(approved.reference, letter.reference);
+      assert.deepEqual(approved.document, detail.document);
+      const history: pg.QueryResultRow[] = (await pool.query("SELECT * FROM hse_release_letter_audit WHERE letter_id=$1 ORDER BY id", [letter.id])).rows;
+      assert.deepEqual(history.slice(0, before.length), before);
+      assert.equal(history.at(-1)!.event, "Approved");
+      assert.equal(history.at(-1)!.actor_id, 1002);
+      assert.ok(history.at(-1)!.created_at instanceof Date);
+      const pdf = await selected.request.get(`${path}/pdf?purpose=preview`);
+      assert.equal(pdf.status(), 200);
+      assert.equal((await PDFDocument.load(await pdf.body())).getPageCount(), 1);
+      await page.reload();
+      await page.getByRole("row").filter({ hasText: letter.reference }).getByRole("button", { name: "View", exact: true }).click();
+      await page.getByText("Approved · Template 1 · Single manpower", { exact: true }).waitFor();
       await page.close();
     }
     // The settings action did not grant any account role or module access.

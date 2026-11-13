@@ -11,6 +11,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { MANPOWER_TYPES } from "../toolbox-categories";
+export { MANPOWER_TYPES, type ManpowerType } from "../toolbox-categories";
 
 /**
  * Toolbox meeting — the short safety briefing held before work starts.
@@ -118,10 +120,6 @@ export const insertHseToolboxMeetingSchema = createInsertSchema(
 
 export type HseToolboxMeeting = typeof hseToolboxMeetingsTable.$inferSelect;
 
-/** How an attendee is engaged — the paper form's only real grouping. */
-export const MANPOWER_TYPES = ["contract", "freelance"] as const;
-export type ManpowerType = (typeof MANPOWER_TYPES)[number];
-
 /**
  * One row per person who scanned the QR and signed in. Written by the public
  * attendance endpoint, which is why nothing here references a user account —
@@ -141,12 +139,7 @@ export const hseToolboxAttendeesTable = pgTable(
     nric: text("nric").notNull(),
     position: text("position"),
     company: text("company"),
-    /**
-     * Replaces the team-designation blocks the paper form grouped people
-     * into. Everyone now lands in one list and is distinguished by how they
-     * are engaged instead, which is the distinction the form's own page 2
-     * was really drawing when it split freelance out.
-     */
+    /** Attendee category. Keep the existing column and legacy default intact. */
     manpowerType: text("manpower_type").notNull().default("contract"),
     registeredAt: timestamp("registered_at", { withTimezone: true })
       .notNull()
