@@ -23,8 +23,31 @@ export interface MockClient {
   disabled?: boolean;
 }
 
+/**
+ * How a request is answered when the integration is not serving it. The
+ * Stage 3B-1 README says only that the path "falls through to the normal
+ * sign-in gate and returns no data"; the exact shape is not documented, so
+ * every plausible shape is simulated and none is assumed.
+ */
+export type DisabledResponse =
+  | "redirect" //          302 → /login
+  | "signin-401-json" //   401 {"error":"Not signed in"} — JSON, but not the integration envelope
+  | "signin-401-html" //   401 text/html sign-in page
+  | "signin-401-empty"; // 401 with no body and no WWW-Authenticate
+
+/**
+ * Integration-layer 401 variants that differ from the documented envelope,
+ * for regression tests of the client's classification.
+ */
+export type AuthFailureShape =
+  | "envelope" //            documented: Error envelope + WWW-Authenticate realm
+  | "realm-header-only" //   no body, but the documented WWW-Authenticate realm
+  | "spoofed-code"; //       {"error":{"code":"invalid_credentials"}} with no apiVersion — not trustworthy
+
 export interface MockState {
   enabled: boolean;
+  disabledResponse: DisabledResponse;
+  authFailureShape: AuthFailureShape;
   version: number;
   delayMs: number;
   /** Next N requests answer 500 internal_error. */
@@ -231,6 +254,8 @@ const ROUTES: { re: RegExp; scope: string | null; params: string[] }[] = [
 export async function startMockProjectHub(clients: MockClient[], overrides: Partial<MockState> = {}): Promise<MockProjectHub> {
   const state: MockState = {
     enabled: true,
+    disabledResponse: "redirect",
+    authFailureShape: "envelope",
     version: REG.version,
     delayMs: 0,
     failNext: 0,
@@ -267,10 +292,23 @@ export async function startMockProjectHub(clients: MockClient[], overrides: Part
     if (res.destroyed) return;
 
     // Disabled: the path falls through to Project Hub's sign-in gate.
+    // `x-mock-non-integration` only tells the test harness not to validate
+    // this body against the integration spec — it is not a Project Hub header.
     if (!state.enabled || !url.pathname.startsWith(PREFIX)) {
-      res.writeHead(302, { location: "/login" });
-      res.end();
-      return;
+      switch (state.disabledResponse) {
+        case "redirect":
+          res.writeHead(302, { location: "/login", "x-mock-non-integration": "1" });
+          return void res.end();
+        case "signin-401-json":
+          res.writeHead(401, { "content-type": "application/json", "x-mock-non-integration": "1" });
+          return void res.end(JSON.stringify({ error: "Not signed in" }));
+        case "signin-401-html":
+          res.writeHead(401, { "content-type": "text/html; charset=utf-8", "x-mock-non-integration": "1" });
+          return void res.end("<!doctype html><title>Sign in</title><form>Sign in</form>");
+        case "signin-401-empty":
+          res.writeHead(401, { "x-mock-non-integration": "1" });
+          return void res.end();
+      }
     }
 
     const auth = req.headers.authorization;
@@ -278,13 +316,27 @@ export async function startMockProjectHub(clients: MockClient[], overrides: Part
     const path = url.pathname.slice(PREFIX.length) || "/";
     state.requests.push({ method: req.method ?? "", path, authorized: !!m });
 
-    if (!m) return fail(401, "auth_required", "Service credentials are required", { "www-authenticate": 'Bearer realm="project-hub-integration"' });
+    const REALM = { "www-authenticate": 'Bearer realm="project-hub-integration"' };
+    const authFail = (code: "auth_required" | "invalid_credentials", message: string) => {
+      switch (state.authFailureShape) {
+        case "envelope":
+          return fail(401, code, message, REALM);
+        case "realm-header-only":
+          res.writeHead(401, { ...REALM, "x-mock-non-integration": "1" });
+          return void res.end();
+        case "spoofed-code":
+          res.writeHead(401, { "content-type": "application/json", "x-mock-non-integration": "1" });
+          return void res.end(JSON.stringify({ error: { code: "invalid_credentials" } }));
+      }
+    };
+
+    if (!m) return authFail("auth_required", "Service credentials are required");
     const h = sha256(m[1]);
     let client: (typeof hashed)[number] | undefined;
     for (const c of hashed) if (timingSafeEqual(c.hash, h)) client = c; // compare against every client
     const expired = client?.expires !== undefined && Date.parse(client.expires) <= Date.now();
     if (!client || client.disabled || expired) {
-      return fail(401, "invalid_credentials", "The service credentials are not valid", { "www-authenticate": 'Bearer realm="project-hub-integration"' });
+      return authFail("invalid_credentials", "The service credentials are not valid");
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") return fail(405, "method_not_allowed", "This API is read-only");

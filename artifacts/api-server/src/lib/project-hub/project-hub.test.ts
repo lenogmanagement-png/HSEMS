@@ -123,7 +123,11 @@ function specCheckingFetch(seen: string[]): typeof fetch {
       : /^\/manhours\/[^/]+$/.test(sub) ? "/manhours/{id}"
       : /^\/personnel\/[^/]+$/.test(sub) ? "/personnel/{id}"
       : sub;
-    if ((res.headers.get("content-type") ?? "").includes("json") && SPEC.paths[specPath]) {
+    if (
+      (res.headers.get("content-type") ?? "").includes("json") &&
+      SPEC.paths[specPath] &&
+      !res.headers.has("x-mock-non-integration")
+    ) {
       const body = (await res.clone().json()) as { requestId?: string };
       const status = String(res.status);
       const op = SPEC.paths[specPath].get;
@@ -181,7 +185,7 @@ after(() => hub.close());
 
 function reset() {
   Object.assign(hub.state, {
-    enabled: true, delayMs: 0, failNext: 0, rateLimitNext: 0, retryAfterSec: 1,
+    enabled: true, disabledResponse: "redirect", authFailureShape: "envelope", delayMs: 0, failNext: 0, rateLimitNext: 0, retryAfterSec: 1,
     bumpVersionAfterPages: null, leakRestrictedFields: false, dropConnections: false,
   });
 }
@@ -574,6 +578,165 @@ describe("personnel identity and availability", () => {
       assert.deepEqual(availabilityMeaning(p.availability.status), { status: "available", hasAssignment: false, eligibilityKnown: false });
     }
     assert.equal(availabilityMeaning("something-new").status, "unknown");
+  });
+});
+
+/* ── Stage 3B-3B: HTTP 401 classification ─────────────────────────────────
+   Found in the first isolated end-to-end run: Project Hub (or a layer in
+   front of it) can answer 401 without the integration error envelope. An
+   auth code is now trusted only from the documented envelope — or, for
+   missing vs invalid, from the documented WWW-Authenticate realm — and any
+   other 401 is a defined integration_unavailable state that makes no claim
+   about the token. */
+
+describe("401 handling (Stage 3B-3B regression)", () => {
+  /** Counts attempts so "not retried" can be asserted for every case. */
+  function counted(token: string, opts: ClientOptions = {}) {
+    const calls = { n: 0 };
+    const inner = specCheckingFetch(checked);
+    const c = client(token, {
+      maxAttempts: 3,
+      ...opts,
+      fetch: (async (i: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+        calls.n++;
+        return inner(i, init);
+      }) as typeof fetch,
+    });
+    return { c, calls };
+  }
+
+  /** A client whose only "server" is the given canned response. */
+  function stubbed(token: string, status: number, body: string | null, headers: Record<string, string> = {}) {
+    return new ProjectHubClient(
+      { baseUrl: "http://127.0.0.1:9/api/integration/v1", token },
+      { fetch: (async () => new Response(body, { status, headers })) as typeof fetch, sleep: async () => {}, maxAttempts: 3 },
+    );
+  }
+  const JSON_CT = { "content-type": "application/json" };
+  const REALM = { "www-authenticate": 'Bearer realm="project-hub-integration"' };
+
+  async function expectError(p: Promise<unknown>, code: string, status: number | undefined, reason?: string) {
+    await rejects(p, code, status);
+    try { await p; } catch (e) { assert.equal((e as ProjectHubError).reason, reason); }
+  }
+
+  test("1. valid credentials → success, and successful responses are unchanged", async () => {
+    reset();
+    const { c, calls } = counted(FULL);
+    assert.equal((await c.health()).status, "ok");
+    assert.equal(calls.n, 1);
+    assert.equal((await c.listContracts()).items.length, 4);
+  });
+
+  test("2. missing credentials (documented envelope) → auth_required, not retried", async () => {
+    reset();
+    const { c, calls } = counted("");
+    await expectError(c.health(), "auth_required", 401, undefined);
+    assert.equal(calls.n, 1);
+  });
+
+  test("3. invalid credentials (documented envelope) → invalid_credentials, not retried", async () => {
+    reset();
+    const { c, calls } = counted(syntheticToken());
+    await expectError(c.health(), "invalid_credentials", 401, undefined);
+    assert.equal(calls.n, 1);
+  });
+
+  test("4. expired credentials → invalid_credentials (Project Hub gives no detail which), not retried", async () => {
+    reset();
+    const { c, calls } = counted(EXPIRED);
+    await expectError(c.health(), "invalid_credentials", 401, undefined);
+    assert.equal(calls.n, 1);
+  });
+
+  test("5. integration disabled — every simulated fall-through shape → integration_unavailable, not retried", async () => {
+    const cases = [
+      ["redirect", 302, "redirected"],
+      ["signin-401-json", 401, "unauthorized_without_integration_envelope"],
+      ["signin-401-html", 401, "unauthorized_without_integration_envelope"],
+      ["signin-401-empty", 401, "unauthorized_without_integration_envelope"],
+    ] as const;
+    for (const [shape, status, reason] of cases) {
+      reset();
+      hub.state.enabled = false;
+      hub.state.disabledResponse = shape;
+      const { c, calls } = counted(FULL);
+      await expectError(c.health(), "integration_unavailable", status, reason);
+      assert.equal(calls.n, 1, shape);
+    }
+    reset();
+  });
+
+  test("6. HTTP 401 without the standard envelope is never read as a verdict on the token", async () => {
+    // A JSON body that merely looks like an error code, without apiVersion: not trusted.
+    reset();
+    hub.state.authFailureShape = "spoofed-code";
+    await expectError(counted(syntheticToken()).c.health(), "integration_unavailable", 401, "unauthorized_without_integration_envelope");
+
+    // Plain text / HTML / empty / other JSON, no realm header.
+    for (const [body, headers] of [
+      ["Unauthorized", { "content-type": "text/plain" }],
+      ["<html>Sign in</html>", { "content-type": "text/html" }],
+      [null, {}],
+      [JSON.stringify({ message: "Unauthorized" }), JSON_CT],
+      [JSON.stringify({ apiVersion: "1", error: { code: "invalid_credentials" } }), JSON_CT], // no message: not the documented shape
+      [JSON.stringify({ apiVersion: "1", source: { system: "other" }, error: { code: "invalid_credentials", message: "x" } }), JSON_CT],
+    ] as const) {
+      await expectError(stubbed(FULL, 401, body, headers).health(), "integration_unavailable", 401, "unauthorized_without_integration_envelope");
+    }
+
+    // But the documented WWW-Authenticate realm IS evidence the integration's
+    // own auth layer refused — so it is not reported as "disabled".
+    reset();
+    hub.state.authFailureShape = "realm-header-only";
+    await expectError(counted(syntheticToken()).c.health(), "invalid_credentials", 401, "integration_realm_header_only");
+    await expectError(counted("").c.health(), "auth_required", 401, "integration_realm_header_only");
+    reset();
+  });
+
+  test("7. HTTP 401 with a valid integration error envelope → its documented code", async () => {
+    const env = (code: string, extra: Record<string, unknown> = {}) =>
+      JSON.stringify({ apiVersion: "1", requestId: "3f9a1c2e7b4d5a67", error: { code, message: "synthetic" }, ...extra });
+    // source is optional in components.schemas.Error — still trusted without it.
+    const a = stubbed(FULL, 401, env("invalid_credentials"), { ...JSON_CT, ...REALM }).health();
+    await expectError(a, "invalid_credentials", 401, undefined);
+    await a.catch((e: ProjectHubError) => assert.equal(e.requestId, "3f9a1c2e7b4d5a67"));
+    await expectError(
+      stubbed(FULL, 401, env("auth_required", { source: { system: "lenog-project-hub" } }), JSON_CT).health(),
+      "auth_required", 401, undefined,
+    );
+    // A documented code that cannot be a 401 is not trusted as one.
+    await expectError(stubbed(FULL, 401, env("not_found"), JSON_CT).health(), "unexpected_response", 401, undefined);
+  });
+
+  test("8. API unavailable (connection dropped / refused) → unreachable, retried a bounded number of times", async () => {
+    reset();
+    hub.state.dropConnections = true;
+    const { c, calls } = counted(FULL, { maxAttempts: 3 });
+    await expectError(c.health(), "unreachable", undefined, undefined);
+    assert.equal(calls.n, 3);
+    reset();
+
+    const { createServer } = await import("node:net");
+    const srv = createServer();
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    const port = (srv.address() as { port: number }).port;
+    await new Promise((r) => srv.close(r));
+    const refused = new ProjectHubClient({ baseUrl: `http://127.0.0.1:${port}/api/integration/v1`, token: FULL }, { sleep: async () => {}, maxAttempts: 2 });
+    await expectError(refused.health(), "unreachable", undefined, undefined);
+  });
+
+  test("9. API timeout → timeout, retried a bounded number of times", async () => {
+    reset();
+    hub.state.delayMs = 300;
+    const { c, calls } = counted(FULL, { timeoutMs: 50, maxAttempts: 2 });
+    await expectError(c.health(), "timeout", undefined, undefined);
+    assert.equal(calls.n, 2);
+    reset();
+  });
+
+  test("5xx without an envelope stays http_error (not integration_unavailable)", async () => {
+    await expectError(stubbed(FULL, 502, "Bad gateway", { "content-type": "text/plain" }).health(), "http_error", 502, undefined);
   });
 });
 

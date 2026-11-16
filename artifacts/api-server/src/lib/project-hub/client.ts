@@ -55,6 +55,31 @@ export type ClientErrorCode =
   /** An HTTP status with no recognised error code. */
   | "http_error";
 
+/**
+ * Why `integration_unavailable` (or an auth code inferred without a full
+ * error envelope) was chosen — the evidence the response actually gave.
+ */
+export type ProjectHubErrorReason =
+  /** 3xx: something other than the integration API answered. */
+  | "redirected"
+  /** 2xx/4xx with a body that is not JSON (e.g. an HTML sign-in page). */
+  | "non_json_response"
+  /**
+   * 401 without Project Hub's integration error envelope and without its
+   * WWW-Authenticate realm. The integration may be disabled, or a sign-in
+   * gate or proxy answered; the token was neither accepted nor confirmed
+   * invalid.
+   */
+  | "unauthorized_without_integration_envelope"
+  /** Any other 4xx without the integration error envelope. */
+  | "error_without_integration_envelope"
+  /**
+   * 401 with no envelope but with the documented
+   * `WWW-Authenticate: Bearer realm="project-hub-integration"` header: the
+   * integration's own auth layer refused the request.
+   */
+  | "integration_realm_header_only";
+
 export class ProjectHubError extends Error {
   constructor(
     readonly code: ClientErrorCode,
@@ -64,6 +89,8 @@ export class ProjectHubError extends Error {
     readonly requestId?: string,
     /** From Retry-After on a 429. */
     readonly retryAfterMs?: number,
+    /** The evidence behind the classification, where it is not a plain envelope code. */
+    readonly reason?: ProjectHubErrorReason,
   ) {
     super(message);
     this.name = "ProjectHubError";
@@ -416,9 +443,11 @@ export class ProjectHubClient {
     if (res.status >= 300 && res.status < 400) {
       throw new ProjectHubError(
         "integration_unavailable",
-        `Project Hub redirected ${spec} (status ${res.status}) — the integration API is not enabled there.`,
+        `Project Hub redirected ${spec} (status ${res.status}) — the integration API did not answer; it may not be enabled there.`,
         res.status,
         requestId,
+        undefined,
+        "redirected",
       );
     }
 
@@ -433,34 +462,22 @@ export class ProjectHubClient {
       }
       body = undefined;
     }
+    if (body === undefined) await res.body?.cancel().catch(() => {});
+
+    if (!res.ok) throw this.#classifyFailure(res, body, spec, requestId);
+
     if (body === undefined) {
-      await res.body?.cancel().catch(() => {});
-      if (res.status >= 500) {
-        throw new ProjectHubError("http_error", `Project Hub answered ${spec} with ${res.status}.`, res.status, requestId);
-      }
       throw new ProjectHubError(
         "integration_unavailable",
-        `Project Hub answered ${spec} with ${res.status} and no JSON — the integration API is not enabled there.`,
+        `Project Hub answered ${spec} with ${res.status} and no JSON — the integration API did not answer; it may not be enabled there.`,
         res.status,
         requestId,
+        undefined,
+        "non_json_response",
       );
     }
 
     const b = asRecord(body);
-    if (!res.ok) {
-      const e = asRecord(b.error);
-      const code = (ERROR_CODES as readonly unknown[]).includes(e.code)
-        ? (e.code as ApiErrorCode)
-        : "http_error";
-      const ra = Number(res.headers.get("retry-after") ?? NaN);
-      throw new ProjectHubError(
-        code,
-        describe(code, spec, res.status),
-        res.status,
-        typeof b.requestId === "string" ? b.requestId : requestId,
-        code === "rate_limited" && Number.isFinite(ra) && ra >= 0 ? ra * 1000 : undefined,
-      );
-    }
 
     if (b.apiVersion !== API_VERSION || asRecord(b.source).system !== SOURCE_SYSTEM || !("data" in b)) {
       throw new ProjectHubError(
@@ -471,6 +488,85 @@ export class ProjectHubClient {
       );
     }
     return b as unknown as Envelope<T, M>;
+  }
+
+  /* ── Classifying a non-2xx answer ───────────────────────────────────────
+     An error code is trusted only when the body is Project Hub's documented
+     integration error envelope (components.schemas.Error: apiVersion "1",
+     error.code from the documented list, error.message; source.system, when
+     present, "lenog-project-hub"). Anything else — a sign-in page, a proxy's
+     401, a JSON body of another shape — did not come from the integration
+     API, so its status alone is not taken as a verdict on the token. */
+
+  #classifyFailure(
+    res: Response,
+    body: unknown,
+    spec: string,
+    headerRequestId: string | undefined,
+  ): ProjectHubError {
+    const status = res.status;
+    const env = integrationErrorEnvelope(body);
+
+    if (env) {
+      // A documented code that cannot occur on this status (e.g. a 401
+      // claiming not_found) is not reliable evidence either.
+      if (status === 401 && env.code !== "auth_required" && env.code !== "invalid_credentials") {
+        return new ProjectHubError(
+          "unexpected_response",
+          `Project Hub answered ${spec} with 401 and an error code that is not an authentication code.`,
+          status,
+          env.requestId ?? headerRequestId,
+        );
+      }
+      const ra = Number(res.headers.get("retry-after") ?? NaN);
+      return new ProjectHubError(
+        env.code,
+        describe(env.code, spec, status),
+        status,
+        env.requestId ?? headerRequestId,
+        env.code === "rate_limited" && Number.isFinite(ra) && ra >= 0 ? ra * 1000 : undefined,
+      );
+    }
+
+    if (status >= 500) {
+      return new ProjectHubError("http_error", `Project Hub answered ${spec} with ${status}.`, status, headerRequestId);
+    }
+
+    if (status === 401) {
+      // The documented 401 header is evidence that the integration's own auth
+      // layer answered, even without a body. Missing vs invalid then follows
+      // from whether a token was sent at all.
+      if (hasIntegrationRealm(res.headers.get("www-authenticate"))) {
+        const code = this.#token.length > 0 ? "invalid_credentials" : "auth_required";
+        return new ProjectHubError(
+          code,
+          describe(code, spec, status),
+          status,
+          headerRequestId,
+          undefined,
+          "integration_realm_header_only",
+        );
+      }
+      return new ProjectHubError(
+        "integration_unavailable",
+        `Project Hub answered ${spec} with 401 but not in its integration error format. ` +
+          "The integration API may be disabled, or a sign-in gate or proxy answered; " +
+          "the service token was neither accepted nor confirmed invalid.",
+        status,
+        headerRequestId,
+        undefined,
+        "unauthorized_without_integration_envelope",
+      );
+    }
+
+    return new ProjectHubError(
+      "integration_unavailable",
+      `Project Hub answered ${spec} with ${status} but not in its integration error format — the integration API did not answer; it may not be enabled there.`,
+      status,
+      headerRequestId,
+      undefined,
+      body === undefined ? "non_json_response" : "error_without_integration_envelope",
+    );
   }
 }
 
@@ -489,6 +585,27 @@ const PERSON_FIELDS = new Set([
 ]);
 const CLASSIFICATION_FIELDS = new Set(["value", "system"]);
 const AVAILABILITY_FIELDS = new Set(["status", "projects", "asOf", "basis"]);
+
+/** The documented integration error envelope, or null if `body` is not one. */
+function integrationErrorEnvelope(
+  body: unknown,
+): { code: ApiErrorCode; requestId?: string } | null {
+  const b = asRecord(body);
+  const e = asRecord(b.error);
+  if (b.apiVersion !== API_VERSION) return null;
+  if (!(ERROR_CODES as readonly unknown[]).includes(e.code)) return null;
+  if (typeof e.message !== "string") return null;
+  if ("source" in b && asRecord(b.source).system !== SOURCE_SYSTEM) return null;
+  return {
+    code: e.code as ApiErrorCode,
+    requestId: typeof b.requestId === "string" ? b.requestId : undefined,
+  };
+}
+
+/** `Bearer realm="project-hub-integration"` — the spec's 401 header. */
+function hasIntegrationRealm(header: string | null): boolean {
+  return !!header && /^\s*Bearer\b[^]*\brealm="project-hub-integration"/i.test(header);
+}
 
 function asRecord(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
