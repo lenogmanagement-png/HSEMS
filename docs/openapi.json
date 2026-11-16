@@ -1,0 +1,305 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "LENOG Project Hub — Integration API (read-only)",
+    "version": "1",
+    "description": "Read-only server-to-server API for the LENOG HSE Management System (HSE MS). Stage 3B-1, development only — NOT deployed, NOT connected to HSE MS, no credentials issued.\n\nOWNERSHIP. Project Hub owns manhour records, personnel identity and availability. HSE MS owns HSE competencies and records (not served here). Categories are Project Hub's own (LENOG / Subcontractor) and are NOT mapped to HSE MS categories. No cross-system contract or personnel matching is performed. Cutover is not configured; historical HSE MS figures are never read or changed.\n\nAUTHENTICATION. Bearer token per service client (see securitySchemes.serviceBearer). Browser session cookies and caller-supplied role/identity headers are never accepted. The routes exist only when HUB_INTEGRATION_ENABLED=true and at least one valid client is configured; otherwise the paths fall through to Project Hub's sign-in gate and return no data.\n\nSCOPES. manhours:read → /manhours, /manhours/monthly, /manhours/{id}. contracts:read → /contracts. personnel:read → /personnel, /personnel/{id}. personnel:identity → additionally the person's name. /health → any valid client.\n\nMETHODS. GET (and HEAD) only. Any other method → 405 method_not_allowed. There are no write endpoints.\n\nPAGINATION. List endpoints return page = {limit, returned, total, nextCursor}. limit 1–200 (default 50). Pass page.nextCursor back as cursor until it is null. A cursor is opaque and bound to the data version: if the underlying registers changed, the API answers 409 cursor_stale and the client must restart without a cursor. Lists are ordered deterministically (see each endpoint).\n\nVALIDATION. Unknown parameters, repeated parameters, values over 100 characters and malformed values → 400.\n\nRATE LIMITS. 300 requests/minute per client; 30 failed authentications/minute per source IP → 429 with Retry-After (seconds). Limits are per server process.\n\nCACHING / TRACING. Every response carries Cache-Control: no-store and X-Request-Id (same value as requestId in the body).\n\nVERSIONING. Per-record versions and modification times are not supported by Project Hub's storage; version.register / lastModified.register describe the whole register.\n\nAll examples use synthetic data only."
+  },
+  "servers": [{ "url": "/api/integration/v1", "description": "Same host as Project Hub; present only when service clients are configured (default: absent)" }],
+  "security": [{ "serviceBearer": [] }],
+  "tags": [
+    { "name": "health", "description": "Credential check and capabilities" },
+    { "name": "manhours", "description": "Manhour reporting records (weekly / date range) and calendar-month figures — scope manhours:read" },
+    { "name": "contracts", "description": "Project / contract references — scope contracts:read" },
+    { "name": "personnel", "description": "Manpower Pool position, location and assignment-based availability — scope personnel:read" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["health"], "summary": "Check credentials and API capabilities",
+        "description": "Any valid service client (no specific scope). Reports the caller's client id and scopes, and fixed capability flags.",
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HealthEnvelope" },
+            "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a60", "generatedAt": "2026-11-16T07:40:00.000Z",
+              "data": { "status": "ok", "client": "hse-ms-test", "scopes": ["manhours:read", "contracts:read", "personnel:read"],
+                "capabilities": { "permanentRecordIds": true, "recordVersioning": "unsupported", "cutover": "not-configured", "categoryMapping": "not-approved" } } } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" }, "429": { "$ref": "#/components/responses/RateLimited" }, "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/manhours": {
+      "get": {
+        "tags": ["manhours"], "summary": "List manhour reporting records",
+        "description": "Scope: manhours:read. Weekly / date-range records exactly as reported in Project Hub, with review flags and verification status. Ordered by period end, then project id, then legacy id. Purchase orders are not returned (commercial reference, not approved).",
+        "parameters": [
+          { "$ref": "#/components/parameters/project" },
+          { "name": "reference", "in": "query", "schema": { "type": "string", "maxLength": 60 }, "description": "Project Hub project / contract code (CTR), case-insensitive exact match" },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Period end on or after (YYYY-MM-DD)" },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Period end on or before (YYYY-MM-DD); must not be before from" },
+          { "name": "month", "in": "query", "schema": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" }, "description": "Records whose period touches this month (YYYY-MM)" },
+          { "name": "verification", "in": "query", "schema": { "$ref": "#/components/schemas/VerificationStatus" } },
+          { "name": "review", "in": "query", "schema": { "type": "string", "enum": ["ok", "needs-review"] } },
+          { "name": "identifier", "in": "query", "schema": { "type": "string", "enum": ["permanent", "legacy-only", "none"] } },
+          { "$ref": "#/components/parameters/limit" }, { "$ref": "#/components/parameters/cursor" }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/EnvelopeBase" }, { "type": "object", "properties": {
+            "data": { "type": "array", "items": { "$ref": "#/components/schemas/ManhourRecord" } }, "page": { "$ref": "#/components/schemas/Page" },
+            "meta": { "type": "object", "properties": { "categorySystem": { "type": "string", "enum": ["project-hub"] }, "categoryMapping": { "type": "string", "enum": ["not-approved"] } } } } }] },
+            "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a61", "generatedAt": "2026-11-16T07:40:00.000Z",
+              "page": { "limit": 50, "returned": 1, "total": 1, "nextCursor": null }, "meta": { "categorySystem": "project-hub", "categoryMapping": "not-approved" },
+              "data": [{ "id": "0b7e9a52-4c1d-4e8f-a3b2-9c8d7e6f5a41", "legacyId": "MHR-00001", "identifierStatus": "permanent", "project": { "id": 901, "code": "P99901", "kind": "Project", "found": true },
+                "period": { "start": "2026-10-05", "end": "2026-10-11" }, "categorySystem": "project-hub", "hours": { "lenog": 420, "subcontractor": 180, "total": 600 },
+                "headcount": 10, "daily": { "present": false }, "verification": { "status": "Verified", "on": "2026-11-01" }, "review": { "status": "ok", "codes": [] },
+                "pendingDeletion": false, "reportedOn": "2026-10-11", "version": { "register": 14, "record": null, "recordVersioning": "unsupported" },
+                "lastModified": { "register": "2026-11-15T09:12:00.000Z", "record": null }, "source": "lenog-project-hub" }] } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" }, "409": { "$ref": "#/components/responses/CursorStale" },
+          "429": { "$ref": "#/components/responses/RateLimited" }, "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/manhours/monthly": {
+      "get": {
+        "tags": ["manhours"], "summary": "Calendar-month manhours with completeness status (for the HSE MS Monthly Grid)",
+        "description": "Scope: manhours:read. One cell per project × month (every requested month is present for each project in scope, so 'no data' is explicit). Ordered by project id, then month.\n\nCALCULATION. A record counts in a month only when it can be placed: its whole period lies in one month, or it is a cross-month period WITH actual daily allocations (only the allocated days count in each month). Verified and unverified figures are always kept in separate blocks.\n\nNEVER PRORATED. A record that cannot be placed — a cross-month period without daily allocations (CROSS_MONTH_NO_DAILY), a missing start date (START_MISSING), a duplicate or overlapping period — is listed with its FULL hours under 'unresolved' in every month it may belong to, and that cell's status becomes 'incomplete'. A record with no valid end date cannot be placed in any month and is listed in meta.unplacedRecords.\n\nSTATUS (completeness / verification). verified: every contributing record is Verified and nothing is unresolved (the only status with final=true). provisional: includes unverified records, nothing unresolved. incomplete: some hours could not be placed (see unresolved). history-only: a stored Project Hub monthly total exists but no reporting records. no-data: no records and no stored total. reportedZero=true marks a month where records exist and total 0 (distinct from no-data).\n\nhubStoredMonthlyTotal is Project Hub's existing stored monthly figure (end-date rule), shown for transparency and never changed; consistency compares it with the records' end-date total. Historical HSE MS figures are not read or changed. Cutover is not configured. Timezone: Asia/Kuching.",
+        "parameters": [
+          { "name": "year", "in": "query", "required": true, "schema": { "type": "integer", "minimum": 2000, "maximum": 2100 } },
+          { "name": "month", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 12 }, "description": "Omit for all 12 months" },
+          { "$ref": "#/components/parameters/project" },
+          { "name": "category", "in": "query", "schema": { "type": "string", "enum": ["all", "lenog", "subcontractor"], "default": "all" }, "description": "Project Hub categories only (no HSE MS mapping); the other category is returned as null" },
+          { "name": "verification", "in": "query", "schema": { "type": "string", "enum": ["all", "verified", "unverified"], "default": "all" }, "description": "Hides the other block (null); never changes the cell status" },
+          { "$ref": "#/components/parameters/limit" }, { "$ref": "#/components/parameters/cursor" }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/EnvelopeBase" }, { "type": "object", "properties": {
+            "data": { "type": "array", "items": { "$ref": "#/components/schemas/MonthlyCell" } }, "page": { "$ref": "#/components/schemas/Page" },
+            "meta": { "type": "object", "properties": {
+              "query": { "type": "object", "properties": { "year": { "type": "integer" }, "month": { "type": "integer", "nullable": true }, "project": { "type": "integer", "nullable": true },
+                "category": { "type": "string" }, "verification": { "type": "string" } } },
+              "categorySystem": { "type": "string", "enum": ["project-hub"] }, "categoryMapping": { "type": "string", "enum": ["not-approved"] },
+              "cutover": { "type": "object", "properties": { "status": { "type": "string", "enum": ["not-configured"] } } },
+              "unplacedRecords": { "type": "array", "items": { "$ref": "#/components/schemas/UnresolvedContribution" } },
+              "timezone": { "type": "string", "enum": ["Asia/Kuching"] },
+              "statusLegend": { "type": "object", "additionalProperties": { "type": "string" } } } } } }] },
+            "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a62", "generatedAt": "2026-11-16T07:40:00.000Z",
+              "page": { "limit": 50, "returned": 1, "total": 1, "nextCursor": null },
+              "meta": { "query": { "year": 2026, "month": 10, "project": 901, "category": "all", "verification": "all" }, "categorySystem": "project-hub", "categoryMapping": "not-approved",
+                "cutover": { "status": "not-configured" }, "unplacedRecords": [], "timezone": "Asia/Kuching",
+                "statusLegend": { "verified": "all contributing records verified, nothing unresolved", "provisional": "includes unverified records, nothing unresolved",
+                  "incomplete": "some hours could not be placed in a month (see unresolved)", "history-only": "a stored Hub monthly total exists but no reporting records",
+                  "no-data": "no reporting records and no stored total" } },
+              "data": [{ "project": { "id": 901, "code": "P99901", "kind": "Project", "found": true }, "month": "2026-10", "status": "incomplete", "final": false, "categorySystem": "project-hub",
+                "verified": { "lenog": 420, "subcontractor": 180, "total": 600, "records": 1 }, "unverified": { "lenog": 400, "subcontractor": 200, "total": 600, "records": 1 },
+                "reportedZero": false,
+                "unresolved": [{ "id": "6d1f0c7e-2b8a-4c3e-9f10-7a2b3c4d5e6f", "legacyId": "MHR-00003", "reasons": ["CROSS_MONTH_NO_DAILY"], "period": { "start": "2026-09-28", "end": "2026-10-04" },
+                  "hours": { "lenog": 350, "subcontractor": 0 }, "verification": "Unverified", "possibleMonths": ["2026-09", "2026-10"] }],
+                "hubStoredMonthlyTotal": 1550, "consistency": { "recordsEndDateTotal": 1550, "hubStoredMonthlyTotal": 1550, "differs": false } }] } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" }, "409": { "$ref": "#/components/responses/CursorStale" },
+          "429": { "$ref": "#/components/responses/RateLimited" }, "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/manhours/{id}": {
+      "get": {
+        "tags": ["manhours"], "summary": "One manhour record by permanent id",
+        "description": "Scope: manhours:read. Addressed by the permanent server-issued UUID only; records without one (identifierStatus legacy-only / none) are reachable through the list. meta.sharedByIdenticalRecords > 1 means exact duplicate records (same id and period) share this key.",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/EnvelopeBase" }, { "type": "object", "properties": {
+            "data": { "$ref": "#/components/schemas/ManhourRecord" }, "meta": { "type": "object", "properties": { "sharedByIdenticalRecords": { "type": "integer", "minimum": 1 } } } } }] },
+            "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a63", "generatedAt": "2026-11-16T07:40:00.000Z", "meta": { "sharedByIdenticalRecords": 1 },
+              "data": { "id": "0b7e9a52-4c1d-4e8f-a3b2-9c8d7e6f5a41", "legacyId": "MHR-00001", "identifierStatus": "permanent", "project": { "id": 901, "code": "P99901", "kind": "Project", "found": true },
+                "period": { "start": "2026-10-05", "end": "2026-10-11" }, "categorySystem": "project-hub", "hours": { "lenog": 420, "subcontractor": 180, "total": 600 },
+                "headcount": 10, "daily": { "present": false }, "verification": { "status": "Verified", "on": "2026-11-01" }, "review": { "status": "ok", "codes": [] },
+                "pendingDeletion": false, "reportedOn": "2026-10-11", "version": { "register": 14, "record": null, "recordVersioning": "unsupported" },
+                "lastModified": { "register": "2026-11-15T09:12:00.000Z", "record": null }, "source": "lenog-project-hub" } } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }, "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "429": { "$ref": "#/components/responses/RateLimited" }, "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/contracts": {
+      "get": {
+        "tags": ["contracts"], "summary": "Project / contract references (approved fields only)",
+        "description": "Scope: contracts:read. Project Hub references only, with exactly the approved fields: id, reference (CTR / contract code, null where none), name, site, status. Ordered by id. NOT returned (not approved): PO / LOA numbers, contract values, budgets, pricing, client, commercial references, phase, dates, region, project/contract kind, cross-system (ODOS) identifiers. No matching with ODOS or HSE MS contracts.",
+        "parameters": [
+          { "name": "reference", "in": "query", "schema": { "type": "string", "maxLength": 60 }, "description": "Project Hub code / CTR number (case-insensitive exact)" },
+          { "name": "status", "in": "query", "schema": { "type": "string", "maxLength": 60 }, "description": "Project Hub status (exact)" },
+          { "$ref": "#/components/parameters/limit" }, { "$ref": "#/components/parameters/cursor" }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/EnvelopeBase" }, { "type": "object", "properties": {
+            "data": { "type": "array", "items": { "$ref": "#/components/schemas/Contract" } }, "page": { "$ref": "#/components/schemas/Page" },
+            "meta": { "type": "object", "properties": { "fields": { "type": "string", "enum": ["allowlisted"] }, "crossSystemMapping": { "type": "string", "enum": ["not-approved"] } } } } }] },
+            "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a64", "generatedAt": "2026-11-16T07:40:00.000Z",
+              "page": { "limit": 50, "returned": 1, "total": 1, "nextCursor": null }, "meta": { "fields": "allowlisted", "crossSystemMapping": "not-approved" },
+              "data": [{ "id": 902, "reference": "C99-902", "name": "SYNTHETIC CONTRACT", "site": "Yard", "status": "active", "source": "lenog-project-hub" }] } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" }, "409": { "$ref": "#/components/responses/CursorStale" },
+          "429": { "$ref": "#/components/responses/RateLimited" }, "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/personnel": {
+      "get": {
+        "tags": ["personnel"], "summary": "Manpower Pool — position, location, assignment-based availability (allowlisted)",
+        "description": "Scope: personnel:read (name only with personnel:identity). Ordered by pool id.\n\nAVAILABILITY is derived ONLY from Project Hub's stored assignment records (Readiness and Allocation), using the Manpower Pool page's assignment rule. It is a separate attribute from blacklist / eligibility status, which is never read, never returned and cannot be inferred: a person's output does not change with their blacklist status. 'available' therefore means 'no current or planned assignment recorded' — it is NOT a statement of eligibility or deployability. Statuses: available | on-project (in the current issued or draft Allocation) | named-in-readiness | unknown (an assignment record names the person but its project or Readiness entry no longer exists).\n\nNEVER RETURNED: I/C (NRIC), phone, private contact, evaluations, blacklist / watchlist status, reason or approver, remarks, approvals, documents / competencies, site history, record source. No matching with HSE MS personnel.",
+        "parameters": [
+          { "name": "availability", "in": "query", "schema": { "$ref": "#/components/schemas/AvailabilityStatus" } },
+          { "name": "position", "in": "query", "schema": { "type": "string", "maxLength": 60 }, "description": "Case-insensitive exact" },
+          { "name": "location", "in": "query", "schema": { "type": "string", "maxLength": 60 }, "description": "Case-insensitive exact" },
+          { "name": "classification", "in": "query", "schema": { "type": "string", "maxLength": 60 }, "description": "Project Hub classification value, case-insensitive exact" },
+          { "name": "project", "in": "query", "schema": { "type": "string", "maxLength": 60 }, "description": "Project Hub project code the person is on / named for" },
+          { "$ref": "#/components/parameters/limit" }, { "$ref": "#/components/parameters/cursor" }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/EnvelopeBase" }, { "type": "object", "properties": {
+            "data": { "type": "array", "items": { "$ref": "#/components/schemas/Person" } }, "page": { "$ref": "#/components/schemas/Page" },
+            "meta": { "$ref": "#/components/schemas/PersonnelMeta" } } }] },
+            "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a65", "generatedAt": "2026-11-16T07:40:00.000Z",
+              "page": { "limit": 50, "returned": 1, "total": 1, "nextCursor": null },
+              "meta": { "fields": "allowlisted", "identityIncluded": false, "matching": "no cross-system matching", "availabilityBasis": "assignments-only", "eligibilityIncluded": false },
+              "data": [{ "id": "MP-0003", "idStability": "pool-id", "position": "Fitter", "classification": { "value": "Direct", "system": "project-hub" }, "location": "Labuan",
+                "availability": { "status": "named-in-readiness", "projects": ["P99901"], "asOf": "2026-11-16", "basis": "project-hub-assignments" },
+                "personnelStatus": { "value": null, "supported": false }, "source": "lenog-project-hub" }] } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "405": { "$ref": "#/components/responses/MethodNotAllowed" }, "409": { "$ref": "#/components/responses/CursorStale" },
+          "429": { "$ref": "#/components/responses/RateLimited" }, "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/personnel/{id}": {
+      "get": {
+        "tags": ["personnel"], "summary": "One person by Project Hub pool id",
+        "description": "Scope: personnel:read (+ personnel:identity for name). Same fields and availability rule as /personnel.",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^MP-\\d{1,8}$" } }],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/EnvelopeBase" }, { "type": "object", "properties": {
+            "data": { "$ref": "#/components/schemas/Person" }, "meta": { "$ref": "#/components/schemas/PersonnelMeta" } } }] },
+            "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a6a", "generatedAt": "2026-11-16T07:40:00.000Z",
+              "meta": { "identityIncluded": true, "availabilityBasis": "assignments-only", "eligibilityIncluded": false },
+              "data": { "id": "MP-0001", "idStability": "pool-id", "position": "Fitter", "classification": { "value": "Direct", "system": "project-hub" }, "location": "Labuan",
+                "availability": { "status": "on-project", "projects": ["P99901"], "asOf": "2026-11-16", "basis": "project-hub-assignments" },
+                "personnelStatus": { "value": null, "supported": false }, "source": "lenog-project-hub", "name": "SYNTHETIC PERSON 1" } } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }, "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+          "429": { "$ref": "#/components/responses/RateLimited" }, "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "serviceBearer": { "type": "http", "scheme": "bearer", "description": "Header: Authorization: Bearer <token>. One token per service client, ≥ 32 characters from a cryptographic generator (base64url). Project Hub stores only its SHA-256 (HUB_INTEGRATION_CLIENTS, server environment); comparison is constant-time. Clients may carry an expiry and can be disabled. Scopes: manhours:read, contracts:read, personnel:read, personnel:identity. Missing credentials → 401 auth_required; unknown / malformed / expired / disabled → 401 invalid_credentials (no detail which); missing scope → 403 insufficient_scope." }
+    },
+    "parameters": {
+      "project": { "name": "project", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 999999 }, "description": "Project Hub project id" },
+      "limit": { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }, "description": "Page size" },
+      "cursor": { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Opaque; from page.nextCursor. Bound to the data version: if the data changed, 409 cursor_stale — restart without a cursor." }
+    },
+    "headers": {
+      "RetryAfter": { "schema": { "type": "integer" }, "description": "Seconds until the rate-limit window resets" },
+      "WWWAuthenticate": { "schema": { "type": "string", "example": "Bearer realm=\"project-hub-integration\"" } }
+    },
+    "responses": {
+      "BadRequest": { "description": "unknown_parameter | invalid_parameter | missing_parameter | invalid_cursor | invalid_identifier", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" },
+        "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a66", "error": { "code": "invalid_parameter", "message": "limit must be between 1 and 200" } } } } },
+      "Unauthorized": { "description": "auth_required | invalid_credentials", "headers": { "WWW-Authenticate": { "$ref": "#/components/headers/WWWAuthenticate" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" },
+        "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a67", "error": { "code": "invalid_credentials", "message": "The service credentials are not valid" } } } } },
+      "Forbidden": { "description": "insufficient_scope", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" },
+        "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a68", "error": { "code": "insufficient_scope", "message": "These credentials do not permit this request" } } } } },
+      "NotFound": { "description": "not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" },
+        "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a69", "error": { "code": "not_found", "message": "No record with this id" } } } } },
+      "MethodNotAllowed": { "description": "method_not_allowed — the API is read-only (GET / HEAD only). Returned after authentication.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" },
+        "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a6b", "error": { "code": "method_not_allowed", "message": "This API is read-only" } } } } },
+      "CursorStale": { "description": "cursor_stale — the data changed since the cursor was issued; restart pagination", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" },
+        "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a6c", "error": { "code": "cursor_stale", "message": "The data changed since this cursor was issued; start again without a cursor" } } } } },
+      "RateLimited": { "description": "rate_limited", "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" },
+        "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a6d", "error": { "code": "rate_limited", "message": "Too many requests; retry later" } } } } },
+      "InternalError": { "description": "internal_error — no detail is returned or logged beyond the request id", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" },
+        "example": { "apiVersion": "1", "source": { "system": "lenog-project-hub" }, "requestId": "3f9a1c2e7b4d5a6e", "error": { "code": "internal_error", "message": "The request could not be completed" } } } } }
+    },
+    "schemas": {
+      "EnvelopeBase": { "type": "object", "required": ["apiVersion", "source", "requestId", "generatedAt", "data"], "properties": {
+        "apiVersion": { "type": "string", "enum": ["1"] }, "source": { "type": "object", "properties": { "system": { "type": "string", "enum": ["lenog-project-hub"] } } },
+        "requestId": { "type": "string", "description": "16 hex characters; equals the X-Request-Id header" }, "generatedAt": { "type": "string", "format": "date-time" }, "meta": { "type": "object" } } },
+      "HealthEnvelope": { "allOf": [{ "$ref": "#/components/schemas/EnvelopeBase" }, { "type": "object", "properties": { "data": { "type": "object", "properties": {
+        "status": { "type": "string", "enum": ["ok"] }, "client": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" } },
+        "capabilities": { "type": "object", "properties": {
+          "permanentRecordIds": { "type": "boolean", "description": "true once the server-only key map exists" },
+          "recordVersioning": { "type": "string", "enum": ["unsupported"] }, "cutover": { "type": "string", "enum": ["not-configured"] },
+          "categoryMapping": { "type": "string", "enum": ["not-approved"] } } } } } } }] },
+      "Page": { "type": "object", "required": ["limit", "returned", "total", "nextCursor"], "properties": { "limit": { "type": "integer" }, "returned": { "type": "integer" }, "total": { "type": "integer" },
+        "nextCursor": { "type": "string", "nullable": true, "description": "null on the last page" } } },
+      "Error": { "type": "object", "required": ["apiVersion", "error"], "properties": { "apiVersion": { "type": "string" }, "source": { "type": "object" }, "requestId": { "type": "string", "nullable": true },
+        "error": { "type": "object", "required": ["code", "message"], "properties": { "code": { "type": "string", "enum": ["auth_required", "invalid_credentials", "insufficient_scope", "rate_limited", "method_not_allowed",
+          "unknown_parameter", "invalid_parameter", "missing_parameter", "invalid_cursor", "cursor_stale", "invalid_identifier", "not_found", "internal_error"] }, "message": { "type": "string" } } } } },
+      "VerificationStatus": { "type": "string", "enum": ["Unverified", "Pending Verification", "Verified", "Requires Review"] },
+      "AvailabilityStatus": { "type": "string", "enum": ["available", "on-project", "named-in-readiness", "unknown"],
+        "description": "Assignment-based only. available = no current or planned assignment recorded (not an eligibility statement); on-project = in the project's current issued or draft Allocation; named-in-readiness = on a project's Readiness list; unknown = an assignment record names the person but cannot be resolved." },
+      "ProjectRef": { "type": "object", "properties": { "id": { "nullable": true, "description": "Project Hub project id" }, "code": { "type": "string", "nullable": true, "description": "CTR / contract code" },
+        "kind": { "type": "string", "nullable": true, "enum": ["Project", "Contract", null] }, "found": { "type": "boolean", "description": "false if the record names a project that no longer exists" } } },
+      "Hours": { "type": "object", "properties": { "lenog": { "type": "number", "nullable": true }, "subcontractor": { "type": "number", "nullable": true }, "total": { "type": "number", "nullable": true } } },
+      "ManhourRecord": { "type": "object",
+        "x-never-returned": ["purchase order", "remarks", "reporter / verifier names", "any other record field not listed here"],
+        "properties": {
+        "id": { "type": "string", "format": "uuid", "nullable": true, "description": "Permanent server-issued id; null until keyed (see identifierStatus)" },
+        "legacyId": { "type": "string", "nullable": true, "description": "Project Hub page id (MHR-#####), when present" },
+        "identifierStatus": { "type": "string", "enum": ["permanent", "legacy-only", "none"], "description": "legacy-only: has a page id but no permanent id yet (before the approved backfill)" },
+        "project": { "$ref": "#/components/schemas/ProjectRef" },
+        "period": { "type": "object", "properties": { "start": { "type": "string", "format": "date", "nullable": true }, "end": { "type": "string", "format": "date", "nullable": true } } },
+        "categorySystem": { "type": "string", "enum": ["project-hub"] }, "hours": { "$ref": "#/components/schemas/Hours" }, "headcount": { "type": "number", "nullable": true },
+        "daily": { "type": "object", "description": "Actual daily allocation, when recorded", "properties": { "present": { "type": "boolean" }, "days": { "type": "integer" }, "valid": { "type": "boolean" },
+          "months": { "type": "object", "nullable": true, "additionalProperties": { "$ref": "#/components/schemas/Hours" } } } },
+        "verification": { "type": "object", "properties": { "status": { "$ref": "#/components/schemas/VerificationStatus" }, "on": { "type": "string", "format": "date", "nullable": true } } },
+        "review": { "type": "object", "properties": { "status": { "type": "string", "enum": ["ok", "needs-review"] },
+          "codes": { "type": "array", "items": { "type": "string" }, "description": "Project Hub check codes, e.g. CROSS_MONTH_NO_DAILY, START_MISSING, END_INVALID, DUP_PERIOD" } } },
+        "pendingDeletion": { "type": "boolean" }, "reportedOn": { "type": "string", "format": "date", "nullable": true },
+        "version": { "type": "object", "properties": { "register": { "type": "integer", "nullable": true }, "record": { "nullable": true, "description": "always null (unsupported)" }, "recordVersioning": { "type": "string", "enum": ["unsupported"] } } },
+        "lastModified": { "type": "object", "properties": { "register": { "type": "string", "format": "date-time", "nullable": true }, "record": { "nullable": true, "description": "always null (unsupported)" } } },
+        "source": { "type": "string", "enum": ["lenog-project-hub"] } } },
+      "MonthBlock": { "type": "object", "nullable": true, "description": "null when hidden by the verification filter", "properties": { "lenog": { "type": "number", "nullable": true }, "subcontractor": { "type": "number", "nullable": true },
+        "total": { "type": "number" }, "records": { "type": "integer" } } },
+      "UnresolvedContribution": { "type": "object", "description": "A record whose hours could not be placed in a month. Hours are the record's FULL hours, never split.", "properties": {
+        "id": { "type": "string", "nullable": true }, "legacyId": { "type": "string", "nullable": true },
+        "reasons": { "type": "array", "items": { "type": "string" } }, "period": { "type": "object", "properties": { "start": { "type": "string", "nullable": true }, "end": { "type": "string", "nullable": true } } },
+        "hours": { "type": "object", "properties": { "lenog": { "type": "number", "nullable": true }, "subcontractor": { "type": "number", "nullable": true } } },
+        "verification": { "$ref": "#/components/schemas/VerificationStatus" },
+        "possibleMonths": { "type": "array", "items": { "type": "string" } } } },
+      "MonthlyCell": { "type": "object", "properties": {
+        "project": { "$ref": "#/components/schemas/ProjectRef" }, "month": { "type": "string", "example": "2026-10" },
+        "status": { "type": "string", "enum": ["verified", "provisional", "incomplete", "history-only", "no-data"] }, "final": { "type": "boolean", "description": "true only when status is 'verified'" },
+        "categorySystem": { "type": "string", "enum": ["project-hub"] }, "verified": { "$ref": "#/components/schemas/MonthBlock" }, "unverified": { "$ref": "#/components/schemas/MonthBlock" },
+        "reportedZero": { "type": "boolean", "description": "records exist and total 0 — distinct from no-data" },
+        "unresolved": { "type": "array", "items": { "$ref": "#/components/schemas/UnresolvedContribution" } },
+        "hubStoredMonthlyTotal": { "type": "number", "nullable": true, "description": "Project Hub's existing stored figure (end-date rule); never changed" },
+        "consistency": { "type": "object", "properties": { "recordsEndDateTotal": { "type": "number" }, "hubStoredMonthlyTotal": { "type": "number", "nullable": true }, "differs": { "type": "boolean" } } } } },
+      "Contract": { "type": "object", "required": ["id", "reference", "name", "site", "status", "source"],
+        "x-never-returned": ["PO / LOA", "contract value", "budget", "pricing", "client", "commercial references", "phase", "start / end dates", "region", "kind", "ODOS id"],
+        "properties": {
+        "id": { "description": "Project Hub project / contract id" },
+        "reference": { "type": "string", "nullable": true, "description": "CTR / contract code; null where none is recorded" },
+        "name": { "type": "string", "nullable": true }, "site": { "type": "string", "nullable": true }, "status": { "type": "string", "nullable": true },
+        "source": { "type": "string", "enum": ["lenog-project-hub"] } } },
+      "Person": { "type": "object",
+        "x-never-returned": ["I/C (NRIC)", "phone / private contact", "evaluations", "blacklist / watchlist status, reason or approver", "remarks", "approvals", "documents / competencies", "site history", "record source"],
+        "properties": {
+        "id": { "type": "string", "description": "Project Hub pool id (MP-####); not yet a permanent UUID" }, "idStability": { "type": "string", "enum": ["pool-id"] },
+        "name": { "type": "string", "description": "Only with personnel:identity" },
+        "position": { "type": "string", "nullable": true }, "classification": { "type": "object", "properties": { "value": { "type": "string", "nullable": true }, "system": { "type": "string", "enum": ["project-hub"] } } },
+        "location": { "type": "string", "nullable": true },
+        "availability": { "type": "object", "properties": { "status": { "$ref": "#/components/schemas/AvailabilityStatus" },
+          "projects": { "type": "array", "items": { "type": "string" }, "description": "Project codes for on-project / named-in-readiness; empty otherwise" },
+          "asOf": { "type": "string", "format": "date" }, "basis": { "type": "string", "enum": ["project-hub-assignments"] } } },
+        "personnelStatus": { "type": "object", "description": "Not held by Project Hub", "properties": { "value": { "nullable": true }, "supported": { "type": "boolean", "enum": [false] } } },
+        "source": { "type": "string", "enum": ["lenog-project-hub"] } } },
+      "PersonnelMeta": { "type": "object", "properties": { "fields": { "type": "string", "enum": ["allowlisted"] }, "identityIncluded": { "type": "boolean" },
+        "matching": { "type": "string" }, "availabilityBasis": { "type": "string", "enum": ["assignments-only"] }, "eligibilityIncluded": { "type": "boolean", "enum": [false] } } }
+    }
+  }
+}
