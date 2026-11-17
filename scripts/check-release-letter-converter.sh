@@ -19,3 +19,4 @@ for release_font_style in Regular Bold Italic 'Bold Italic'; do
   fi
 done
 echo 'Release Letter converter and Times New Roman checks passed.'
+bash "$(dirname -- "${BASH_SOURCE[0]}")/smoke-test-release-letter-converter.sh"
