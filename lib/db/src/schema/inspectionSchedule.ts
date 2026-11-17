@@ -65,6 +65,8 @@ export const inspectionScheduleTable = pgTable("inspection_schedule", {
    * and additive — every other inspection type simply leaves them empty.
    */
   inspectionTime: text("inspection_time"),
+  /** Site Inspection project/activity title; historical records remain NULL. */
+  projectTitle: text("project_title"),
   ledBy: text("led_by"),
   /**
    * The area of the site, printed above Location on LENOG-ISO-HSE-F28. A

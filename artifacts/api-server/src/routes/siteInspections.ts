@@ -53,6 +53,7 @@ const router: IRouter = Router();
 router.use("/hse/inspections", requireOperationOrSuperAdmin);
 
 const siteFormSchema = z.object({
+  projectTitle: z.string().trim().min(1, "Project Title is required"),
   inspectionDate: z.string().min(1),
   inspectionTime: z.string().optional().nullable(),
   location: z.string().optional().nullable(),
@@ -105,6 +106,7 @@ router.post("/hse/inspections/site", async (req, res): Promise<void> => {
     contractId: null,
     inspectionDate: form.inspectionDate,
     inspectionTime: form.inspectionTime ?? null,
+    projectTitle: form.projectTitle,
     inspectionType: "Site Inspection",
     type: "routine",
     workActivity: "Site Inspection",

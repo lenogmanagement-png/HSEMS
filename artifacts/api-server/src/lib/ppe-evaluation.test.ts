@@ -47,7 +47,7 @@ test("actual PPE API saves versioned findings/results, preserves history, and fe
       CREATE TABLE inspection_schedule (
         id serial PRIMARY KEY,contract_id integer,inspection_date date NOT NULL,type text NOT NULL DEFAULT 'routine',
         inspection_type text,work_activity text NOT NULL,location text,sub_location text,inspected_by text,
-        inspection_time text,led_by text,area text,prepared_by text,ref_no text,finding text NOT NULL,result text NOT NULL,
+        inspection_time text,project_title text,led_by text,area text,prepared_by text,ref_no text,finding text NOT NULL,result text NOT NULL,
         corrective_action_immediate text,corrective_action_due_date date,preventive_action text,preventive_action_due_date date,
         case_status text,case_closed_at timestamptz,location_id integer,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
       CREATE TABLE ppe_inspection_manpower (id serial PRIMARY KEY,inspection_id integer REFERENCES inspection_schedule(id),

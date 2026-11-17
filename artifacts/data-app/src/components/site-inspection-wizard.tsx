@@ -111,6 +111,7 @@ export function SiteInspectionWizard({
 
   const [step, setStep] = useState(0); // 0 details, 1 checklist, 2 findings
   const [details, setDetails] = useState({
+    projectTitle: "",
     inspectionDate: "",
     inspectionTime: "",
     location: "",
@@ -123,7 +124,7 @@ export function SiteInspectionWizard({
 
   function reset() {
     setStep(0);
-    setDetails({ inspectionDate: "", inspectionTime: "", location: "", ledBy: "", preparedBy: "" });
+    setDetails({ projectTitle: "", inspectionDate: "", inspectionTime: "", location: "", ledBy: "", preparedBy: "" });
     setAnswers(blankAnswers());
     setFindings([]);
   }
@@ -168,6 +169,7 @@ export function SiteInspectionWizard({
   const submit = useMutation({
     mutationFn: async () => {
       const created = await createSiteInspection({
+        projectTitle: details.projectTitle.trim(),
         inspectionDate: details.inspectionDate,
         inspectionTime: details.inspectionTime.trim() || null,
         location: details.location.trim() || null,
@@ -234,6 +236,11 @@ export function SiteInspectionWizard({
   });
 
   function completeForm() {
+    if (!details.projectTitle.trim()) {
+      toast({ title: "Enter the Project Title", variant: "destructive" });
+      setStep(0);
+      return;
+    }
     const blank = findings.findIndex((f) => !f.finding.trim());
     if (blank >= 0) {
       toast({
@@ -309,6 +316,12 @@ export function SiteInspectionWizard({
                   value={details.ledBy}
                   onChange={(e) => setDetails((d) => ({ ...d, ledBy: e.target.value }))}
                 />
+              </div>
+              <div className="space-y-1.5 col-span-2">
+                <Label htmlFor="si-project-title">Project Title <span aria-hidden="true">*</span></Label>
+                <Input id="si-project-title" required value={details.projectTitle}
+                  placeholder="e.g. To perform site survey and measurement activity."
+                  onChange={(e) => setDetails((d) => ({ ...d, projectTitle: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="si-preparedby">Prepared by</Label>
@@ -526,6 +539,10 @@ export function SiteInspectionWizard({
                 onClick={() => {
                   if (step === 0 && !details.inspectionDate) {
                     toast({ title: "Enter the inspection date", variant: "destructive" });
+                    return;
+                  }
+                  if (step === 0 && !details.projectTitle.trim()) {
+                    toast({ title: "Enter the Project Title", variant: "destructive" });
                     return;
                   }
                   setStep(step + 1);

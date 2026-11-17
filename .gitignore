@@ -83,3 +83,4 @@ uploads-*/
 
 !lib/db/migrations/008_release_letter_account_linking.sql
 !lib/db/migrations/009_incident_soft_deletion.sql
+!lib/db/migrations/010_site_inspection_project_title.sql

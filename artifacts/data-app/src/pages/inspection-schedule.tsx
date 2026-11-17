@@ -72,6 +72,7 @@ const formSchema = z.object({
   inspectionDate: z.string().min(1, "Required"),
   inspectionType: z.string().min(1, "Required"),
   inspectionTime: z.string().optional().nullable(),
+  projectTitle: z.string().optional().nullable(),
   ledBy: z.string().optional().nullable(),
   workActivity: z.string().min(1, "Required"),
   location: z.string().optional().nullable(),
@@ -84,7 +85,9 @@ const formSchema = z.object({
   preventiveAction: z.string().optional().nullable(),
   preventiveActionDueDate: z.string().optional().nullable(),
 }).superRefine((val, ctx) => {
-  if (val.result === "fail") {
+  // Site findings already carry their own actions; metadata edits need no
+  // replacement action for the entire form (same rule as the backend schema).
+  if (val.result === "fail" && val.inspectionType !== "Site Inspection") {
     const need = (field: keyof typeof val, label: string) => {
       if (!val[field]) ctx.addIssue({ code: "custom", path: [field], message: `${label} is required` });
     };
@@ -97,7 +100,7 @@ const formSchema = z.object({
 type FormValues = z.infer<typeof formSchema>;
 
 const EMPTY_FORM: FormValues = {
-  inspectionDate: "", inspectionType: "", inspectionTime: "", ledBy: "",
+  inspectionDate: "", inspectionType: "", inspectionTime: "", projectTitle: "", ledBy: "",
   workActivity: "", location: "", subLocation: "", inspectedBy: "",
   finding: "", result: "pass",
   correctiveActionImmediate: "", correctiveActionDueDate: "", preventiveAction: "", preventiveActionDueDate: "",
@@ -108,6 +111,7 @@ function toFormValues(r: InspectionRecord): FormValues {
     inspectionDate: r.inspectionDate,
     inspectionType: r.inspectionType ?? "",
     inspectionTime: r.inspectionTime ?? "", ledBy: r.ledBy ?? "",
+    projectTitle: r.projectTitle ?? "",
     workActivity: r.workActivity,
     location: r.location ?? "", subLocation: r.subLocation ?? "",
     inspectedBy: r.inspectedBy ?? "", finding: r.finding, result: r.result,
@@ -386,6 +390,10 @@ export default function InspectionSchedulePage() {
                   <Label htmlFor="ledBy">Led by</Label>
                   <Input id="ledBy" {...register("ledBy")} />
                 </div>
+                {editing?.inspectionType === "Site Inspection" && <div className="space-y-1.5 col-span-2">
+                  <Label htmlFor="projectTitle">Project Title</Label>
+                  <Input id="projectTitle" {...register("projectTitle")} />
+                </div>}
               </div>
 
               <div className="space-y-1.5">

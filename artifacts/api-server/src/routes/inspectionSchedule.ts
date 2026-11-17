@@ -40,6 +40,7 @@ router.get("/hse/inspections", async (_req, res): Promise<void> => {
       // listed explicitly — an omitted column here reads as missing data on
       // the client even though it is stored correctly.
       inspectionTime: inspectionScheduleTable.inspectionTime,
+      projectTitle: inspectionScheduleTable.projectTitle,
       area: inspectionScheduleTable.area,
       inspectionType: inspectionScheduleTable.inspectionType,
       ledBy: inspectionScheduleTable.ledBy,
@@ -87,13 +88,19 @@ router.get("/hse/inspections/contracts", async (_req, res): Promise<void> => {
 });
 
 router.post("/hse/inspections", async (req, res): Promise<void> => {
+  if (req.body?.inspectionType === "Site Inspection" &&
+      (typeof req.body.projectTitle !== "string" || !req.body.projectTitle.trim())) {
+    res.status(400).json({ error: "Project Title is required for new Site Inspections" });
+    return;
+  }
   const parsed = insertInspectionScheduleSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
 
-  const values = parsed.data.result === "fail" ? { ...parsed.data, caseStatus: "open" as const } : parsed.data;
+  const data = { ...parsed.data, projectTitle: parsed.data.projectTitle?.trim() || null };
+  const values = data.result === "fail" ? { ...data, caseStatus: "open" as const } : data;
   const [created] = await db.insert(inspectionScheduleTable).values(values).returning();
 
   // Auto-export to Open Action Item on fail — corrective/preventive
@@ -153,6 +160,7 @@ router.patch("/hse/inspections/:id", async (req, res): Promise<void> => {
   // exports it, same as a brand-new failed inspection would.
   const values = {
     ...parsed.data,
+    projectTitle: parsed.data.projectTitle?.trim() || null,
     refNo: existing.refNo,
     caseStatus: existing.caseStatus,
     caseClosedAt: existing.caseClosedAt,

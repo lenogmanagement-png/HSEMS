@@ -73,6 +73,9 @@ export function SiteInspectionDetail({
         )}
 
         {inspection && <InspectionRecordSummary inspection={inspection} />}
+        {inspection && <div className="text-sm whitespace-pre-wrap break-words">
+          <span className="font-medium">Project Title: </span>{inspection.projectTitle?.trim() || "—"}
+        </div>}
         {isLoading && (
           <p className="text-sm text-muted-foreground py-6 text-center">Loading…</p>
         )}

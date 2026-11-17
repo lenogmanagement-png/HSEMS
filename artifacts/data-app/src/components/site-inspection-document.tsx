@@ -234,6 +234,13 @@ export function SiteInspectionDocument({
             <td style={cell}>{inspection.location ?? ""}</td>
           </tr>
           <tr>
+            <td style={{ ...label, verticalAlign: "top", height: "auto" }} colSpan={2}>Project Title:</td>
+            <td style={{ ...cell, height: "auto", fontWeight: 700, whiteSpace: "pre-wrap", overflowWrap: "anywhere", verticalAlign: "top" }} colSpan={4}
+              data-project-title>
+              {inspection.projectTitle?.trim() || "—"}
+            </td>
+          </tr>
+          <tr>
             <td style={label} colSpan={2}>
               Reference No:
             </td>

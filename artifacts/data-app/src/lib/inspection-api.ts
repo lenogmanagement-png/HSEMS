@@ -28,6 +28,7 @@ export interface InspectionRecord {
   ctrNumber: string | null;
   inspectionDate: string;
   inspectionTime: string | null;
+  projectTitle?: string | null;
   inspectionType: string | null;
   ledBy: string | null;
   preparedBy: string | null;
@@ -269,6 +270,7 @@ export interface SiteInspectionFindingRecord {
 }
 
 export type SiteFormPayload = {
+  projectTitle: string;
   inspectionDate: string;
   inspectionTime?: string | null;
   location?: string | null;

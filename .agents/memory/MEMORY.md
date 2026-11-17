@@ -1,0 +1,1 @@
+- [Publish schema safety](publish-schema-safety.md) — keep development schema aligned before publishing; startup migration history does not prove required objects still exist.
