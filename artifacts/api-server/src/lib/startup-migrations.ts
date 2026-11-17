@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking"] as const;
+export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion"] as const;
 const migrationsDirectory = existsSync(new URL("./migrations/",import.meta.url))
   ? new URL("./migrations/",import.meta.url) : new URL("../../../../lib/db/migrations/",import.meta.url);
 
@@ -35,6 +35,8 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       WHERE a.attrelid='ppe_inspection_items'::regclass AND a.attname='evaluation_version' AND NOT a.attisdropped`);
     if (!column.rows[0]?.valid) throw new Error("Incompatible PPE evaluation version column");
     const expectedTables: Record<string, Record<string,string>> = {
+      incident_register: { deleted_at: "timestamp with time zone", deleted_by: "integer" },
+      incident_deletion_audit: { id: "bigint", incident_id: "integer", reference_no: "text", deleted_at: "timestamp with time zone", user_id: "integer", username: "text", action: "text" },
       ppe_inspection_submissions: { actor_id: "integer",submission_id: "uuid",payload_hash: "text",inspection_id: "integer",created_at: "timestamp with time zone" },
       hse_release_letter_signed_revisions: { id: "integer",letter_id: "integer",revision: "integer",pdf: "bytea",sha256: "text",original_sha256: "text",authorization_reference: "text",reason: "text",signature_sha256: "text",signatory_name: "text",signatory_position: "text",created_by: "integer",created_at: "timestamp with time zone" },
       hse_release_letter_account_links: { token_hash: "text",approver_id: "integer",approver_version: "integer",requested_by: "integer",claimed_by: "integer",expires_at: "timestamp with time zone",completed_at: "timestamp with time zone",created_at: "timestamp with time zone" },
@@ -48,6 +50,8 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       }
     }
     const keys: [string,string,string[]][] = [
+      ["incident_deletion_audit","p",["id"]],
+      ["incident_deletion_audit","u",["incident_id"]],
       ["ppe_inspection_submissions","p",["actor_id","submission_id"]],
       ["hse_release_letter_signed_revisions","p",["id"]],
       ["hse_release_letter_signed_revisions","u",["letter_id","revision"]],
@@ -64,6 +68,10 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       AND tgname='release_letter_revision_immutable' AND tgenabled IN ('O','A')
       AND tgfoid='hse_release_letter_revision_immutable()'::regprocedure AND tgtype=27`);
     if (!trigger.rowCount) throw new Error("Signed revision immutability trigger is unavailable");
+    const incidentAuditTrigger = await client.query(`SELECT 1 FROM pg_trigger WHERE tgrelid='incident_deletion_audit'::regclass
+      AND tgname='incident_deletion_audit_immutable' AND tgenabled IN ('O','A')
+      AND tgfoid='incident_deletion_audit_immutable()'::regprocedure AND tgtype=58`);
+    if (!incidentAuditTrigger.rowCount) throw new Error("Incident deletion audit immutability trigger is unavailable");
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

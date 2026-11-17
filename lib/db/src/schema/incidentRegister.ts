@@ -1,4 +1,5 @@
-import { pgTable, serial, integer, text, date, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, bigserial, integer, text, date, timestamp, check } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { hseLocationsTable } from "./hseReference";
@@ -74,6 +75,8 @@ export const incidentRegisterTable = pgTable("incident_register", {
 
   status: text("status").notNull().default("open"), // "open" | "closed"
   closedAt: timestamp("closed_at", { withTimezone: true }),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  deletedBy: integer("deleted_by"),
 
   /**
 
@@ -118,6 +121,17 @@ export const INCIDENT_TYPES = [
   "security_infringement",
   "near_miss",
 ] as const;
+
+// No public mutation API; database triggers protect append-only history.
+export const incidentDeletionAuditTable = pgTable("incident_deletion_audit", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  incidentId: integer("incident_id").notNull().references(() => incidentRegisterTable.id).unique(),
+  referenceNo: text("reference_no").notNull(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull(),
+  userId: integer("user_id").notNull(),
+  username: text("username").notNull(),
+  action: text("action").notNull(),
+}, table => [check("incident_deletion_audit_action_check", sql`${table.action} = 'INCIDENT_DELETED'`)]);
 
 /**
  * The 1-5 severity scale, worst last, as printed on the incident report form.
@@ -175,6 +189,8 @@ export const insertIncidentRegisterSchema = createInsertSchema(
     id: true,
     status: true,
     closedAt: true,
+    deletedAt: true,
+    deletedBy: true,
     createdAt: true,
     updatedAt: true,
   })

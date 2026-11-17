@@ -154,13 +154,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     credentials: "include",
     headers: { "content-type": "application/json" },
     ...init,
+  }).catch((error: unknown) => {
+    if (init?.method === "DELETE") throw new IncidentRegisterApiError(0, "Network error. Refresh the register to check whether the incident was deleted before retrying.");
+    throw error;
   });
   const isJson = res.headers.get("content-type")?.includes("application/json");
   const body = isJson ? await res.json().catch(() => null) : null;
   if (!res.ok) {
     throw new IncidentRegisterApiError(
       res.status,
-      body?.error || `Request failed (${res.status})`,
+      init?.method === "DELETE" ? incidentDeletionError(res.status, !!isJson, body?.code) : body?.error || `Request failed (${res.status})`,
     );
   }
   return body as T;
@@ -188,3 +191,26 @@ export function updateIncident(
 }
 
 export { IncidentRegisterApiError };
+
+function incidentDeletionError(status: number, isJson: boolean, code?: string): string {
+  if (status === 400) return code === "INVALID_INCIDENT_CONFIRMATION"
+    ? "Confirm the warning and type the exact incident reference."
+    : "Invalid deletion request. Refresh the register and select the incident again.";
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 403) return "You are not authorized to delete incidents.";
+  if (status === 404) return isJson
+    ? "Incident record not found. Refresh the register."
+    : "Incident deletion is currently unavailable. Refresh the page and contact an administrator if this continues.";
+  if (status === 409) return "Incident already deleted or changed by another user. Refresh the register.";
+  return "Unable to delete the incident due to a server error. Refresh the register to verify its status before retrying.";
+}
+
+export async function deleteIncident(id: number, referenceNo: string) {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new IncidentRegisterApiError(400, "Invalid incident ID. Refresh the register and select the incident again.");
+  const result = await request<{ id: number; deleted: true }>(`/api/hse/incidents/${id}`, {
+    method: "DELETE",
+    body: JSON.stringify({ referenceNo, warningConfirmed: true }),
+  });
+  if (result?.id !== id || result?.deleted !== true) throw new IncidentRegisterApiError(502, "The deletion response could not be verified. Refresh the register before retrying.");
+  return result;
+}

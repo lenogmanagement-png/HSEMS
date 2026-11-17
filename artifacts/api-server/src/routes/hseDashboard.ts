@@ -332,7 +332,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
              EXTRACT(MONTH FROM i.incident_date)::int   AS month
       FROM incident_register i
       LEFT JOIN hse_locations l ON l.id = i.location_id
-      WHERE true ${yr("i", "incident_date")} ${loc("i")}
+      WHERE i.deleted_at IS NULL ${yr("i", "incident_date")} ${loc("i")}
     `),
   );
 
@@ -411,7 +411,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
     await db.execute(sql`
       SELECT EXTRACT(YEAR FROM i.incident_date)::int AS year, count(*)::int AS value
       FROM incident_register i
-      WHERE i.incident_date IS NOT NULL ${loc("i")}
+      WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${loc("i")}
       GROUP BY 1 ORDER BY 1
     `),
   );
@@ -744,7 +744,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
     await db.execute(sql`
       SELECT i.incident_type, i.incident_date
       FROM incident_register i
-      WHERE i.incident_date IS NOT NULL ${loc("i")}
+      WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${loc("i")}
     `),
   );
   const recordableSet = new Set([...recordableKeys, "fatality"]);
@@ -824,7 +824,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
              date_trunc('month', i.incident_date)                    AS sort_key,
              count(*)::int AS value
       FROM incident_register i
-      WHERE i.incident_date IS NOT NULL ${yr("i", "incident_date")} ${loc("i")}
+      WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${yr("i", "incident_date")} ${loc("i")}
       GROUP BY 1, 2 ORDER BY 2
     `),
   );
@@ -846,7 +846,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
              EXTRACT(MONTH FROM i.incident_date)::int AS month,
              count(*)::int AS value
       FROM incident_register i
-      WHERE i.incident_date IS NOT NULL ${yr("i", "incident_date")} ${loc("i")}
+      WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${yr("i", "incident_date")} ${loc("i")}
       GROUP BY 1, 2 ORDER BY 1, 2
     `),
   );
@@ -865,7 +865,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
              COALESCE(l.name, i.location, 'Unassigned') AS location_label
       FROM incident_register i
       LEFT JOIN hse_locations l ON l.id = i.location_id
-      WHERE true ${yr("i", "incident_date")} ${loc("i")}
+      WHERE i.deleted_at IS NULL ${yr("i", "incident_date")} ${loc("i")}
       ORDER BY i.incident_date DESC NULLS LAST, i.id DESC
       LIMIT 100
     `),

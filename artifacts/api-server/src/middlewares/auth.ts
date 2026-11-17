@@ -208,6 +208,19 @@ export function canDeleteHseRecord(user: PublicUser): boolean {
   return user.role === "super_admin" || user.role === "hse_super_admin";
 }
 
+// Incident deletion requires a real approved account, including in preview mode.
+export const requireIncidentDeletion: RequestHandler = (req, res, next) => {
+  if (!req.user) {
+    res.status(401).json({ code: "INCIDENT_AUTHENTICATION_REQUIRED", error: "Please sign in before deleting an incident." });
+    return;
+  }
+  if (req.user.status !== "approved" || req.user.id <= 0 || !canDeleteHseRecord(req.user)) {
+    res.status(403).json({ code: "INCIDENT_DELETION_FORBIDDEN", error: "You are not authorized to delete incidents." });
+    return;
+  }
+  next();
+};
+
 /**
  * May this user perform the super-admin-only actions *inside* Contract
  * Management?

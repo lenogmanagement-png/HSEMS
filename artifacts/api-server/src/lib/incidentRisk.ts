@@ -107,7 +107,7 @@ export async function buildIncidentRiskScorer(): Promise<
              i.location_id                            AS location_id,
              count(*)::int                            AS cases
       FROM incident_register i
-      WHERE i.incident_date IS NOT NULL
+      WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL
       GROUP BY 1, 2, 3
     `),
     db.execute(sql`

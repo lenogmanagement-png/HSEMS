@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import pg from "pg";
-import { applyStartupMigrations } from "./startup-migrations";
+import { applyStartupMigrations, startupMigrations } from "./startup-migrations";
 import { ReleaseLetterService, type ReleaseActor } from "./release-letter-service";
 import { fixtures } from "./release-letter.fixtures";
 
@@ -23,6 +23,7 @@ test("startup migrations preserve existing rows, repeat concurrently, and sessio
     await pool.query("CREATE TABLE sso_identities(user_id integer PRIMARY KEY REFERENCES users(id))");
     await pool.query("INSERT INTO sso_identities VALUES(1),(2)");
     await pool.query("CREATE TABLE inspection_schedule(id integer PRIMARY KEY)");
+    await pool.query("CREATE TABLE incident_register(id integer PRIMARY KEY)");
     await pool.query("CREATE TABLE ppe_inspection_items(id integer PRIMARY KEY,compliance text)");
     await pool.query("INSERT INTO ppe_inspection_items VALUES(1,'yes')");
     for(const name of ["001_release_letters","002_release_letter_details","003_release_letter_approvers","004_release_letter_soft_delete"])
@@ -40,7 +41,7 @@ test("startup migrations preserve existing rows, repeat concurrently, and sessio
     await applyStartupMigrations(pool);
     assert.deepEqual(await snapshots(),before);
     assert.deepEqual((await pool.query("SELECT * FROM ppe_inspection_items")).rows,[{ id: 1,compliance: "yes",evaluation_version: null }]);
-    assert.equal((await pool.query("SELECT count(*) FROM hse_application_migrations")).rows[0].count,"4");
+    assert.equal((await pool.query("SELECT count(*) FROM hse_application_migrations")).rows[0].count,String(startupMigrations.length));
     const initial=(await service.manageApprovers(administrator))[0];
     await assert.rejects(service.updateApprover(administrator,1,{ name: initial.name,position: initial.position,active: true,version: initial.version,userId: 2 }),/Unrecognized key/);
     await assert.rejects(service.linkAccount(employee,1,{ action: "self",version: 1,expectedUserId: 2 }),{ status: 403 });
@@ -92,6 +93,7 @@ test("startup migrations roll back completely on incompatible existing schema",a
   try {
     await pool.query('CREATE TABLE ppe_inspection_items(id integer PRIMARY KEY,evaluation_version text)');
     await pool.query('CREATE TABLE inspection_schedule(id integer PRIMARY KEY)');
+    await pool.query('CREATE TABLE incident_register(id integer PRIMARY KEY)');
     await pool.query('CREATE TABLE users(id integer PRIMARY KEY)');
     await pool.query('CREATE TABLE hse_release_letters(id integer PRIMARY KEY)');
     await pool.query('CREATE TABLE hse_release_letter_approvers(id integer PRIMARY KEY)');

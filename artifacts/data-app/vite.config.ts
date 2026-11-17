@@ -63,6 +63,13 @@ export default defineConfig({
     strictPort: true,
     host: "0.0.0.0",
     allowedHosts: true,
+    // Keep same-origin API calls (including DELETE and session cookies) on Express.
+    proxy: {
+      "/api": {
+        target: process.env.API_PROXY_TARGET || "http://127.0.0.1:8080",
+        changeOrigin: true,
+      },
+    },
     fs: {
       strict: true,
       // Private signing assets must also be inaccessible through Vite's /@fs route.

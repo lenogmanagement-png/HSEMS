@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "export NODE_ENV=development && pnpm run build && pnpm run start",
+    "dev": "NODE_ENV=development tsx watch src/index.ts",
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:incidents": "tsx --test src/lib/incident-deletion.test.ts src/lib/incident-deletion-client.test.ts src/lib/incident-deletion.browser.test.ts src/lib/incident-deletion.e2e.test.ts",
     "test:manpower-certificates": "tsx --test src/lib/manpower-certificates.test.ts",
     "test:manpower-certificates:browser": "tsx --test src/lib/manpower-certificates.browser.test.ts",
     "test:toolbox": "tsx --test src/lib/toolbox-attendance.test.ts",

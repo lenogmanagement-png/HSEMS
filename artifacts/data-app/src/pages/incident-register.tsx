@@ -15,6 +15,7 @@ import {
   HeartPulse,
   TriangleAlert,
   CircleDot,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { KpiRow, KpiTile } from "@/components/report-ui";
@@ -37,6 +38,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
   DialogTrigger,
 } from "@/components/ui/dialog";
@@ -59,6 +61,7 @@ import {
   listIncidents,
   createIncident,
   updateIncident,
+  deleteIncident,
   INCIDENT_TYPES,
   INCIDENT_TYPE_LABELS,
   INCIDENT_SEVERITY_SCORES,
@@ -220,6 +223,12 @@ export default function IncidentRegisterPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<IncidentRegister | null>(null);
+  const [deleting, setDeleting] = useState<IncidentRegister | null>(null);
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
+  const [deleteReference, setDeleteReference] = useState("");
+  // Matches the existing server canDeleteHseRecord policy.
+  const canDelete = user?.status === "approved" && user.id > 0 &&
+    (user.role === "hse_super_admin" || user.role === "super_admin");
 
   const { data: incidents, isLoading } = useQuery({
     queryKey: ["incident-register"],
@@ -336,6 +345,30 @@ export default function IncidentRegisterPage() {
         variant: "destructive",
       }),
   });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteIncident(deleting!.id, deleteReference),
+    onSuccess: () => {
+      setDeleting(null);
+      setDeleteReference("");
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ["hse-dashboard"] });
+      toast({ title: "Incident deleted", description: "Removed from the active register and dashboard statistics." });
+    },
+    onError: (err: unknown) => {
+      // A lost response can follow a successful commit. Reload authoritative data.
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ["hse-dashboard"] });
+      toast({ title: "Unable to delete incident", description: err instanceof Error ? err.message : "Server or network error. Refresh and try again.", variant: "destructive" });
+    },
+  });
+
+  function cancelDelete() {
+    if (deleteMutation.isPending) return;
+    setDeleting(null);
+    setDeleteReference("");
+    setDeleteStep(1);
+  }
 
   function openCreate() {
     setEditing(null);
@@ -973,6 +1006,14 @@ export default function IncidentRegisterPage() {
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
+                    {canDelete && (
+                      <Button size="icon" variant="ghost" className="text-destructive"
+                        aria-label={`Delete incident ${r.referenceNo || r.id}`}
+                        title="Delete incident"
+                        onClick={() => { setDeleting(r); setDeleteStep(1); setDeleteReference(""); }}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                     {r.status === "open" && (
                       <Button
                         size="icon"
@@ -990,6 +1031,42 @@ export default function IncidentRegisterPage() {
           </TableBody>
         </Table>
       </div>
+
+      <Dialog open={!!deleting} onOpenChange={(open) => { if (!open) cancelDelete(); }}>
+        <DialogContent onEscapeKeyDown={(event) => { if (deleteMutation.isPending) event.preventDefault(); }}
+          onInteractOutside={(event) => { if (deleteMutation.isPending) event.preventDefault(); }}>
+          <DialogHeader>
+            <DialogTitle>{deleteStep === 1 ? "Delete Incident Record?" : "Final Confirmation Required"}</DialogTitle>
+            <DialogDescription>
+              {deleteStep === 1
+                ? "Are you sure you want to delete this incident record? Please review the incident information before proceeding."
+                : "This action will remove the incident from the active register and associated dashboard statistics. Please verify the incident reference before confirming."}
+            </DialogDescription>
+          </DialogHeader>
+          {deleting && <>
+            <dl className="text-sm space-y-2">
+              <div><dt className="font-medium">Incident reference</dt><dd>{deleting.referenceNo || "No reference assigned"}</dd></div>
+              <div><dt className="font-medium">Incident date</dt><dd>{deleting.incidentDate}</dd></div>
+              <div><dt className="font-medium">Incident type</dt><dd>{INCIDENT_TYPE_LABELS[deleting.incidentType]}</dd></div>
+              {deleting.projectName && <div><dt className="font-medium">Project</dt><dd>{deleting.projectName}</dd></div>}
+            </dl>
+            {!deleting.referenceNo?.trim() && <p role="alert">Save an incident reference using Edit before deleting this record.</p>}
+            {deleteStep === 2 && <div className="space-y-2">
+              <Label htmlFor="delete-incident-reference">Type the exact incident reference number</Label>
+              <Input id="delete-incident-reference" value={deleteReference} autoComplete="off" disabled={deleteMutation.isPending}
+                onChange={(event) => setDeleteReference(event.target.value)} />
+              {deleteReference && deleteReference !== deleting.referenceNo && <p role="alert" className="text-sm text-destructive">Incident reference does not match.</p>}
+            </div>}
+          </>}
+          <DialogFooter>
+            <Button variant="outline" onClick={cancelDelete} disabled={deleteMutation.isPending}>Cancel</Button>
+            {deleteStep === 1
+              ? <Button disabled={!deleting?.referenceNo?.trim()} onClick={() => setDeleteStep(2)}>Continue</Button>
+              : <Button variant="destructive" disabled={!canDelete || deleteMutation.isPending || !deleting?.referenceNo?.trim() || deleteReference !== deleting.referenceNo}
+                  onClick={() => deleteMutation.mutate()}>{deleteMutation.isPending ? "Deleting…" : "Delete Permanently"}</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {canImportHse(user?.role) && (
         <HseImportDialog

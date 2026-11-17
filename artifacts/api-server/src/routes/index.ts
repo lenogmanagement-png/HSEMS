@@ -33,7 +33,7 @@ import hseExternalProjectsRouter from "./hseExternalProjects";
 import hseRiskRegisterRouter from "./hseRiskRegister";
 import hsePpeRouter from "./hsePpe";
 import hseDashboardRouter from "./hseDashboard";
-import { requireAuth, enforceViewOnly } from "../middlewares/auth";
+import { requireAuth, enforceViewOnly, requireIncidentDeletion } from "../middlewares/auth";
 
 const router: IRouter = Router();
 // Public — no session required. Sign-in is only through Lenog (ssoAuth).
@@ -52,6 +52,8 @@ router.use(lenogIntegrationPublicRouter);
 // an unguessable per-meeting token.
 router.use(toolboxAttendanceRouter);
 // Everything below requires an approved, authenticated user.
+// Preserve incident-specific 401/403 responses before the general login gate.
+router.delete("/hse/incidents/:id", requireIncidentDeletion);
 router.use(requireAuth);
 router.use(enforceViewOnly);
 router.use(adminUsersRouter);
