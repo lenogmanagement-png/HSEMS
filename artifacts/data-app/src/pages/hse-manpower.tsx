@@ -98,6 +98,8 @@ const ENTRY_MONITORING_CONFIG: ManpowerModuleConfig = {
 
 const SPECIFICATIONS: HseSpecification[] = ["plant_entry", "wah", "confined_space", "all"];
 
+const optionalCertificateDate = z.string().date().or(z.literal("")).optional().nullable();
+
 const formSchema = z
   .object({
     name: z.string().min(1, "Required"),
@@ -111,23 +113,11 @@ const formSchema = z
     medicalValidity: z.string().optional().nullable(),
     eVettingValidity: z.string().optional().nullable(),
     safetyBriefingValidity: z.string().optional().nullable(),
-    workLeaderValidity: z.string().optional().nullable(),
-    receivingAuthorityValidity: z.string().optional().nullable(),
-    confinedSpaceValidity: z.string().optional().nullable(),
-    wahValidity: z.string().optional().nullable(),
-    shocValidity: z.string().optional().nullable(),
-  })
-  .superRefine((val, ctx) => {
-    const need = (field: keyof typeof val, label: string) => {
-      if (!val[field]) ctx.addIssue({ code: "custom", path: [field], message: `${label} is required for this specification` });
-    };
-    if (val.specification === "wah" || val.specification === "all") need("wahValidity", "WAH validity");
-    if (val.specification === "confined_space" || val.specification === "all") need("confinedSpaceValidity", "Confined Space validity");
-    if (val.specification === "all") {
-      need("workLeaderValidity", "Work Leader validity");
-      need("receivingAuthorityValidity", "Receiving Authority validity");
-      need("shocValidity", "SHOC validity");
-    }
+    workLeaderValidity: optionalCertificateDate,
+    receivingAuthorityValidity: optionalCertificateDate,
+    confinedSpaceValidity: optionalCertificateDate,
+    wahValidity: optionalCertificateDate,
+    shocValidity: optionalCertificateDate,
   });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -259,31 +249,30 @@ type CertKey = Extract<keyof HseManpower, `${string}Validity`>;
  * Every validity date the register holds, in the order HSE reads them: the
  * five PIMS inputs first, then the five independent certificates.
  *
- * `requiredFor` marks which specifications actually oblige a certificate —
- * it mirrors the superRefine in `insertHseManpowerSchema`. The five PIMS
- * inputs have none because they are expected of everyone; a gap in any of
- * them is what makes PIMS validity "Incomplete".
+ * Independent certificate dates are optional for all specifications. The five
+ * PIMS inputs keep their existing completeness rules.
  */
-const CERT_COLUMNS: { key: CertKey; label: string; requiredFor?: HseSpecification[] }[] = [
+const CERT_COLUMNS: { key: CertKey; label: string; independent?: boolean }[] = [
   { key: "ogspValidity", label: "OGSP" },
   { key: "cidbValidity", label: "CIDB" },
   { key: "medicalValidity", label: "Medical" },
   { key: "eVettingValidity", label: "E-Vetting" },
   { key: "safetyBriefingValidity", label: "Safety Briefing" },
-  { key: "wahValidity", label: "WAH", requiredFor: ["wah", "all"] },
-  { key: "confinedSpaceValidity", label: "Confined Space", requiredFor: ["confined_space", "all"] },
-  { key: "shocValidity", label: "SHOC", requiredFor: ["all"] },
-  { key: "workLeaderValidity", label: "Work Leader", requiredFor: ["all"] },
-  { key: "receivingAuthorityValidity", label: "Receiving Authority", requiredFor: ["all"] },
+  { key: "wahValidity", label: "WAH", independent: true },
+  { key: "confinedSpaceValidity", label: "Confined Space", independent: true },
+  { key: "shocValidity", label: "SHOC", independent: true },
+  { key: "workLeaderValidity", label: "Work Leader", independent: true },
+  { key: "receivingAuthorityValidity", label: "Receiving Authority", independent: true },
 ];
 
 /**
  * One certificate date. Compact by necessity — sixteen columns share the
  * width — so the state rides on the colour of the date itself rather than a
- * badge, and a blank is only called out in red where that specification
- * actually requires the certificate.
+ * badge. Blank independent certificates stay neutral; missing PIMS inputs
+ * retain their existing warning.
  */
-function CertCell({ date, applicable }: { date: string | null; applicable: boolean }) {
+function CertCell({ date, applicable, optional = false }: { date: string | null; applicable: boolean; optional?: boolean }) {
+  if (!date && optional) return <span className="text-[10px] text-muted-foreground">Not Provided</span>;
   if (!date) {
     return applicable
       ? <span className="text-[10px] text-destructive">Missing</span>
@@ -344,12 +333,7 @@ function ContractAttachedToField({ control }: { control: ReturnType<typeof useFo
   );
 }
 
-function ManpowerFormFields({ register, watch, control, errors }: { register: ReturnType<typeof useForm<FormValues>>["register"]; watch: ReturnType<typeof useForm<FormValues>>["watch"]; control: ReturnType<typeof useForm<FormValues>>["control"]; errors: ReturnType<typeof useForm<FormValues>>["formState"]["errors"] }) {
-  const specification = watch("specification");
-  const showWah = specification === "wah" || specification === "all";
-  const showConfinedSpace = specification === "confined_space" || specification === "all";
-  const showAllExtras = specification === "all";
-
+function ManpowerFormFields({ register, control, errors }: { register: ReturnType<typeof useForm<FormValues>>["register"]; control: ReturnType<typeof useForm<FormValues>>["control"]; errors: ReturnType<typeof useForm<FormValues>>["formState"]["errors"] }) {
   const field = (label: string, name: keyof FormValues, type: "text" | "date" = "text") => (
     <div className="space-y-1.5">
       <Label htmlFor={name}>{label}</Label>
@@ -393,12 +377,13 @@ function ManpowerFormFields({ register, watch, control, errors }: { register: Re
 
       <div className="col-span-2 border-t pt-3 mt-1">
         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Independent certificates (not part of PIMS)</p>
+        <p className="text-xs text-muted-foreground">All certificate dates are optional. You can add or update them later.</p>
       </div>
-      {showAllExtras && field("Work Leader validity", "workLeaderValidity", "date")}
-      {showAllExtras && field("Receiving Authority validity", "receivingAuthorityValidity", "date")}
-      {showConfinedSpace && field("Confined Space validity", "confinedSpaceValidity", "date")}
-      {showWah && field("WAH validity", "wahValidity", "date")}
-      {showAllExtras && field("SHOC validity", "shocValidity", "date")}
+      {field("Work Leader validity", "workLeaderValidity", "date")}
+      {field("Receiving Authority validity", "receivingAuthorityValidity", "date")}
+      {field("Confined Space validity", "confinedSpaceValidity", "date")}
+      {field("WAH validity", "wahValidity", "date")}
+      {field("SHOC validity", "shocValidity", "date")}
     </div>
   );
 }
@@ -648,14 +633,11 @@ function ManpowerDashboard({ records }: { records: HseManpower[] }) {
       .sort((a, b) => b.total - a.total);
   })();
 
-  // Coverage per certificate, counted only over the people that
-  // specification actually obliges — a certificate nobody needs would
-  // otherwise read as a wall of "missing".
+  // Report supplied and missing dates independently of specification.
   const byCert = CERT_COLUMNS.map((c) => {
     const t = emptyTally();
     let required = 0;
     for (const r of records) {
-      if (c.requiredFor && !c.requiredFor.includes(r.specification)) continue;
       required++;
       const d = r[c.key];
       if (!d) t.incomplete++;
@@ -674,10 +656,8 @@ function ManpowerDashboard({ records }: { records: HseManpower[] }) {
   }, emptyTally());
 
   /**
-   * Coverage across every certificate at once. One check per person per
-   * certificate their specification obliges, which is what the per-certificate
-   * rows already count — summing them is the same population, not a second
-   * one, so the overall pie and the breakdown always agree.
+   * Coverage across every certificate at once. Sum the same population as
+   * the per-certificate rows so the overall pie and breakdown agree.
    */
   const certOverall = byCert.reduce((acc, c) => {
     for (const s of STATUS_STACK) acc[s.key] += c[s.key];
@@ -687,7 +667,7 @@ function ManpowerDashboard({ records }: { records: HseManpower[] }) {
   // Every certificate date coming due, soonest first — the actionable list.
   const upcoming = records
     .flatMap((r) =>
-      CERT_COLUMNS.filter((c) => !c.requiredFor || c.requiredFor.includes(r.specification))
+      CERT_COLUMNS
         .map((c) => ({ r, c, date: r[c.key] }))
         .filter((x): x is { r: HseManpower; c: (typeof CERT_COLUMNS)[number]; date: string } => !!x.date)
         .map((x) => ({ ...x, days: daysUntil(x.date) })),
@@ -749,7 +729,7 @@ function ManpowerDashboard({ records }: { records: HseManpower[] }) {
         <div className="space-y-2">
           <ChartCard
             title="Certificate coverage"
-            subtitle="Every certificate a person's specification requires, counted as one check."
+            subtitle="Certificate dates across the roster. Blank dates are incomplete, never expired or valid."
             height={PIE_HEIGHT}
             table={
               <DataTable
@@ -777,12 +757,12 @@ function ManpowerDashboard({ records }: { records: HseManpower[] }) {
               colors={colors}
               items={byCert.map((c) => ({
                 label: c.label,
-                sub: `${c.required} required`,
+                sub: `${c.required} people`,
                 tally: c,
               }))}
               table={
                 <DataTable
-                  cols={["Certificate", "Required of", "Valid", "Expiring", "Expired", "Missing"]}
+                  cols={["Certificate", "People", "Valid", "Expiring", "Expired", "Not Provided"]}
                   rows={byCert.map((c) => [c.label, c.required, c.valid, c.expiring_soon, c.expired, c.incomplete])}
                   empty="No manpower in this scope."
                 />
@@ -842,7 +822,7 @@ export default function HseManpowerPage({
     queryFn: () => config.api.list(showArchived),
   });
 
-  const { register, control, handleSubmit, watch, reset, formState: { errors } } = useForm<FormValues>({
+  const { register, control, handleSubmit, reset, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: EMPTY_FORM,
   });
@@ -1002,7 +982,7 @@ export default function HseManpowerPage({
               <DialogTitle>{editing ? "Edit manpower record" : "Register manpower"}</DialogTitle>
             </DialogHeader>
             <form onSubmit={handleSubmit(onSubmit)}>
-              <ManpowerFormFields register={register} watch={watch} control={control} errors={errors} />
+              <ManpowerFormFields register={register} control={control} errors={errors} />
               <DialogFooter>
                 <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
                   {editing ? "Save changes" : "Register"}
@@ -1204,14 +1184,15 @@ export default function HseManpowerPage({
                     <ValidityCell date={r.pimsValidity} />
                   </TableCell>
                   {CERT_COLUMNS.map((c, i) => {
-                    const applicable = !c.requiredFor || c.requiredFor.includes(r.specification);
+                    const optional = !!c.independent;
+                    const applicable = !optional;
                     return (
                       <TableCell
                         key={c.key}
                         className={cn("text-center", (i === 0 || i === 5) && "border-l")}
                         style={{ background: tints.cell(certState(r[c.key], applicable)) }}
                       >
-                        <CertCell date={r[c.key]} applicable={applicable} />
+                        <CertCell date={r[c.key]} applicable={applicable} optional={optional} />
                       </TableCell>
                     );
                   })}

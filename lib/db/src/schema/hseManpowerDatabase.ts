@@ -1,6 +1,7 @@
 import { pgTable, text, serial, integer, date, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { independentCertificateValidityFields } from "./hseManpower";
 
 /**
  * Manpower Database — the HSE Admin sub-module that mirrors Manpower Plant
@@ -55,25 +56,7 @@ const specificationEnum = z.enum(["plant_entry", "wah", "confined_space", "all"]
 
 export const insertHseManpowerDatabaseSchema = createInsertSchema(hseManpowerDatabaseTable)
   .omit({ id: true, createdAt: true, updatedAt: true, archivedAt: true })
-  .extend({ specification: specificationEnum })
-  .superRefine((val, ctx) => {
-    const requireDate = (field: keyof typeof val, label: string) => {
-      if (!val[field]) {
-        ctx.addIssue({ code: "custom", path: [field], message: `${label} validity date is required for this specification` });
-      }
-    };
-    if (val.specification === "wah" || val.specification === "all") {
-      requireDate("wahValidity", "WAH");
-    }
-    if (val.specification === "confined_space" || val.specification === "all") {
-      requireDate("confinedSpaceValidity", "Confined Space");
-    }
-    if (val.specification === "all") {
-      requireDate("workLeaderValidity", "Work Leader");
-      requireDate("receivingAuthorityValidity", "Receiving Authority");
-      requireDate("shocValidity", "SHOC");
-    }
-  });
+  .extend({ specification: specificationEnum, ...independentCertificateValidityFields });
 
 export type InsertHseManpowerDatabase = z.infer<typeof insertHseManpowerDatabaseSchema>;
 export type HseManpowerDatabase = typeof hseManpowerDatabaseTable.$inferSelect;
