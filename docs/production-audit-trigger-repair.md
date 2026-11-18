@@ -21,6 +21,45 @@ avoid waiting indefinitely for locks; it may briefly wait for or block writes.
 
 ## Run it manually
 
+### If the selected multi-statement batch did not execute
+
+The exact reason cannot be determined without the console's response. Replit
+documents support for multiple statements; do not assume that the console
+categorically rejects them. Editing being off, an incomplete selection, an
+uncommitted transaction, or an error are possible explanations, not confirmed
+causes.
+
+Use `db/production-objects-console.sql` as the alternative. Its entire contents
+form one PostgreSQL `DO` statement; all repair changes are atomic without
+separate BEGIN/COMMIT submissions. It restores the same function and protection
+trigger, preserves existing ALWAYS firing if configured, and checks the trigger
+before returning. An error rolls back its changes. It does not alter records,
+table structures, ownership, grants, or migration history. A five-second lock
+timeout prevents indefinite lock waits; this alternative does not claim the
+original batch's separate 30-second statement-timeout setting.
+
+Guide a non-programmer through **one action per chat turn**, waiting for
+confirmation each time:
+
+1. Open Database and select Production, database `neondb`.
+2. Open My Data and enable editing.
+3. Open SQL console. Use a fresh console session if an earlier transaction is
+   still open; do not blindly commit an unknown transaction.
+4. Replace the editor contents with the entire single-statement repair file,
+   select all of it, and click **Run** once. Do not select an inner SQL fragment.
+   A successful statement may show `DO`, a completion message, or the script's
+   notice rather than a table of results. Treat an error as a stop condition.
+5. Replace the editor contents with the entire contents of
+   `db/verify-production-audit-protection.sql` and click **Run**. The required
+   result is one row with `audit_protection_ready = true` (or `t`). Do not claim
+   success from a notice or absence of output alone.
+6. Turn editing off.
+
+Do not publish, restore, or reset the database as part of this procedure.
+No SQL from either alternative was executed while preparing these files.
+
+### Original reviewed multi-statement batch
+
 Production execution requires explicit approval. Do not run this script as part
 of startup, build, or publishing.
 
