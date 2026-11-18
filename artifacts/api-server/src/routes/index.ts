@@ -1,5 +1,4 @@
 import { Router, type IRouter } from "express";
-import healthRouter from "./health";
 import authRouter from "./auth";
 import ssoAuthRouter from "./ssoAuth";
 import devAuthRouter from "./devAuth";
@@ -37,7 +36,6 @@ import { requireAuth, enforceViewOnly, requireIncidentDeletion } from "../middle
 
 const router: IRouter = Router();
 // Public — no session required. Sign-in is only through Lenog (ssoAuth).
-router.use(healthRouter);
 router.use(authRouter);
 router.use(ssoAuthRouter);
 // Development only — answers 404 on the published site (see devAuth.ts).

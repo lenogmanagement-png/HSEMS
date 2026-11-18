@@ -2,9 +2,10 @@
 
 ## Purpose
 
-The latest publish passed compilation and converter checks but failed the API
-startup health check. Read-only production checks confirmed that the incident
-audit table exists without the required protection trigger.
+An earlier investigation recorded a production incident audit table without its
+required protection trigger. This is historical evidence, not confirmation of
+the cause of a subsequent failed Promote attempt. Inspect the failed revision's
+runtime logs before attributing a current publishing failure to this object.
 
 Publish copies table and column changes but does not create database triggers.
 Republishing alone does not repair this missing trigger.
@@ -20,6 +21,28 @@ avoid waiting indefinitely for locks; it may briefly wait for or block writes.
 
 ## Run it manually
 
+Production execution requires explicit approval. Do not run this script as part
+of startup, build, or publishing.
+
+Before approving execution, inspect the production schema read-only:
+
+```sql
+SELECT current_setting('server_version_num')::integer >= 140000
+         AS supported_postgres_version,
+       to_regclass('public.incident_deletion_audit') AS audit_table,
+       to_regprocedure('public.incident_deletion_audit_immutable()') AS protection_function;
+
+SELECT t.tgname, t.tgenabled, t.tgtype, pg_get_triggerdef(t.oid) AS definition
+FROM pg_trigger t
+WHERE t.tgrelid = to_regclass('public.incident_deletion_audit')
+  AND NOT t.tgisinternal;
+```
+
+The repair expects the audit table created by migration 009 and permission to
+replace its existing trigger function and trigger. Review any unexpected
+existing function/trigger definition before replacing it. If the expected
+enabled trigger already exists, do not treat this repair as the publishing fix.
+
 1. Open Replit's **Database** tool.
 2. Select the **production** database, not development.
 3. Open **My Data**, turn on **Enable Editing**, and open the **SQL console**.
@@ -30,7 +53,7 @@ avoid waiting indefinitely for locks; it may briefly wait for or block writes.
    `true`. Turn editing off afterward.
 7. Only after that result, retry **Publish**.
 
-This repairs the confirmed missing trigger; it does not guarantee there are no
+This repairs a missing trigger when confirmed; it does not guarantee there are no
 other startup errors. If publishing still fails, inspect the new attempt rather
 than repeating this repair or weakening the startup checks.
 
@@ -47,5 +70,16 @@ than repeating this repair or weakening the startup checks.
 
 No repair SQL has been executed by the assistant. This is a manual operation
 for the production SQL console, not an application startup or build step.
+
+## Local validation
+
+`pnpm --filter @workspace/api-server run test:production-startup` builds and runs
+the actual production bundle against a new temporary PostgreSQL cluster with
+synthetic records. It reproduces the startup refusal after removing the audit
+trigger while retaining the migration ledger, executes this repair twice,
+compares the audit row before and after, checks that UPDATE/DELETE/TRUNCATE are
+rejected, and verifies that startup succeeds again. It never connects to the
+workspace or production database. Compatibility with the current production
+schema still requires the read-only checks above.
 
 Reference: https://docs.replit.com/help/troubleshooting/databases

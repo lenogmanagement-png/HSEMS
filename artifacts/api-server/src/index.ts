@@ -18,13 +18,16 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 async function start() {
+  const startedAt = performance.now();
+  logger.info({ stage: "database-migrations" }, "Checking required database schema before listening");
   await applyStartupMigrations(pool);
-  app.listen(port, (err) => {
+  logger.info({ stage: "database-ready", durationMs: Math.round(performance.now() - startedAt) }, "Required database schema verified");
+  const server = app.listen(port, (err) => {
     if (err) {
       logger.error({ err }, "Error listening on port");
       process.exit(1);
     }
-    logger.info({ port }, "Server listening");
+    logger.info({ port, address: server.address(), durationMs: Math.round(performance.now() - startedAt) }, "Server listening");
   });
 }
 start().catch(error => {

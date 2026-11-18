@@ -8,6 +8,8 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:production-startup": "pnpm run build && tsx --test src/lib/production-startup.test.ts",
+    "test:sso": "tsx --test src/lib/sso-auth.test.ts",
     "test:site-project-title": "tsx --test src/lib/site-project-title.test.ts",
     "test:incidents": "tsx --test src/lib/incident-deletion.test.ts src/lib/incident-deletion-client.test.ts src/lib/incident-deletion.browser.test.ts src/lib/incident-deletion.e2e.test.ts",
     "test:manpower-certificates": "tsx --test src/lib/manpower-certificates.test.ts",

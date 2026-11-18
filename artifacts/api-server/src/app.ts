@@ -3,6 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
+import healthRouter from "./routes/health";
 import { logger } from "./lib/logger";
 import { attachUser } from "./middlewares/auth";
 
@@ -18,6 +19,9 @@ app.set("trust proxy", true);
 app.get("/", (_req, res) => {
   res.status(200).json({ status: "ok" });
 });
+// Production probes /api/healthz. Keep it independent of cookies, body
+// parsing and session queries, just like the default root probe above.
+app.use("/api", healthRouter);
 
 app.use(
   pinoHttp({
