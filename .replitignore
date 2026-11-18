@@ -22,8 +22,9 @@
 
 # Database dumps — never needed by the running app.
 *.sql
-!lib/db/migrations/001_release_letters.sql
-!lib/db/migrations/002_release_letter_details.sql
+# Builds copy these into dist/migrations; startup reads every pending migration.
+# Retain the whole directory so new migrations cannot be silently omitted.
+!lib/db/migrations/*.sql
 
 # Tooling state, not application code.
 .claude-config
@@ -33,19 +34,11 @@ screenshots
 # Synthetic development review output; never needed in production.
 artifacts/api-server/release-letter-samples
 
-!lib/db/migrations/003_release_letter_approvers.sql
-
 # Required private runtime assets; never copy into the web public directory.
 !server/private/
 !server/private/release-letter-signatures/
 !server/private/release-letter-signatures/02 Dwayne_LSB.jpg
 !server/private/release-letter-signatures/03 Faiq_LSB.jpg
 
-!lib/db/migrations/007_release_letter_signed_revisions.sql
-
 # Startup migration source and bundled runtime SQL.
-!lib/db/migrations/004_release_letter_soft_delete.sql
-!lib/db/migrations/005_ppe_evaluation_version.sql
-!lib/db/migrations/006_ppe_submission_retries.sql
-!lib/db/migrations/008_release_letter_account_linking.sql
 !artifacts/api-server/dist/migrations/*.sql

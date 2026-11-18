@@ -28,6 +28,6 @@ async function start() {
   });
 }
 start().catch(error => {
-  logger.error({ code: (error as { code?: string }).code }, "Database migrations failed; server startup stopped.");
+  logger.error({ err: error }, "Database migrations failed; server startup stopped.");
   void pool.end().finally(() => { process.exitCode = 1; });
 });

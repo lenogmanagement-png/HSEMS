@@ -13,6 +13,12 @@ const app: Express = express();
 // login blocking meaningless (every client would appear to share one IP).
 app.set("trust proxy", true);
 
+// Deployment probes use / by default. Answer before session lookup and body
+// parsing so health checks never wait for the database or authentication.
+app.get("/", (_req, res) => {
+  res.status(200).json({ status: "ok" });
+});
+
 app.use(
   pinoHttp({
     logger,
