@@ -14,3 +14,9 @@ Do not consider a recreated audit table fully repaired until its protective trig
 **Why:** A later publish restored the audit table and incident columns, but did not restore its immutability trigger even though its trigger function and recorded migration remained. The application's required-schema check still prevented startup.
 
 **How to apply:** Check table constraints, trigger existence and enabled state, and the expected function after table recreation. An additive table/column diff and matching migration checksums alone do not establish readiness. Do not remove audit safeguards or add production startup repair DDL to bypass the failure.
+
+For approved manual console repairs, verify the result separately rather than relying on the console completion message.
+
+**Why:** The user reported that a selected multi-statement batch did not appear to execute. A single-statement repair submitted manually from the saved file subsequently completed, and the user confirmed the separate production readiness query returned TRUE. The original non-execution cause was not established.
+
+**How to apply:** If batch execution is uncertain, use an explicitly approved atomic single-statement equivalent and a separate read-only check. Do not infer that the console cannot run batches, or that trigger readiness proves a publishing failure or HTTP 500 is resolved.
