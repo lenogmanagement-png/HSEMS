@@ -20,7 +20,7 @@ export const hseTrainingSessionsTable = pgTable("hse_training_sessions", {
   referenceNo: text("reference_no")
     .notNull()
     .unique()
-    .default(sql`'HSE-TR-' || nextval('hse_training_reference_seq')::text`),
+    .default(sql`'HSE-TR-' || lpad(nextval('hse_training_reference_seq')::text, 8, '0')`),
   title: text("title").notNull(),
   category: text("category").notNull(),
   trainingType: text("training_type").notNull().default(""),

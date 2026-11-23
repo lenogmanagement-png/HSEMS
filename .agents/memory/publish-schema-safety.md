@@ -23,6 +23,6 @@ For approved manual console repairs, verify the result separately rather than re
 
 Treat a migration checksum mismatch separately from missing schema objects.
 
-**Why:** A development startup failure occurred even though the affected training table and its constraints existed. Catalog presence alone cannot establish that an edited migration matches the originally applied version.
+**Why:** A development startup failure occurred even though the affected training table and its constraints existed. Comparing the complete affected schema against a synthetic reference exposed a changed default expression; restoring that expression reproduced the recorded file checksum exactly, without changing database history.
 
-**How to apply:** Prefer recovering the original migration contents. Do not bypass checksum enforcement or overwrite recorded hashes merely to get startup working; any bookkeeping reconciliation needs an explicit, reviewed basis and authorization.
+**How to apply:** Prefer recovering the original migration contents. Catalog expressions can help reconstruct a candidate, but verify its exact checksum against the recorded value before treating it as the applied file. Keep the declarative schema aligned with the recovered baseline. Do not bypass checksum enforcement or overwrite recorded hashes merely to get startup working; any bookkeeping reconciliation needs an explicit, reviewed basis and authorization.

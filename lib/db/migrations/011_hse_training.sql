@@ -2,7 +2,7 @@
 CREATE SEQUENCE IF NOT EXISTS hse_training_reference_seq;
 CREATE TABLE IF NOT EXISTS hse_training_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  reference_no text NOT NULL UNIQUE DEFAULT ('HSE-TR-' || nextval('hse_training_reference_seq')::text),
+  reference_no text NOT NULL UNIQUE DEFAULT ('HSE-TR-' || lpad(nextval('hse_training_reference_seq')::text, 8, '0')),
   title text NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 200),
   category text NOT NULL CHECK (category IN ('HSE Awareness','Competency Training','Safety Induction','Refresher Training','Emergency Response Training','External Training','Other')),
   training_type text NOT NULL DEFAULT '',
