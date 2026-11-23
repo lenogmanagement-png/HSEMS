@@ -1,5 +1,93 @@
 # HSE Training — Phase 1 completion report
 
+## Current Overview KPI improvement — 2026-11-23
+
+HSE Training → Overview now displays exactly five cards, in order:
+
+1. Total Training Sessions
+2. Completed Training Sessions
+3. Upcoming Training Sessions
+4. Total Training Attendances
+5. Hours of Training
+
+Cancelled Training Sessions and Unique Participants are removed from the UI only.
+Their existing API totals, saved statuses and attendance data remain unchanged.
+The page now reuses the main dashboard's `KpiRow`/`KpiTile` components: equal
+98px-high cards, colored 3px top accents, existing icon styles, theme-aware text,
+five equal columns on wide desktop and responsive two/three-column grids below.
+
+The existing `GET /api/hse/training/statistics` response adds `trainingHours` and
+`incompleteDurations`. It uses the exact same filtered, read-only transactional
+session snapshot as the other Overview cards. Only Completed sessions contribute
+hours; saved end minus start is calculated through the existing shared
+`sessionHours` function. Upcoming, Planned, Scheduled and Cancelled durations do
+not contribute, and participant/attendance numbers never multiply session hours.
+Archived sessions remain excluded by the Overview's existing filters.
+
+With no completed sessions, hours are zero. If any completed session's duration
+is missing or invalid, hours are `null`, the card displays **Not Available**,
+and an explicit message identifies how many completed records have incomplete
+duration information. No missing duration is invented or silently reported as a
+partial total. API hours retain four decimal places; the card displays up to two.
+For example, completed sessions of 2 and 1.5 hours return **3.5 hours**.
+
+The existing Overview year/month/status/category/search filters apply equally to
+hours. Existing five-second polling and Training mutation invalidations refresh
+the value after completion or saved-time edits. Registration forms, Planner,
+QR/manual attendance functionality, authentication, permissions and unrelated
+modules are unchanged; no schema/table changes are required.
+
+Files changed for this follow-up:
+
+- `lib/db/src/hse-training.ts`: add the two summary response fields.
+- `artifacts/api-server/src/routes/hseTraining.ts`: calculate completed-session
+  hours inside the existing read-only statistics transaction.
+- `artifacts/data-app/src/pages/hse-training.tsx`: replace the six-card UI with
+  the required five shared dashboard cards and incomplete-duration messaging.
+- `artifacts/api-server/src/lib/hse-training.test.ts`: synthetic duration/filter
+  API tests and browser checks for order, removal, alignment, live edits/status
+  updates, incomplete records, themes and mobile layout.
+- `artifacts/api-server/src/lib/training-attendance.test.ts`: update only the
+  Overview UI assertions for the new attendance-card position and removed Unique
+  Participants card; QR/manual attendance tests and production behavior remain
+  unchanged.
+- `docs/hse-training-phase1.md`: this completion report.
+
+Updated synthetic screenshots go to ignored
+`artifacts/test-results/training-overview/`; historical Phase 1 screenshot files
+are preserved. The remaining sections below describe the original Phase 1 and
+may refer to behavior superseded by later Attendance/Analytics implementations.
+
+### Current follow-up verification
+
+```sh
+LOG_LEVEL=error pnpm --filter @workspace/api-server run test:training
+LOG_LEVEL=error pnpm --filter @workspace/api-server run test:training:attendance
+PORT=8080 BASE_PATH=/ pnpm run build
+git diff --check
+```
+
+Final results: **10 Training tests + 14 attendance/Toolbox regression tests =
+24 passed, zero failures/skips/cancellations**. The attendance suite's old
+six-card UI assertions were updated for the new card positions and removal;
+the final run passed all existing QR/manual and Toolbox compatibility checks.
+
+The API tests verify 2 + 1.5 = 3.5 hours, exclusion of all non-completed statuses
+despite participant estimates of 500, empty-period zero, year/month/status/
+category/search filters, saved-duration edits, completion changes, and missing
+duration detection. Cancelled and unique-participant totals remain available
+through the existing API. Browser checks verify exactly five ordered cards,
+removed labels, equal desktop widths/heights and row alignment, incomplete
+messaging and live values via existing five-second polling, automatic updates
+after duration/completion changes, category filtering, light/dark screenshots,
+mobile layout without document overflow and unchanged registration/Planner flows.
+
+Full repository TypeScript checks, API production bundle, frontend production
+bundle and diff checks passed. Existing source-map and frontend chunk-size
+warnings remain non-blocking. Tests use synthetic records in disposable local
+PostgreSQL clusters; no application database or existing training/attendance data
+was changed. Nothing was published or deployed.
+
 Phase 1 is implemented and locally verified. No publishing or deployment was performed. Tests use disposable PostgreSQL clusters and synthetic identities/records; neither workspace nor production database URLs are used by the training tests. The migration is prepared for the existing startup migration mechanism; it has not been manually applied to the production database.
 
 ## 1. Completed functions

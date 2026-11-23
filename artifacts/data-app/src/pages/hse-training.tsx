@@ -1,3 +1,5 @@
+import TrainingAnalyticsDashboard from "@/components/training-analytics-dashboard";
+import { TrainingAttendanceDialog } from "@/components/training-attendance-dialog";
 import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -10,9 +12,8 @@ import {
   Search,
   CheckCircle2,
   Clock,
-  XCircle,
   Users,
-  UserCheck,
+  Timer,
   ClipboardList,
   Archive,
   ArrowUpRight,
@@ -22,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
+import { KpiRow, KpiTile } from "@/components/report-ui";
 import {
   Dialog,
   DialogContent,
@@ -196,13 +198,15 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
     date?: string;
   } | null>(null);
   const [detail, setDetail] = useState<TrainingSession | null>(null);
+  const [attendanceSession, setAttendanceSession] =
+    useState<TrainingSession | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<TrainingSession | null>(
     null,
   );
   const [confirmation, setConfirmation] = useState("");
   const client = useQueryClient();
   const { toast } = useToast();
-  const deferred = view === "attendance" || view === "analytics";
+  const deferred = view === "analytics";
   const permissions = useQuery({
     queryKey: ["hse-training", "permissions"],
     queryFn: trainingApi.permissions,
@@ -224,6 +228,7 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
     queryKey: ["hse-training", "summary", filters],
     queryFn: () => trainingApi.summary(filters),
     enabled: view === "overview",
+    refetchInterval: 5000,
   });
   const detailQuery = useQuery({
     queryKey: ["hse-training", "detail", detail?.id],
@@ -262,6 +267,10 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
     setSelectedDate(date.toISOString().slice(0, 10));
   };
   const open = (record: TrainingSession) => {
+    if (view === "attendance") {
+      setAttendanceSession(record);
+      return;
+    }
     setDetail(record);
     statusMutation.reset();
   };
@@ -311,22 +320,7 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
         ))}
       </nav>
       {deferred ? (
-        <Card className="p-10 text-center">
-          <GraduationCap className="mx-auto w-10 h-10 text-[#03B08C] mb-4" />
-          <h2 className="text-xl font-semibold">
-            {view === "attendance"
-              ? "Attendance & Records · Phase 2"
-              : "Training Analytics · Phase 3"}
-          </h2>
-          <p className="mt-3 text-muted-foreground max-w-xl mx-auto">
-            {view === "attendance"
-              ? "Individual attendance, manpower selection, confirmed participant counts and document uploads will be added after Phase 1 is verified and approved."
-              : "Training reports, monthly and yearly charts, and filtered Excel/PDF exports will be added after the earlier phases are verified and approved."}
-          </p>
-          <Button variant="outline" className="mt-6" asChild>
-            <Link href="/hse/training/register">Open Training Register</Link>
-          </Button>
-        </Card>
+        <TrainingAnalyticsDashboard />
       ) : (
         <>
           <Card className="p-4">
@@ -444,61 +438,83 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
             <>
               {view === "overview" && summary.data && (
                 <>
-                  <div className="grid grid-cols-2 xl:grid-cols-6 gap-4">
-                    {[
-                      {
-                        label: "Total Training Sessions",
-                        value: summary.data.total,
-                        icon: ClipboardList,
-                      },
-                      {
-                        label: "Completed Training Sessions",
-                        value: summary.data.completed,
-                        icon: CheckCircle2,
-                      },
-                      {
-                        label: "Upcoming Training Sessions",
-                        value: summary.data.upcoming,
-                        icon: Clock,
-                      },
-                      {
-                        label: "Cancelled Training Sessions",
-                        value: summary.data.cancelled,
-                        icon: XCircle,
-                      },
-                      {
-                        label: "Total Training Attendances",
-                        value: "—",
-                        icon: Users,
-                      },
-                      {
-                        label: "Unique Participants",
-                        value: "—",
-                        icon: UserCheck,
-                      },
-                    ].map(({ label, value, icon: Icon }, i) => (
-                      <Card
+                  <KpiRow cols={5}>
+                    {(
+                      [
+                        {
+                          label: "Total Training Sessions",
+                          value: summary.data.total,
+                          icon: ClipboardList,
+                          accent: "teal",
+                          sub: "Sessions in the selected period",
+                        },
+                        {
+                          label: "Completed Training Sessions",
+                          value: summary.data.completed,
+                          icon: CheckCircle2,
+                          accent: "green",
+                          sub: "Completed sessions only",
+                        },
+                        {
+                          label: "Upcoming Training Sessions",
+                          value: summary.data.upcoming,
+                          icon: Clock,
+                          accent: "blue",
+                          sub: "Planned or scheduled, today onwards",
+                        },
+                        {
+                          label: "Total Training Attendances",
+                          value: summary.data.totalAttendances,
+                          icon: Users,
+                          accent: "purple",
+                          sub: "Confirmed attendance records",
+                        },
+                        {
+                          label: "Hours of Training",
+                          value:
+                            summary.data.trainingHours === null
+                              ? "Not Available"
+                              : summary.data.trainingHours.toLocaleString(
+                                  "en",
+                                  { maximumFractionDigits: 2 },
+                                ),
+                          icon: Timer,
+                          accent: "amber",
+                          sub: summary.data.incompleteDurations
+                            ? "Duration information is incomplete"
+                            : "Completed-session hours",
+                        },
+                      ] as const
+                    ).map(({ label, value, icon: Icon, accent, sub }, i) => (
+                      <KpiTile
                         key={label}
-                        className="p-5 border-t-2 border-t-[#6DC6B0]"
-                      >
-                        <Icon className="w-5 h-5 text-[#03B08C] mb-3" />
-                        <p
-                          className="text-3xl font-semibold tabular-nums"
-                          data-testid={`training-kpi-${i}`}
-                        >
-                          {value}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-2">
-                          {label}
-                        </p>
-                        {i >= 4 && (
-                          <p className="text-[11px] text-muted-foreground mt-1">
-                            Available in Phase 2
-                          </p>
-                        )}
-                      </Card>
+                        label={label}
+                        accent={accent}
+                        icon={<Icon className="w-3.5 h-3.5" />}
+                        sub={sub}
+                        value={
+                          <span
+                            data-testid={`training-kpi-${i}`}
+                            className={
+                              i === 4 && summary.data!.trainingHours === null
+                                ? "text-base whitespace-nowrap"
+                                : undefined
+                            }
+                          >
+                            {value}
+                          </span>
+                        }
+                      />
                     ))}
-                  </div>
+                  </KpiRow>
+                  {summary.data.incompleteDurations > 0 && (
+                    <p role="status" className="text-xs text-muted-foreground">
+                      Duration information is incomplete for{" "}
+                      {summary.data.incompleteDurations} completed training
+                      session(s). Hours of Training is unavailable until their
+                      saved start and end times are complete and valid.
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     KPIs use the selected filters and exclude archived records.
                     Upcoming means planned or scheduled sessions dated today or
@@ -563,12 +579,16 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
                   </div>
                 </>
               )}
-              {view === "register" && (
+              {(view === "register" || view === "attendance") && (
                 <Card className="overflow-hidden">
                   <div className="p-5 border-b flex justify-between">
                     <div>
                       <h2 className="font-semibold">
-                        {archived ? "Archived training" : "Training Register"}
+                        {view === "attendance"
+                          ? "Attendance & Records — select a training session"
+                          : archived
+                            ? "Archived training"
+                            : "Training Register"}
                       </h2>
                       <p className="text-xs text-muted-foreground">
                         {records.data?.length || 0} saved sessions
@@ -809,6 +829,13 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
           )}
         </>
       )}
+      {attendanceSession && (
+        <TrainingAttendanceDialog
+          session={attendanceSession}
+          canWrite={canWrite}
+          onClose={() => setAttendanceSession(null)}
+        />
+      )}
       {editor && (
         <TrainingEditor
           existing={editor.existing}
@@ -866,7 +893,10 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
                       "Planned participants (estimate)",
                       current.plannedParticipants?.toString(),
                     ],
-                    ["Actual attendance", "Not recorded · Phase 2"],
+                    [
+                      "Attendance",
+                      "View Attendance & QR for confirmed attendance",
+                    ],
                     ["Description", current.description],
                     ["Remarks", current.remarks],
                     [
@@ -917,6 +947,17 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
                     )}
                   </div>
                 )}
+                <div className="border-t pt-4">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setAttendanceSession(current);
+                      setDetail(null);
+                    }}
+                  >
+                    Attendance & QR
+                  </Button>
+                </div>
                 <div className="flex justify-end gap-2 border-t pt-4">
                   {canArchive && (
                     <Button
@@ -1146,8 +1187,8 @@ function TrainingEditor({
                 }
               />
               <p className="text-xs text-muted-foreground mt-1">
-                An estimate only. Actual counts and attendance lists are managed
-                in Phase 2.
+                An estimate only. Confirmed attendance is tracked separately in
+                Attendance & Records.
               </p>
             </div>
             {(["description", "remarks"] as const).map((key) => (

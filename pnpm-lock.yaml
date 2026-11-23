@@ -205,6 +205,9 @@ importers:
       pizzip:
         specifier: ^3.3.0
         version: 3.3.0
+      xlsx:
+        specifier: 0.18.5
+        version: 0.18.5
       zod:
         specifier: 'catalog:'
         version: 3.25.76

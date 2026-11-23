@@ -1,3 +1,7 @@
+import {
+  trainingAttendanceTotals,
+  closeTrainingRegistration,
+} from "../lib/hse-training-attendance";
 import { Router, type RequestHandler } from "express";
 import {
   and,
@@ -23,6 +27,7 @@ import {
   trainingInputSchema,
 } from "@workspace/db/hse-training";
 import { z } from "zod/v4";
+import { sessionHours } from "@workspace/db/hse-training-analytics";
 import {
   requireAuth,
   requireOperationOrSuperAdmin,
@@ -34,11 +39,9 @@ const router = Router();
 router.use("/hse/training", requireAuth, requireOperationOrSuperAdmin);
 const realWriter: RequestHandler = (req, res, next) => {
   if (!req.user || req.user.id <= 0) {
-    res
-      .status(403)
-      .json({
-        error: "A signed-in approved account is required to save training.",
-      });
+    res.status(403).json({
+      error: "A signed-in approved account is required to save training.",
+    });
     return;
   }
   next();
@@ -109,34 +112,51 @@ router.get(
     const where = conditions(parsed.data);
     if (req.path.endsWith("statistics")) {
       // One database snapshot supplies the counts and lists, including under concurrent edits.
-      const result = await db.transaction(async (tx) => {
-        const records = await tx
-          .select()
-          .from(sessions)
-          .where(where)
-          .orderBy(desc(sessions.updatedAt), desc(sessions.id));
-        const upcomingSessions = records
-          .filter(
-            (r) =>
-              ["Planned", "Scheduled"].includes(r.status) &&
-              r.trainingDate >= today(),
-          )
-          .sort(
-            (a, b) =>
-              a.trainingDate.localeCompare(b.trainingDate) ||
-              a.startTime.localeCompare(b.startTime),
-          );
-        return {
-          total: records.length,
-          completed: records.filter((r) => r.status === "Completed").length,
-          upcoming: upcomingSessions.length,
-          cancelled: records.filter((r) => r.status === "Cancelled").length,
-          totalAttendances: null,
-          uniqueParticipants: null,
-          recent: records.slice(0, 8),
-          upcomingSessions: upcomingSessions.slice(0, 8),
-        };
-      });
+      const result = await db.transaction(
+        async (tx) => {
+          const records = await tx
+            .select()
+            .from(sessions)
+            .where(where)
+            .orderBy(desc(sessions.updatedAt), desc(sessions.id));
+          const upcomingSessions = records
+            .filter(
+              (r) =>
+                ["Planned", "Scheduled"].includes(r.status) &&
+                r.trainingDate >= today(),
+            )
+            .sort(
+              (a, b) =>
+                a.trainingDate.localeCompare(b.trainingDate) ||
+                a.startTime.localeCompare(b.startTime),
+            );
+          const durations = records
+            .filter((r) => r.status === "Completed")
+            .map(sessionHours);
+          const incompleteDurations = durations.filter(
+            (hours) => hours === null,
+          ).length;
+          return {
+            total: records.length,
+            completed: records.filter((r) => r.status === "Completed").length,
+            upcoming: upcomingSessions.length,
+            cancelled: records.filter((r) => r.status === "Cancelled").length,
+            trainingHours: incompleteDurations
+              ? null
+              : Math.round(
+                  durations.reduce<number>(
+                    (sum, hours) => sum + (hours ?? 0),
+                    0,
+                  ) * 10000,
+                ) / 10000,
+            incompleteDurations,
+            ...(await trainingAttendanceTotals(tx, where)),
+            recent: records.slice(0, 8),
+            upcomingSessions: upcomingSessions.slice(0, 8),
+          };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
       res.json(result);
       return;
     }
@@ -188,14 +208,12 @@ router.post("/hse/training", realWriter, async (req, res) => {
         updatedBy: req.user!.id,
       })
       .returning();
-    await tx
-      .insert(audit)
-      .values({
-        sessionId: created.id,
-        actorId: req.user!.id,
-        action: "CREATE",
-        after: created,
-      });
+    await tx.insert(audit).values({
+      sessionId: created.id,
+      actorId: req.user!.id,
+      action: "CREATE",
+      after: created,
+    });
     return created;
   });
   res.status(201).json(record);
@@ -215,21 +233,17 @@ router.patch(
     }
     const version = versionSchema.safeParse(req.body?.version);
     if (!version.success) {
-      res
-        .status(400)
-        .json({
-          error: "A saved record version is required. Refresh the record.",
-        });
+      res.status(400).json({
+        error: "A saved record version is required. Refresh the record.",
+      });
       return;
     }
     const archive = req.path.endsWith("/archive");
     const statusOnly = req.path.endsWith("/status");
     if (archive && !canDeleteHseRecord(req.user!)) {
-      res
-        .status(403)
-        .json({
-          error: "Only HSE administrators can archive or restore training",
-        });
+      res.status(403).json({
+        error: "Only HSE administrators can archive or restore training",
+      });
       return;
     }
     const result = await db.transaction(async (tx) => {
@@ -321,21 +335,21 @@ router.patch(
         })
         .where(eq(sessions.id, before.id))
         .returning();
-      await tx
-        .insert(audit)
-        .values({
-          sessionId: before.id,
-          actorId: req.user!.id,
-          action: archive
-            ? after.archivedAt
-              ? "ARCHIVE"
-              : "RESTORE"
-            : statusOnly
-              ? "STATUS"
-              : "UPDATE",
-          before,
-          after,
-        });
+      if (after.archivedAt || after.status === "Cancelled")
+        await closeTrainingRegistration(tx, after.id, req.user!.id);
+      await tx.insert(audit).values({
+        sessionId: before.id,
+        actorId: req.user!.id,
+        action: archive
+          ? after.archivedAt
+            ? "ARCHIVE"
+            : "RESTORE"
+          : statusOnly
+            ? "STATUS"
+            : "UPDATE",
+        before,
+        after,
+      });
       return { code: 200, record: after };
     });
     res.status(result.code).json(result.record || { error: result.error });

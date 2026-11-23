@@ -1,3 +1,4 @@
+import TrainingAttendancePage from "@/pages/training-attendance";
 import HseTraining from "@/pages/hse-training";
 import {
   Switch,
@@ -237,6 +238,9 @@ function AppRouterSplit() {
   // Toolbox attendance is opened by scanning a QR at the muster point. The
   // people reaching it are site crew with no account, so it resolves before
   // the auth provider is mounted.
+  if (location.startsWith("/training-attendance/")) {
+    return <Switch><Route path="/training-attendance/:token" component={TrainingAttendancePage} /></Switch>;
+  }
   if (location.startsWith("/toolbox-attendance/")) {
     return (
       <Switch>

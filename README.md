@@ -16,11 +16,15 @@ two hold separate copies of their data.
 - **Public toolbox attendance page** (`/toolbox-attendance/:token`) opened from a
   meeting's QR code — no sign-in, gated by the meeting's token. QR codes printed
   from ODOS still point at ODOS.
+- **HSE Training:** Register, Planner, QR/manual attendance, Analytics with
+  Excel/PDF reports, and Training Performance on the main HSE Dashboard.
+  Public participant registration uses `/training-attendance/:token`.
 - **Admin:** Users (roles and module access), for super admins.
 - **Sign-in:** only through Lenog (OpenID Connect). No passwords.
 
-Not included (stays in ODOS): Training & Competency. There are no employee or
-HRMS records here: `employee_id` on HSE manpower, manpower database and PPE
+The HSE Training module uses this application's own training and attendance
+records; it does not synchronize ODOS Training & Competency. There are no employee
+or HRMS records here: `employee_id` on HSE manpower, manpower database and PPE
 issuance is kept only as the ODOS id, with no foreign key.
 
 **Contracts** are a read-only snapshot of ODOS's `contracts` table (only the
@@ -80,6 +84,35 @@ Afterwards it prints row counts — compare, then delete both files.
 - HSE access: `hse_super_admin`, an `hse` module grant, or a Lenog-company user
   in the Operation department. `moduleAccess = null` means full access.
 - Only `super_admin` / `hse_super_admin` may delete HSE records outright.
+
+## HSE Training integration
+
+Training Register and Planner share `hse_training_sessions`; QR and manual
+attendance share `hse_training_attendance`. Analytics and dashboard performance
+read those sources with the existing HSE access rules.
+
+Run all Training calculation, API and browser suites sequentially:
+
+```bash
+LOG_LEVEL=error pnpm --filter @workspace/api-server run test:training:integration
+```
+
+The tests create disposable PostgreSQL clusters and use synthetic records,
+independent of the configured application database. They require PostgreSQL
+utilities and Chromium, as used by the existing browser suites. Sequential
+execution keeps browser memory usage bounded.
+
+Implementation and release details:
+
+- [Training Register and Planner](docs/hse-training-phase1.md)
+- [QR and manual attendance](docs/hse-training-qr-attendance.md)
+- [Training Analytics](docs/hse-training-analytics.md)
+- [Main dashboard Training Performance](docs/hse-dashboard-training-performance.md)
+- [Public QR URL configuration and outstanding live acceptance](docs/hse-training-qr-configuration.md)
+
+These Training changes are local and unpublished. The recorded release handoff
+requires a release containing the public Training routes and the published
+`HSE_PUBLIC_APP_URL` configuration, followed by live participant QR acceptance.
 
 ## Release Letters
 

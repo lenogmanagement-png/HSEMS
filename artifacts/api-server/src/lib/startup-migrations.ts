@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title", "011_hse_training"] as const;
+export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title", "011_hse_training", "012_hse_training_qr_attendance"] as const;
 const migrationsDirectory = existsSync(new URL("./migrations/",import.meta.url))
   ? new URL("./migrations/",import.meta.url) : new URL("../../../../lib/db/migrations/",import.meta.url);
 
@@ -35,6 +35,10 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       WHERE a.attrelid='ppe_inspection_items'::regclass AND a.attname='evaluation_version' AND NOT a.attisdropped`);
     if (!column.rows[0]?.valid) throw new Error("Incompatible PPE evaluation version column");
     const expectedTables: Record<string, Record<string,string>> = {
+      hse_training_registration: { session_id: "uuid", token: "text", attendance_open: "boolean" },
+      hse_training_attendance: { id: "uuid", session_id: "uuid", identification: "text", status: "text", manpower_id: "integer" },
+      hse_training_attendance_audit: { id: "uuid", session_id: "uuid", attendance_id: "uuid", actor_id: "integer", after: "jsonb" },
+      hse_training_attendance_rate_limits: { key: "text", attempts: "integer", expires_at: "timestamp with time zone" },
       hse_training_sessions: { id: "uuid", reference_no: "text", training_date: "date", version: "integer", archived_at: "timestamp with time zone" },
       hse_training_audit: { id: "uuid", session_id: "uuid", actor_id: "integer", after: "jsonb" },
       inspection_schedule: { project_title: "text" },
@@ -53,6 +57,10 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       }
     }
     const keys: [string,string,string[]][] = [
+      ["hse_training_registration","p",["session_id"]],
+      ["hse_training_registration","u",["token"]],
+      ["hse_training_attendance","u",["session_id","identification"]],
+      ["hse_training_attendance_audit","p",["id"]],
       ["incident_deletion_audit","p",["id"]],
       ["incident_deletion_audit","u",["incident_id"]],
       ["ppe_inspection_submissions","p",["actor_id","submission_id"]],
@@ -75,6 +83,10 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       AND tgname='incident_deletion_audit_immutable' AND tgenabled IN ('O','A')
       AND tgfoid='incident_deletion_audit_immutable()'::regprocedure AND tgtype=58`);
     if (!incidentAuditTrigger.rowCount) throw new Error("Incident deletion audit immutability trigger is unavailable");
+    const trainingAuditTrigger = await client.query(`SELECT 1 FROM pg_trigger WHERE tgrelid='hse_training_attendance_audit'::regclass
+      AND tgname='hse_training_attendance_audit_immutable' AND tgenabled IN ('O','A')
+      AND tgfoid='hse_training_attendance_audit_immutable()'::regprocedure AND tgtype=58`);
+    if (!trainingAuditTrigger.rowCount) throw new Error("Training attendance audit protection is unavailable");
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

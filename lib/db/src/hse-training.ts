@@ -95,8 +95,85 @@ export interface TrainingSummary {
   completed: number;
   upcoming: number;
   cancelled: number;
-  totalAttendances: null;
-  uniqueParticipants: null;
+  totalAttendances: number;
+  uniqueParticipants: number;
+  trainingHours: number | null;
+  incompleteDurations: number;
   recent: TrainingSession[];
   upcomingSessions: TrainingSession[];
+}
+
+export const TRAINING_PARTICIPANT_TYPES = [
+  "LENOG Staff",
+  "Contract Manpower",
+  "External Participant",
+] as const;
+export const TRAINING_ATTENDANCE_STATUSES = [
+  "Present",
+  "Absent",
+  "Pending",
+  "Cancelled",
+] as const;
+export function normalizeTrainingIdentity(value: string) {
+  return value.trim().toUpperCase().replace(/[\s-]/g, "");
+}
+export const trainingAttendeeInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    identification: z
+      .string()
+      .trim()
+      .min(1)
+      .max(60)
+      .transform(normalizeTrainingIdentity)
+      .pipe(
+        z
+          .string()
+          .regex(
+            /^[A-Z0-9]{4,30}$/,
+            "Enter a valid NRIC or passport number (4–30 letters or digits)",
+          ),
+      ),
+    company: z.string().trim().min(1).max(200),
+    position: z.string().trim().max(160).default(""),
+    participantType: z.enum(TRAINING_PARTICIPANT_TYPES),
+  })
+  .strict();
+export type TrainingAttendeeInput = z.input<typeof trainingAttendeeInputSchema>;
+export interface TrainingAttendee {
+  id: string;
+  sessionId: string;
+  name: string;
+  identification: string;
+  company: string;
+  position: string;
+  participantType: (typeof TRAINING_PARTICIPANT_TYPES)[number];
+  status: (typeof TRAINING_ATTENDANCE_STATUSES)[number];
+  manpowerId: number | null;
+  source: "QR" | "Manual";
+  registeredAt: string;
+  updatedAt: string;
+}
+export interface TrainingAttendanceData {
+  attendees: TrainingAttendee[];
+  summary: {
+    registered: number;
+    confirmed: number;
+    byType: Record<string, number>;
+  };
+  registration: {
+    generated: boolean;
+    attendanceOpen: boolean;
+    attendanceUrl: string | null;
+    configurationError: string | null;
+    blockedReason: string | null;
+  };
+}
+export interface PublicTrainingAttendance {
+  title: string;
+  trainingDate: string;
+  venue: string;
+  trainer: string;
+  organizer: string;
+  attendanceOpen: boolean;
 }

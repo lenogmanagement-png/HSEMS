@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -10,6 +10,7 @@ import { chromium } from "playwright-core";
 import {
   trainingInputSchema,
   type TrainingSession,
+  type TrainingSummary,
 } from "@workspace/db/hse-training";
 
 test("training validation rejects invalid dates, times and participant estimates", () => {
@@ -89,7 +90,7 @@ test(
       pool = new pg.Pool({ connectionString: url.href });
       // Exercise the SQL migration on absent tables, rather than only Drizzle's schema.
       await pool.query(
-        "DROP TABLE hse_training_audit; DROP TABLE hse_training_sessions; DROP SEQUENCE hse_training_reference_seq",
+        "DROP TABLE hse_training_attendance_audit, hse_training_attendance, hse_training_registration, hse_training_attendance_rate_limits; DROP TABLE hse_training_audit; DROP TABLE hse_training_sessions; DROP SEQUENCE hse_training_reference_seq",
       );
       const migration = readFileSync(
         path.join(root, "lib/db/migrations/011_hse_training.sql"),
@@ -313,7 +314,7 @@ test(
         },
       );
       await t.test(
-        "dashboard reflects saved and filtered data, attendance stays unavailable",
+        "dashboard reflects saved and filtered data with zero initial attendance",
         async () => {
           const summary = (await (
             await request("/statistics?year=2026")
@@ -321,8 +322,10 @@ test(
           assert.equal(summary.total, 2);
           assert.equal(summary.completed, 1);
           assert.equal(summary.cancelled, 1);
-          assert.equal(summary.totalAttendances, null);
-          assert.equal(summary.uniqueParticipants, null);
+          assert.equal(summary.totalAttendances, 0);
+          assert.equal(summary.uniqueParticipants, 0);
+          assert.equal(summary.trainingHours, 2);
+          assert.equal(summary.incompleteDurations, 0);
           const filtered = (await (
             await request("/statistics?year=2026&month=3&status=Completed")
           ).json()) as Record<string, unknown>;
@@ -332,6 +335,7 @@ test(
             await request(`/statistics?year=${new Date().getUTCFullYear() + 1}`)
           ).json()) as Record<string, unknown>;
           assert.equal(upcoming.upcoming, 1);
+          assert.equal(upcoming.trainingHours, 0);
         },
       );
       await t.test(
@@ -436,6 +440,119 @@ test(
             ).rows[0].total,
             5,
           );
+        },
+      );
+      const hoursRecords: TrainingSession[] = [];
+      const hoursSummary = async (query = "year=2024") => {
+        const response = await request(`/statistics?${query}`);
+        assert.equal(response.status, 200);
+        return (await response.json()) as TrainingSummary;
+      };
+      const editHoursRecord = async (
+        record: TrainingSession,
+        patch: object,
+      ) => {
+        const {
+          id,
+          referenceNo,
+          version,
+          createdAt,
+          updatedAt,
+          createdBy,
+          updatedBy,
+          archivedAt,
+          ...input
+        } = record;
+        const response = await request(`/${id}`, "PATCH", {
+          ...input,
+          ...patch,
+          version,
+        });
+        assert.equal(response.status, 200, await response.clone().text());
+        return (await response.json()) as TrainingSession;
+      };
+      await t.test(
+        "Overview hours sum completed durations only, share filters and never use participant estimates",
+        async () => {
+          for (const patch of [
+            {
+              title: "Synthetic hours two",
+              status: "Completed",
+              endTime: "11:00",
+            },
+            {
+              title: "Synthetic hours half",
+              status: "Completed",
+              endTime: "10:30",
+              category: "External Training",
+            },
+            {
+              title: "Synthetic hours planned",
+              status: "Planned",
+              endTime: "13:00",
+            },
+            {
+              title: "Synthetic hours scheduled",
+              status: "Scheduled",
+              endTime: "15:00",
+            },
+            {
+              title: "Synthetic hours cancelled",
+              status: "Cancelled",
+              endTime: "19:00",
+            },
+          ]) {
+            const response = await request("", "POST", {
+              ...fixture,
+              trainingDate: "2024-05-01",
+              plannedParticipants: 500,
+              ...patch,
+            });
+            assert.equal(response.status, 201, await response.clone().text());
+            hoursRecords.push((await response.json()) as TrainingSession);
+          }
+          assert.equal((await hoursSummary()).trainingHours, 3.5);
+          assert.equal((await hoursSummary()).incompleteDurations, 0);
+          assert.equal(
+            (await hoursSummary("year=2024&month=6")).trainingHours,
+            0,
+          );
+          assert.equal(
+            (await hoursSummary("year=2024&category=External%20Training"))
+              .trainingHours,
+            1.5,
+          );
+          assert.equal(
+            (await hoursSummary("year=2024&search=hours%20two")).trainingHours,
+            2,
+          );
+          for (const status of ["Planned", "Scheduled", "Cancelled"])
+            assert.equal(
+              (await hoursSummary(`year=2024&status=${status}`)).trainingHours,
+              0,
+            );
+          hoursRecords[0] = await editHoursRecord(hoursRecords[0], {
+            endTime: "11:30",
+          });
+          assert.equal((await hoursSummary()).trainingHours, 4);
+          hoursRecords[2] = await editHoursRecord(hoursRecords[2], {
+            status: "Completed",
+          });
+          assert.equal((await hoursSummary()).trainingHours, 8);
+          hoursRecords[0] = await editHoursRecord(hoursRecords[0], {
+            startTime: "",
+            endTime: "",
+          });
+          assert.equal((await hoursSummary()).trainingHours, null);
+          assert.equal((await hoursSummary()).incompleteDurations, 1);
+          assert.equal(
+            (await hoursSummary("year=2024&category=External%20Training"))
+              .trainingHours,
+            1.5,
+          );
+          // Leave this synthetic missing-duration record for the browser's incomplete-state check.
+          assert.equal((await hoursSummary()).cancelled, 1);
+          assert.equal((await hoursSummary()).uniqueParticipants, 0);
         },
       );
       await t.test(
@@ -595,21 +712,141 @@ test(
             .getByTestId("training-kpi-0")
             .filter({ hasText: "1" })
             .waitFor();
+          const kpis = page.locator('[data-testid^="training-kpi-"]');
+          assert.equal(await kpis.count(), 5);
+          const labels = [
+            "Total Training Sessions",
+            "Completed Training Sessions",
+            "Upcoming Training Sessions",
+            "Total Training Attendances",
+            "Hours of Training",
+          ];
+          const grid = page
+            .locator("div.grid")
+            .filter({ has: page.getByTestId("training-kpi-4") })
+            .last();
+          assert.deepEqual(
+            await grid.locator("p.uppercase").allTextContents(),
+            labels,
+          );
+          assert.equal(
+            await page
+              .getByText("Cancelled Training Sessions", { exact: true })
+              .count(),
+            0,
+          );
+          assert.equal(
+            await page
+              .getByText("Unique Participants", { exact: true })
+              .count(),
+            0,
+          );
+          assert.equal(
+            await page.getByTestId("training-kpi-4").textContent(),
+            "0",
+          );
+          await page.evaluate("document.fonts.ready");
+          const boxes = await Promise.all(
+            labels.map((_, i) =>
+              page.getByTestId(`training-kpi-${i}`).boundingBox(),
+            ),
+          );
+          assert.ok(
+            boxes.every((box) => box && Math.abs(box.y - boxes[0]!.y) <= 1),
+            JSON.stringify(boxes),
+          );
+          const tiles = await grid.locator(":scope > div").all();
+          const tileBoxes = await Promise.all(
+            tiles.map((tile) => tile.boundingBox()),
+          );
+          assert.equal(tileBoxes.length, 5);
+          assert.ok(
+            tileBoxes.every(
+              (box) =>
+                box &&
+                box.y === tileBoxes[0]!.y &&
+                box.height === tileBoxes[0]!.height &&
+                Math.abs(box.width - tileBoxes[0]!.width) < 1,
+            ),
+          );
+          await page.getByLabel("Year", { exact: true }).selectOption("2024");
+          await page.getByLabel("Month", { exact: true }).selectOption("");
+          await page
+            .getByTestId("training-kpi-4")
+            .filter({ hasText: "Not Available" })
+            .waitFor();
+          await page
+            .getByRole("status")
+            .filter({ hasText: "Duration information is incomplete for 1" })
+            .waitFor();
+          hoursRecords[0] = await editHoursRecord(hoursRecords[0], {
+            startTime: "09:00",
+            endTime: "11:30",
+          });
+          await page
+            .getByTestId("training-kpi-4")
+            .filter({ hasText: "8" })
+            .waitFor({ timeout: 12000 });
+          hoursRecords[3] = await editHoursRecord(hoursRecords[3], {
+            status: "Completed",
+          });
+          await page
+            .getByTestId("training-kpi-4")
+            .filter({ hasText: "14" })
+            .waitFor({ timeout: 12000 });
+          await page
+            .getByTestId("training-kpi-1")
+            .filter({ hasText: "4" })
+            .waitFor();
+          await page
+            .getByLabel("Category", { exact: true })
+            .selectOption("External Training");
+          await page
+            .getByTestId("training-kpi-4")
+            .filter({ hasText: "1.5" })
+            .waitFor();
+          assert.equal(
+            await page.getByTestId("training-kpi-0").textContent(),
+            "1",
+          );
+          await page.getByLabel("Category", { exact: true }).selectOption("");
+          await page
+            .getByTestId("training-kpi-4")
+            .filter({ hasText: "14" })
+            .waitFor();
+          const shots = path.join(
+            root,
+            "artifacts/test-results/training-overview",
+          );
+          mkdirSync(shots, { recursive: true });
           await page.evaluate(
             "document.documentElement.classList.remove('dark')",
           );
           await page.screenshot({
-            path: path.join(root, "artifacts/hse-training-phase1-overview.png"),
+            path: path.join(shots, "desktop-light.png"),
             fullPage: true,
           });
           await page.evaluate("document.documentElement.classList.add('dark')");
           await page.screenshot({
-            path: path.join(root, "artifacts/hse-training-phase1-dark.png"),
+            path: path.join(shots, "desktop-dark.png"),
             fullPage: true,
           });
           await page.setViewportSize({ width: 390, height: 844 });
           await page.reload();
           await page.getByTestId("training-kpi-0").waitFor();
+          assert.equal(
+            await page.locator('[data-testid^="training-kpi-"]').count(),
+            5,
+          );
+          assert.ok(
+            await page.evaluate(
+              "document.documentElement.scrollWidth <= innerWidth",
+            ),
+          );
+          await page.screenshot({
+            path: path.join(shots, "mobile-dark.png"),
+            fullPage: true,
+          });
           assert.deepEqual(errors, []);
           await context.close();
           const reader = await browser.newContext();

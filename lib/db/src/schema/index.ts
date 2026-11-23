@@ -30,3 +30,5 @@ export * from "./users";
 export * from "./hseReleaseLetterApprovers";
 
 export * from "./hseTraining";
+
+export * from "./hseTrainingAttendance";

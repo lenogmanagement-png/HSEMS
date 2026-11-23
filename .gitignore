@@ -89,3 +89,7 @@ uploads-*/
 !db/verify-production-audit-protection.sql
 
 !lib/db/migrations/011_hse_training.sql
+
+!lib/db/migrations/012_hse_training_qr_attendance.sql
+
+artifacts/test-results/

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import QRCode from "qrcode";
+import { AttendanceQrCode } from "@/components/attendance-qr-code";
 import {
   Users,
   Plus,
@@ -272,28 +272,7 @@ function longDate(iso: string): string {
  * that should not travel to a third party.
  */
 function AttendanceQr({ token }: { token: string }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const url = attendanceUrl(token);
-
-  useEffect(() => {
-    if (!canvasRef.current) return;
-    QRCode.toCanvas(canvasRef.current, url, {
-      width: 220,
-      margin: 1,
-      errorCorrectionLevel: "M",
-    }).catch(() => {
-      /* A failed render just leaves the canvas blank; the link below still works. */
-    });
-  }, [url]);
-
-  return (
-    <div className="flex flex-col items-center gap-2">
-      <canvas ref={canvasRef} className="rounded-md border bg-white p-2" />
-      <p className="text-[10px] text-muted-foreground break-all text-center max-w-[260px]">
-        {url}
-      </p>
-    </div>
-  );
+  return <AttendanceQrCode url={attendanceUrl(token)} />;
 }
 
 /**

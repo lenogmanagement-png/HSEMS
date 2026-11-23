@@ -1,3 +1,6 @@
+import trainingPerformanceRouter from "./trainingPerformance";
+import trainingAnalyticsRouter from "./trainingAnalytics";
+import { publicTrainingAttendanceRouter, trainingAttendanceRouter } from "./trainingAttendance";
 import hseTrainingRouter from "./hseTraining";
 import { Router, type IRouter } from "express";
 import authRouter from "./auth";
@@ -50,6 +53,7 @@ router.use(lenogIntegrationPublicRouter);
 // on purpose — the site crew signing in have no account — and gated instead by
 // an unguessable per-meeting token.
 router.use(toolboxAttendanceRouter);
+router.use(publicTrainingAttendanceRouter);
 // Everything below requires an approved, authenticated user.
 // Preserve incident-specific 401/403 responses before the general login gate.
 router.delete("/hse/incidents/:id", requireIncidentDeletion);
@@ -82,5 +86,8 @@ router.use(hseExternalProjectsRouter);
 router.use(hseRiskRegisterRouter);
 router.use(hsePpeRouter);
 router.use(hseDashboardRouter);
+router.use(trainingAttendanceRouter);
+router.use(trainingAnalyticsRouter);
+router.use(trainingPerformanceRouter);
 router.use(hseTrainingRouter);
 export default router;

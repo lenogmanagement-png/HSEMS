@@ -22,8 +22,9 @@ Lenog's HSE MS (safety reporting, manpower, PPE, inspections, toolbox meetings, 
 
 - Not linked to ODOS: separate copies of the data, no live sync
 - `contracts` is a read-only snapshot of ODOS contracts (re-import to refresh)
-- Training & Competency stays in ODOS; `employee_id` on HSE manpower, manpower database and PPE issuance is a plain integer with no foreign key
+- HSE Training uses local session and QR/manual attendance records, with read-only analytics and dashboard performance; it does not synchronize ODOS Training & Competency. `employee_id` on HSE manpower, manpower database and PPE issuance is a plain integer with no foreign key
 - Public `/toolbox-attendance/:token` page is mounted before sign-in on web and API
+- Public `/training-attendance/:token` and `/api/public/training/:token` routes are also mounted before staff authentication; published QR links require `HSE_PUBLIC_APP_URL` and the Training release. See `docs/hse-training-qr-configuration.md`.
 
 ## User preferences
 

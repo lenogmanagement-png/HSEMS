@@ -11,7 +11,7 @@ import {
   MANPOWER_TYPE_LABELS,
   type ManpowerType,
 } from "@/lib/toolbox-api";
-import logoUrl from "@assets/logo_lenog_1783142058982.jpeg";
+import { PublicAttendanceShell } from "@/components/public-attendance-shell";
 
 /**
  * What a site worker sees after scanning the toolbox QR code.
@@ -51,24 +51,23 @@ export default function ToolboxAttendancePage() {
   });
 
   const shell = (children: React.ReactNode) => (
-    <div className="min-h-screen bg-muted/30 flex flex-col items-center px-4 py-8">
-      <img src={logoUrl} alt="Lenog" className="h-10 object-contain mb-5" />
-      <div className="w-full max-w-sm bg-card border rounded-xl p-5 shadow-sm">
-        {children}
-      </div>
-    </div>
+    <PublicAttendanceShell>{children}</PublicAttendanceShell>
   );
 
   if (meeting.isLoading) {
     return shell(
-      <p className="text-sm text-muted-foreground text-center py-6">Loading…</p>,
+      <p className="text-sm text-muted-foreground text-center py-6">
+        Loading…
+      </p>,
     );
   }
 
   if (meeting.isError || !meeting.data) {
     return shell(
       <div className="text-center py-4 space-y-2">
-        <p className="text-sm font-semibold">This attendance link is not valid</p>
+        <p className="text-sm font-semibold">
+          This attendance link is not valid
+        </p>
         <p className="text-xs text-muted-foreground">
           Ask the person running the toolbox meeting to show the QR code again.
         </p>
@@ -84,8 +83,8 @@ export default function ToolboxAttendancePage() {
         <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
         <p className="text-sm font-semibold">Thank you, {done}</p>
         <p className="text-xs text-muted-foreground">
-          Your attendance for “{m.topics[0] ?? "this toolbox meeting"}” has
-          been recorded.
+          Your attendance for “{m.topics[0] ?? "this toolbox meeting"}” has been
+          recorded.
         </p>
       </div>,
     );
@@ -96,8 +95,8 @@ export default function ToolboxAttendancePage() {
       <div className="text-center py-4 space-y-2">
         <p className="text-sm font-semibold">Attendance is closed</p>
         <p className="text-xs text-muted-foreground">
-          Sign-in for “{m.topics[0] ?? "this toolbox meeting"}” has already
-          been closed. Speak to the person who ran the briefing.
+          Sign-in for “{m.topics[0] ?? "this toolbox meeting"}” has already been
+          closed. Speak to the person who ran the briefing.
         </p>
       </div>,
     );

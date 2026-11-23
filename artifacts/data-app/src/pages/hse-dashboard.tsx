@@ -1,3 +1,5 @@
+import HseTrainingPerformance from "@/components/hse-training-performance";
+import TrainingConductedChart from "@/components/training-conducted-chart";
 import { useMemo, useState, type ReactNode } from "react";
 import lenogLogo from "@/assets/lenog-logo.png";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -24,6 +26,7 @@ import {
   Thermometer,
   Lock,
   CheckCircle,
+  GraduationCap,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -1311,6 +1314,9 @@ export default function HseDashboardPage() {
           <ReportTab value="incidents" icon={<AlertTriangle className="w-3.5 h-3.5" />}>
             Incidents
           </ReportTab>
+          <ReportTab value="training" icon={<GraduationCap className="w-3.5 h-3.5" />}>
+            Training
+          </ReportTab>
         </ReportTabsList>
 
         {/* ── Overview ────────────────────────────────────────────────── */}
@@ -1497,11 +1503,18 @@ export default function HseDashboardPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 mt-3.5">
+          <div
+            className={cn(
+              "grid grid-cols-1 auto-rows-fr lg:grid-cols-2 print:grid-cols-2 gap-3.5 mt-3.5",
+              !pdfPreparing &&
+                "xl:grid-cols-[minmax(0,34fr)_minmax(0,33fr)_minmax(0,33fr)]",
+            )}
+          >
             <ChartCard
               title="Leading KPI Trend"
               subtitle="What was done to prevent harm, by month."
               height={CH}
+              className="min-w-0"
               table={
                 <DataTable
                   cols={["Month", "Toolbox", "BOC", "Inspections"]}
@@ -1543,6 +1556,7 @@ export default function HseDashboardPage() {
             <ChartCard
               title="Recorded Incidents by Month"
               height={CH}
+              className="min-w-0"
               table={
                 <DataTable
                   cols={["Month", ...incidentYearLines.years]}
@@ -1605,6 +1619,7 @@ export default function HseDashboardPage() {
                 </ResponsiveContainer>
               )}
             </ChartCard>
+            <TrainingConductedChart height={CH} />
           </div>
         </TabsContent>
 
@@ -2526,6 +2541,9 @@ export default function HseDashboardPage() {
           </p>
         </TabsContent>
 
+        <TabsContent value="training" className="mt-5 dashboard-export-hide">
+          <HseTrainingPerformance />
+        </TabsContent>
       </Tabs>
     </div>
   );
