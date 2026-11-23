@@ -123,6 +123,16 @@ const NAV_COLLAPSE_ANIM =
 // wrapped in an "HSE MS" module — each is its own sidebar entry: a link, or
 // a toggle holding a few pages.
 const HSE_ITEMS: NavItem[] = [
+  {
+    href: "", label: "HSE Training", icon: GraduationCap,
+    items: [
+      { href: "/hse/training/overview", label: "Overview", icon: LayoutDashboard },
+      { href: "/hse/training/register", label: "Training Register", icon: ClipboardList },
+      { href: "/hse/training/planner", label: "Training Planner", icon: CalendarRange },
+      { href: "/hse/training/attendance", label: "Attendance & Records", icon: Users },
+      { href: "/hse/training/analytics", label: "Training Analytics", icon: BarChart3 },
+    ],
+  },
   { href: "/hse/dashboard", label: "HSE Dashboard", icon: LayoutDashboard },
   // The administrative side of HSE — what is issued, tracked and reported
   // about the workforce, as opposed to what is observed on site.

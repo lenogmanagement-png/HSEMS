@@ -1,3 +1,4 @@
+import HseTraining from "@/pages/hse-training";
 import {
   Switch,
   Route,
@@ -113,6 +114,12 @@ function AuthenticatedRouter() {
         <Route path="/">
           <Redirect to="/hse/dashboard" />
         </Route>
+        <Route path="/hse/training"><Redirect to="/hse/training/overview" /></Route>
+        <Route path="/hse/training/overview"><HseRoute component={() => <HseTraining view="overview" />} /></Route>
+        <Route path="/hse/training/register"><HseRoute component={() => <HseTraining view="register" />} /></Route>
+        <Route path="/hse/training/planner"><HseRoute component={() => <HseTraining view="planner" />} /></Route>
+        <Route path="/hse/training/attendance"><HseRoute component={() => <HseTraining view="attendance" />} /></Route>
+        <Route path="/hse/training/analytics"><HseRoute component={() => <HseTraining view="analytics" />} /></Route>
         <Route path="/hse/dashboard">
           <HseRoute component={HseDashboard} />
         </Route>

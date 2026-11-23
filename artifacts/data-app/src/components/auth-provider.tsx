@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, type Context, type ReactNode } from "react";
 import { fetchCurrentUser, logoutUser, AuthApiError, type PublicUser } from "@/lib/auth-api";
 
 type AuthStatus = "checking" | "signed-out" | "signed-in";
@@ -12,7 +12,14 @@ interface AuthContextValue {
   refresh: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+// Keep the provider and its consumers on the same context during Vite updates.
+// Replacing the context while React retains the mounted provider can otherwise
+// make useAuth() see null even though an AuthProvider is still mounted.
+const AuthContext: Context<AuthContextValue | null> =
+  import.meta.hot?.data.authContext ?? createContext<AuthContextValue | null>(null);
+if (import.meta.hot) {
+  import.meta.hot.data.authContext = AuthContext;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);

@@ -20,3 +20,9 @@ For approved manual console repairs, verify the result separately rather than re
 **Why:** The user reported that a selected multi-statement batch did not appear to execute. A single-statement repair submitted manually from the saved file subsequently completed, and the user confirmed the separate production readiness query returned TRUE. The original non-execution cause was not established.
 
 **How to apply:** If batch execution is uncertain, use an explicitly approved atomic single-statement equivalent and a separate read-only check. Do not infer that the console cannot run batches, or that trigger readiness proves a publishing failure or HTTP 500 is resolved.
+
+Treat a migration checksum mismatch separately from missing schema objects.
+
+**Why:** A development startup failure occurred even though the affected training table and its constraints existed. Catalog presence alone cannot establish that an edited migration matches the originally applied version.
+
+**How to apply:** Prefer recovering the original migration contents. Do not bypass checksum enforcement or overwrite recorded hashes merely to get startup working; any bookkeeping reconciliation needs an explicit, reviewed basis and authorization.

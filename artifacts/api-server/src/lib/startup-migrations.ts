@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title"] as const;
+export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title", "011_hse_training"] as const;
 const migrationsDirectory = existsSync(new URL("./migrations/",import.meta.url))
   ? new URL("./migrations/",import.meta.url) : new URL("../../../../lib/db/migrations/",import.meta.url);
 
@@ -35,6 +35,8 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       WHERE a.attrelid='ppe_inspection_items'::regclass AND a.attname='evaluation_version' AND NOT a.attisdropped`);
     if (!column.rows[0]?.valid) throw new Error("Incompatible PPE evaluation version column");
     const expectedTables: Record<string, Record<string,string>> = {
+      hse_training_sessions: { id: "uuid", reference_no: "text", training_date: "date", version: "integer", archived_at: "timestamp with time zone" },
+      hse_training_audit: { id: "uuid", session_id: "uuid", actor_id: "integer", after: "jsonb" },
       inspection_schedule: { project_title: "text" },
       incident_register: { deleted_at: "timestamp with time zone", deleted_by: "integer" },
       incident_deletion_audit: { id: "bigint", incident_id: "integer", reference_no: "text", deleted_at: "timestamp with time zone", user_id: "integer", username: "text", action: "text" },

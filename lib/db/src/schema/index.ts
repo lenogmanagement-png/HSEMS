@@ -28,3 +28,5 @@ export * from "./uaucReports";
 export * from "./users";
 
 export * from "./hseReleaseLetterApprovers";
+
+export * from "./hseTraining";

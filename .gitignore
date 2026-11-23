@@ -87,3 +87,5 @@ uploads-*/
 !db/production-objects.sql
 !db/production-objects-console.sql
 !db/verify-production-audit-protection.sql
+
+!lib/db/migrations/011_hse_training.sql

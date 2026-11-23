@@ -1,3 +1,4 @@
+import hseTrainingRouter from "./hseTraining";
 import { Router, type IRouter } from "express";
 import authRouter from "./auth";
 import ssoAuthRouter from "./ssoAuth";
@@ -81,4 +82,5 @@ router.use(hseExternalProjectsRouter);
 router.use(hseRiskRegisterRouter);
 router.use(hsePpeRouter);
 router.use(hseDashboardRouter);
+router.use(hseTrainingRouter);
 export default router;

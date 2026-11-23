@@ -126,8 +126,16 @@ export interface SsoConfig {
   portalUrl: string | null;
 }
 
-export function fetchSsoConfig() {
-  return request<SsoConfig>("/api/auth/sso/config");
+export async function fetchSsoConfig(): Promise<SsoConfig> {
+  const config = await request<SsoConfig | null>("/api/auth/sso/config");
+  if (
+    !config ||
+    typeof config.enabled !== "boolean" ||
+    !(config.portalUrl === null || typeof config.portalUrl === "string")
+  ) {
+    throw new Error("Invalid sign-in configuration response");
+  }
+  return config;
 }
 
 // ─── Lenog data connection (super admin only) ──────────────────────────

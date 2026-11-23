@@ -48,10 +48,10 @@ export default function Login() {
   const search = useSearch();
   const ssoErrorKey = new URLSearchParams(search).get("sso_error");
   const ssoError = ssoErrorKey ? (SSO_ERRORS[ssoErrorKey] ?? SSO_ERRORS.failed) : null;
-  const { data: sso, isLoading } = useQuery({
+  const { data: sso, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["sso-config"],
     queryFn: fetchSsoConfig,
-    staleTime: Infinity,
+    staleTime: 30_000,
   });
 
   return (
@@ -63,7 +63,23 @@ export default function Login() {
           <CardDescription>Lenog HSE Management System</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {isLoading ? null : sso?.enabled ? (
+          {isLoading ? null : isError ? (
+            <div className="space-y-2" role="alert">
+              <p className="text-sm text-destructive">
+                Unable to check Lenog sign-in. The server may be unavailable.
+                Try again shortly or contact your admin.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+              >
+                {isFetching ? "Checking…" : "Try again"}
+              </Button>
+            </div>
+          ) : sso?.enabled ? (
             <Button
               type="button"
               className="w-full"
