@@ -198,6 +198,7 @@ export function buildTrainingAnalytics(
         (s) => s.status !== "Cancelled" && !sessionsWithAttendance.has(s.id),
       ).length,
       qrAttendances: confirmed.filter((a) => a.source === "QR").length,
+      importedAttendances: confirmed.filter((a) => a.source === "Import").length,
       manualAttendances: confirmed.filter((a) => a.source === "Manual").length,
     },
     monthly: Array.from({ length: 12 }, (_, i) => {

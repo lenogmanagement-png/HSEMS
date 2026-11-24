@@ -1,81 +1,53 @@
 # Training QR attendance configuration investigation
 
-Checked 2026-11-23. **Configuration remains pending manual Replit action and an approved release of the Training QR feature.** No publication, environment edits, production authentication changes, or production record writes were performed. This investigation only adds this report; the existing QR implementation is unchanged.
+Rechecked 2026-11-24 during the attendance import work. No publication, production environment edit, authentication change or production data write was performed.
 
-## Findings
+## Root cause and environment findings
 
-Verified published HSE MS origin:
+`HSE_PUBLIC_APP_URL` is absent from the development process environment and the API workflow in `.replit`. The targeted command `replit secrets get HSE_PUBLIC_APP_URL` also returns `NotFound: requested secret does not exist`. QR generation intentionally fails closed when this value is absent. Disabling that guard or guessing an address would produce unusable attendance links.
+
+Production settings are separate. The available CLI supports reading project secrets, not inspecting or editing published application configurations. **Production's value is unknown; it has not been established that the variable is missing in both environments.** No persistent environment setting was changed.
+
+Verified published origin:
 
 ```text
 https://hse-management-system.replit.app
 ```
 
-The repository identifies this origin in earlier deployment investigations. Fresh anonymous HTTPS requests verified the live application, rather than relying only on those references:
+Fresh anonymous checks on 2026-11-24:
 
-| Read-only check                                                          | Result                                                                                                               |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| Homepage, mobile user agent                                              | HTTP 200, title `HSE MS · Lenog`, no cross-domain redirect                                                           |
-| `/api/healthz`                                                           | HTTP 200, `{"status":"ok"}`                                                                                          |
-| `/training-attendance/` followed by a deliberately invalid 64-zero token | Serves app HTML; mobile browser then redirects to `/login`                                                           |
-| `/api/public/training/` followed by that invalid token                   | HTTP 401, `Not authenticated`                                                                                        |
-| `/api/hse/training/permissions` without a staff session                  | HTTP 401, as expected for an internal endpoint                                                                       |
-| Currently referenced frontend bundle `/assets/index-D3-Ra6m-.js`         | No `training-attendance`, `/public/training/`, or `/hse/training/` markers; existing `toolbox-attendance` is present |
+| Check | Result |
+| --- | --- |
+| `/api/healthz` | HTTP 200, `{"status":"ok"}` |
+| Public API with a deliberately invalid 64-zero training token | HTTP 404, `This attendance link is not valid.` |
+| Mobile-sized Chromium browser opening `/training-attendance/<64-zero-token>` | Remains on the attendance route; displays invalid-link feedback without an administrator login |
+| Page title | `HSE MS · Lenog` |
+| Anonymous `/api/hse/training/permissions` | HTTP 401 |
+| Published bundle `/assets/index-D0_xEuhH.js` | Contains Training public/staff route markers and Toolbox attendance |
 
-The published version appears to predate the local Training module and its public attendance routes. An invalid token in the local Training QR implementation returns an invalid-link response through the public route; it does not send a participant to internal login. Therefore setting an environment variable alone cannot make the currently published application accept Training attendance. No production authentication bypass or relaxation is proposed.
-
-The domain is a publicly reachable HTTPS application origin and is accepted by the existing URL validator. It is the correct intended base value once the Training QR release is deployed, but **it is not currently an operational Training attendance destination**.
-
-`HSE_PUBLIC_APP_URL` is missing from the development task environment and running development API processes. A targeted `replit secrets get HSE_PUBLIC_APP_URL` also returned `NotFound: requested secret does not exist`. No other secret values were requested or printed. Production configuration is separate and could not be inspected through the available tools; its value must be checked in Publishing.
-
-`REPLIT_DOMAINS` and `REPLIT_DEV_DOMAIN` identify a `.replit.dev` development Preview address. It was not used as a QR origin. The current CLI offers secret read operations, not a configuration writer or production deployment settings editor. No persistent production environment-management tool is available in this session. A shell-local export would not safely configure the deployed application.
+This supersedes the 2026-11-23 finding that the published release lacked Training routes. The live frontend and backend now recognize the public Training attendance path. No valid production token was created or submitted: production records were not test fixtures.
 
 ## Exact manual Replit configuration
 
-The URL is non-sensitive, so use Replit's environment-specific Configurations section:
-
-1. Open the HSE MS project in the **Project Editor**.
-2. Select **Tools → Secrets** under **Setup**.
-3. In **Configurations**, select **More** beside **New configuration**.
-4. Select **New published app configuration**.
-5. Add only this key/value:
+1. Open this project's **Project Editor → Tools → Setup → Secrets**.
+2. Under **Configurations**, select **More** beside **New configuration**, then **New published app configuration**.
+3. Inspect an existing entry first; add or update only:
 
    ```text
-   Key:   HSE_PUBLIC_APP_URL
-   Value: https://hse-management-system.replit.app
+   HSE_PUBLIC_APP_URL=https://hse-management-system.replit.app
    ```
 
-6. Select **Add configuration**. If the key already exists for the published environment, edit that entry instead of creating a duplicate. Leave unrelated values unchanged.
-7. Also inspect **Tools → Publishing → Adjust settings → Production app secrets** for an existing secret with this same key. If the deployment already defines it there, update that single existing entry and avoid conflicting configuration/secret entries.
-8. Do not select **Publish/Republish** as part of this configuration investigation. Replit applies deployment settings to a published snapshot through its publishing workflow; saving/preparing the setting does not prove the current live process has adopted it. Activation needs a separately authorized release containing the existing Training QR frontend and public backend routes.
+4. Save using **Add configuration** (or update the existing entry).
+5. Also check **Publishing → Adjust settings → Production app secrets** for this same key. Avoid conflicting entries in secrets and configurations. Do not change SSO or database secrets.
+6. Activation of the setting in production requires the normal operator-controlled publishing/restart workflow. This task does **not** authorize or perform publication. Include the attendance-import release and its automatic migration when a release is separately approved.
+7. After activation, open a selected production training's attendance panel, generate its QR, explicitly open attendance, and check the link on a phone. Close attendance when finished. Use a separately approved acceptance session for any production submission.
 
-Official navigation references, checked during the investigation:
+These navigation steps follow [Replit's current Secrets and Configurations documentation](https://docs.replit.com/core-concepts/project-editor/app-setup/secrets).
 
-- [Replit Secrets: configurations and production secrets](https://docs.replit.com/core-concepts/project-editor/app-setup/secrets)
-- [Replit Publishing: Adjust settings and deployment settings](https://docs.replit.com/features/publishing/overview)
+Do not set development to the published origin just to remove the banner: a development session token may not exist in the production database. Development has no verified shareable public origin in this investigation, so its persistent setting remains unset. Replit Preview addresses remain rejected by the existing QR URL validator. Synthetic tests instead configure a reachable loopback frontend inside their isolated process and exercise the public form with mobile browser emulation. Loopback test addresses must never be distributed as production/mobile QR links.
 
-To remove the banner in the development app later, a testing configuration must separately provide `HSE_PUBLIC_APP_URL` and the API workflow must restart. Do not point development-generated participant QR codes at the published origin until the corresponding Training sessions and public routes exist in that published environment. A development session token from a different database is not valid on production. Local synthetic browser tests use explicit localhost addresses only within their isolated test process.
+## Verified local behavior
 
-## QR attendance verification
+The attendance test suite uses synthetic sessions and a disposable PostgreSQL cluster. It verifies distinct stable session tokens; mobile public form loading/submission without staff login; session binding; normalized participant uniqueness; explicit authorized opening/closing; CSV export; and unchanged Toolbox QR behavior. The import extension additionally tests imports alongside QR submissions and verifies imported records in overview, analytics and main-dashboard totals.
 
-Fresh command:
-
-```sh
-LOG_LEVEL=error pnpm --filter @workspace/api-server run test:training:attendance
-```
-
-**14 tests passed; zero failures and zero skips.** The suite uses synthetic participants/sessions and a disposable PostgreSQL cluster; neither development nor production training records are test fixtures.
-
-Verified existing behavior:
-
-- Different sessions generate different unguessable 256-bit registration tokens; regenerating a session's QR retains its stable link.
-- QR links resolve to `/training-attendance/<session-token>`.
-- Participant page and submit API work without an internal administrator account or staff session.
-- Submitted attendance is linked to the token's correct session.
-- Concurrent/repeated submissions for one identity/session create one attendance row; a different session accepts the same participant.
-- Authorized staff can open and close registration; closing and cancelling immediately block further submissions.
-- Staff-only controls and exports enforce existing access rules.
-- Mobile Android/iPhone-sized Chromium emulation supports the public form, submission, closed state, QR PNG download, and staff polling.
-- Existing Toolbox QR API and shared mobile components remain operational.
-- The verified published origin passes the existing URL generator in a subprocess-scoped test. This does not configure any persistent environment.
-
-**Live acceptance is still pending.** The published mobile attendance path currently redirects to internal login. There was no live participant submission, no real training token creation, and no production database write. Physical QR scans and native iOS Safari testing remain acceptance checks after the separately approved release and environment configuration.
+The configuration guard remains in place. Public participant routes remain outside internal authentication; all administrative routes retain the existing LENOG account, approval and HSE access gates.

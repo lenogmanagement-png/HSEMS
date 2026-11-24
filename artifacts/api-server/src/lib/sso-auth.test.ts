@@ -134,6 +134,13 @@ test("SSO secure redirect, callback validation, session and authorization with s
       assert.equal((await pool!.query("SELECT count(*) FROM users")).rows[0].count, "1");
       assert.equal((await request("/api/auth/me")).status, 401);
       assert.equal((await request("/api/hse/manpower")).status, 401);
+      assert.equal((await request("/api/hse/training")).status, 401);
+      const training = await request("/api/hse/training", sessionCookie.split(";")[0]);
+      assert.equal(training.status, 200);
+      assert.deepEqual(await training.json(), []);
+      const permissions = await request("/api/hse/training/permissions", sessionCookie.split(";")[0]);
+      assert.equal(permissions.status, 200);
+      assert.equal((await permissions.json() as { canWrite: boolean }).canWrite, true);
       assert.equal((await request("/")).status, 200);
       assert.equal((await request("/api/healthz")).status, 200);
     });

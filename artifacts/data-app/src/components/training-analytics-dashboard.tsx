@@ -348,7 +348,7 @@ export default function TrainingAnalyticsDashboard() {
                     {key === "totalAttendances" ? (
                       <>
                         Confirmed records: {data.quality.qrAttendances} QR ·{" "}
-                        {data.quality.manualAttendances} manual
+                        {data.quality.manualAttendances} manual · {data.quality.importedAttendances} imported
                       </>
                     ) : (
                       "\u00a0"

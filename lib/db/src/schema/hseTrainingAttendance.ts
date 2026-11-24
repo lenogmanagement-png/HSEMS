@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   uuid,
@@ -89,4 +90,22 @@ export const hseTrainingAttendanceRateLimitsTable = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
   (t) => [index("hse_training_attendance_rate_expiry_idx").on(t.expiresAt)],
+);
+
+export const hseTrainingAttendanceImportPreviewsTable = pgTable(
+  "hse_training_attendance_import_previews",
+  {
+    proofHash: text("proof_hash").primaryKey(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => hseTrainingSessionsTable.id),
+    actorId: integer("actor_id")
+      .notNull()
+      .references(() => usersTable.id),
+    fileHash: text("file_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '15 minutes'`),
+  },
+  (t) => [index("hse_training_import_preview_expiry_idx").on(t.expiresAt)],
 );

@@ -106,6 +106,13 @@ export interface TrainingSummary {
 export const TRAINING_PARTICIPANT_TYPES = [
   "LENOG Staff",
   "Contract Manpower",
+  "Freelance",
+  "Visitor",
+  "Client",
+] as const;
+// Historical values remain readable/filterable but are never accepted for new registrations.
+export const TRAINING_RECORDED_PARTICIPANT_TYPES = [
+  ...TRAINING_PARTICIPANT_TYPES,
   "External Participant",
 ] as const;
 export const TRAINING_ATTENDANCE_STATUSES = [
@@ -147,10 +154,10 @@ export interface TrainingAttendee {
   identification: string;
   company: string;
   position: string;
-  participantType: (typeof TRAINING_PARTICIPANT_TYPES)[number];
+  participantType: (typeof TRAINING_RECORDED_PARTICIPANT_TYPES)[number];
   status: (typeof TRAINING_ATTENDANCE_STATUSES)[number];
   manpowerId: number | null;
-  source: "QR" | "Manual";
+  source: "QR" | "Manual" | "Import";
   registeredAt: string;
   updatedAt: string;
 }
@@ -176,4 +183,20 @@ export interface PublicTrainingAttendance {
   trainer: string;
   organizer: string;
   attendanceOpen: boolean;
+}
+
+export interface AttendanceImportPreview {
+  proof: string;
+  counts: { valid: number; duplicate: number; invalid: number };
+  rows: {
+    row: number;
+    name: string;
+    identification: string;
+    company: string;
+    position: string;
+    participantType: string;
+    status: string;
+    state: "valid" | "duplicate" | "invalid";
+    message: string;
+  }[];
 }

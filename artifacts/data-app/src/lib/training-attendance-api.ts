@@ -1,4 +1,5 @@
 import type {
+  AttendanceImportPreview,
   TrainingAttendanceData,
   TrainingAttendeeInput,
   PublicTrainingAttendance,
@@ -24,6 +25,31 @@ const params = (filters: AttendanceFilters) =>
     ][],
   ).toString();
 export const trainingAttendanceApi = {
+  previewImport: async (id: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    const res = await fetch(`/api${base(id)}/import/preview`, {
+      method: "POST",
+      credentials: "include",
+      body,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Unable to preview attendance.");
+    return data as AttendanceImportPreview;
+  },
+  confirmImport: async (id: string, file: File, proof: string) => {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("proof", proof);
+    const res = await fetch(`/api${base(id)}/import/confirm`, {
+      method: "POST",
+      credentials: "include",
+      body,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Unable to import attendance.");
+    return data as { imported: number; duplicates: number; invalid: number };
+  },
   list: (id: string, filters: AttendanceFilters = {}) =>
     request<TrainingAttendanceData>(`${base(id)}?${params(filters)}`),
   generate: (id: string) =>
@@ -50,6 +76,16 @@ export const trainingAttendanceApi = {
     request(`${base(id)}/${attendanceId}`, {
       method: "PATCH",
       body: JSON.stringify({ status, expectedStatus }),
+    }),
+  participantType: (
+    id: string,
+    attendanceId: string,
+    participantType: string,
+    expectedParticipantType: string,
+  ) =>
+    request(`${base(id)}/${attendanceId}/participant-type`, {
+      method: "PATCH",
+      body: JSON.stringify({ participantType, expectedParticipantType }),
     }),
   matches: (id: string, attendanceId: string) =>
     request<{ id: number; name: string; position: string }[]>(

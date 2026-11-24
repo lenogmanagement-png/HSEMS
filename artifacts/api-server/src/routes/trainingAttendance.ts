@@ -1,3 +1,10 @@
+import multer from "multer";
+import {
+  IMPORT_COLUMNS,
+  parseAttendanceFile,
+  fileDigest,
+  newImportProof,
+} from "../lib/training-attendance-import";
 import { createHash } from "node:crypto";
 import { Router, type RequestHandler, type ErrorRequestHandler } from "express";
 import { and, eq, isNull, desc, sql } from "drizzle-orm";
@@ -14,6 +21,7 @@ import {
   trainingAttendeeInputSchema,
   TRAINING_ATTENDANCE_STATUSES,
   TRAINING_PARTICIPANT_TYPES,
+  TRAINING_RECORDED_PARTICIPANT_TYPES,
 } from "@workspace/db/hse-training";
 import { requireAuth, requireOperationOrSuperAdmin } from "../middlewares/auth";
 import {
@@ -36,6 +44,10 @@ const noStore: RequestHandler = (_req, res, next) => {
   next();
 };
 const safeErrors: ErrorRequestHandler = (error, _req, res, _next) => {
+  if (error instanceof multer.MulterError) {
+    res.status(400).json({ error: "Upload one attendance file up to 2 MB." });
+    return;
+  }
   if (error instanceof AttendanceError) {
     res.status(error.status).json({ error: error.message });
     return;
@@ -48,12 +60,10 @@ const safeErrors: ErrorRequestHandler = (error, _req, res, _next) => {
     },
     "Training attendance request failed",
   );
-  res
-    .status(500)
-    .json({
-      error:
-        "Unable to process training attendance. Please try again or contact the organizer.",
-    });
+  res.status(500).json({
+    error:
+      "Unable to process training attendance. Please try again or contact the organizer.",
+  });
 };
 const uuid = z.uuid();
 const validateId: RequestHandler = (req, _res, next) => {
@@ -116,12 +126,10 @@ const publicRateLimit: RequestHandler = async (req, res, next) => {
       "Retry-After",
       String(Math.max(ipLimit.retryAfter, tokenLimit.retryAfter)),
     );
-    res
-      .status(429)
-      .json({
-        error:
-          "Too many attendance requests. Please wait a minute and try again.",
-      });
+    res.status(429).json({
+      error:
+        "Too many attendance requests. Please wait a minute and try again.",
+    });
     return;
   }
   next();
@@ -208,7 +216,7 @@ trainingAttendanceRouter.use(
 const attendeeFilters = z
   .object({
     status: z.enum(TRAINING_ATTENDANCE_STATUSES).optional(),
-    participantType: z.enum(TRAINING_PARTICIPANT_TYPES).optional(),
+    participantType: z.enum(TRAINING_RECORDED_PARTICIPANT_TYPES).optional(),
   })
   .strict();
 trainingAttendanceRouter.get(
@@ -253,7 +261,7 @@ trainingAttendanceRouter.get(
           registered: active.length,
           confirmed: active.filter((a) => a.status === "Present").length,
           byType: Object.fromEntries(
-            TRAINING_PARTICIPANT_TYPES.map((type) => [
+            TRAINING_RECORDED_PARTICIPANT_TYPES.map((type) => [
               type,
               active.filter((a) => a.participantType === type).length,
             ]),
@@ -310,6 +318,154 @@ trainingAttendanceRouter.get(
       return;
     }
     res.json(data);
+  },
+);
+const importUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 2 * 1024 * 1024,
+    files: 1,
+    fields: 1,
+    parts: 3,
+    fieldSize: 256,
+  },
+}).single("file");
+trainingAttendanceRouter.get(
+  "/hse/training/:id/attendance/import-template",
+  validateId,
+  (_req, res) => {
+    res.set("Content-Type", "text/csv; charset=utf-8");
+    res.set(
+      "Content-Disposition",
+      'attachment; filename="attendance-import-template.csv"',
+    );
+    res.send("\uFEFF" + IMPORT_COLUMNS.map(csvCell).join(",") + "\r\n");
+  },
+);
+trainingAttendanceRouter.post(
+  [
+    "/hse/training/:id/attendance/import/preview",
+    "/hse/training/:id/attendance/import/confirm",
+  ],
+  validateId,
+  realWriter,
+  importUpload,
+  async (req, res) => {
+    if (!req.file)
+      throw new AttendanceError(
+        400,
+        "Choose an Excel (.xlsx) or CSV (.csv) attendance file.",
+      );
+    const file = req.file;
+    const sessionId = String(req.params.id);
+    const confirming = req.path.endsWith("/confirm");
+    if (
+      confirming &&
+      (typeof req.body?.proof !== "string" ||
+        !/^[a-f0-9]{64}$/.test(req.body.proof))
+    )
+      throw new AttendanceError(
+        409,
+        "Preview expired or file changed. Preview this file again before confirming.",
+      );
+    const rows = parseAttendanceFile(file.buffer, file.originalname);
+    const result = await db.transaction(async (tx) => {
+      await lockedTraining(tx, sessionId);
+      if (confirming) {
+        const proofHash = fileDigest(Buffer.from(req.body.proof));
+        const consumed = await tx.execute(
+          sql`DELETE FROM hse_training_attendance_import_previews WHERE proof_hash=${proofHash} AND session_id=${sessionId}::uuid AND actor_id=${req.user!.id} AND file_hash=${fileDigest(file.buffer)} AND expires_at>now() RETURNING proof_hash`,
+        );
+        if (!consumed.rows.length)
+          throw new AttendanceError(
+            409,
+            "Preview expired, already confirmed or file changed. Preview this file again.",
+          );
+      }
+      const existing = await tx
+        .select({ identification: attendance.identification })
+        .from(attendance)
+        .where(eq(attendance.sessionId, sessionId));
+      const identities = new Set(existing.map((a) => a.identification));
+      for (const row of rows) {
+        if (
+          row.state === "valid" &&
+          row.participant &&
+          identities.has(row.participant.identification)
+        ) {
+          row.state = "duplicate";
+          row.message =
+            "Attendance already exists for this training; existing record will be preserved.";
+        }
+      }
+      const counts = {
+        valid: rows.filter((r) => r.state === "valid").length,
+        duplicate: rows.filter((r) => r.state === "duplicate").length,
+        invalid: rows.filter((r) => r.state === "invalid").length,
+      };
+      if (!confirming)
+        return {
+          counts,
+          rows: rows.map((r) => ({
+            row: r.row,
+            name: r.name,
+            identification: r.participant
+              ? "••••" + r.participant.identification.slice(-4)
+              : "",
+            company: r.participant?.company || "",
+            position: r.participant?.position || "",
+            participantType: r.participant?.participantType || "",
+            status: r.status,
+            state: r.state,
+            message: r.message,
+          })),
+        };
+      let imported = 0;
+      for (const row of rows) {
+        if (row.state !== "valid" || !row.participant) continue;
+        const created = await tx
+          .insert(attendance)
+          .values({
+            ...row.participant,
+            sessionId,
+            status: row.status,
+            source: "Import",
+          })
+          .onConflictDoNothing({
+            target: [attendance.sessionId, attendance.identification],
+          })
+          .returning({ id: attendance.id });
+        imported += created.length;
+      }
+      await attendanceEvent(tx, sessionId, "IMPORT_ATTENDANCE", req.user!.id, {
+        imported,
+        duplicates: counts.duplicate + counts.valid - imported,
+        invalid: counts.invalid,
+        total: rows.length,
+        format: /\.xlsx$/i.test(file.originalname) ? "xlsx" : "csv",
+      });
+      return {
+        imported,
+        duplicates: counts.duplicate + counts.valid - imported,
+        invalid: counts.invalid,
+      };
+    });
+    if (!confirming) {
+      const proof = newImportProof();
+      await pool.query(
+        "DELETE FROM hse_training_attendance_import_previews WHERE expires_at <= now()",
+      );
+      await pool.query(
+        "INSERT INTO hse_training_attendance_import_previews(proof_hash,session_id,actor_id,file_hash) VALUES($1,$2,$3,$4)",
+        [
+          fileDigest(Buffer.from(proof)),
+          sessionId,
+          req.user!.id,
+          fileDigest(file.buffer),
+        ],
+      );
+      res.json({ ...result, proof });
+    } else res.json(result);
   },
 );
 trainingAttendanceRouter.post(
@@ -478,6 +634,59 @@ trainingAttendanceRouter.patch(
           before.id,
           { status: before.status },
         );
+    });
+    res.json({ ok: true });
+  },
+);
+trainingAttendanceRouter.patch(
+  "/hse/training/:id/attendance/:attendanceId/participant-type",
+  validateId,
+  realWriter,
+  async (req, res) => {
+    const input = z
+      .object({
+        participantType: z.enum(TRAINING_PARTICIPANT_TYPES),
+        expectedParticipantType: z.enum(TRAINING_RECORDED_PARTICIPANT_TYPES),
+      })
+      .strict()
+      .safeParse(req.body);
+    if (!input.success)
+      throw new AttendanceError(400, "Select a current participant type.");
+    await db.transaction(async (tx) => {
+      const session = await lockedTraining(tx, String(req.params.id));
+      const [before] = await tx
+        .select()
+        .from(attendance)
+        .where(
+          and(
+            eq(attendance.id, String(req.params.attendanceId)),
+            eq(attendance.sessionId, session.id),
+          ),
+        );
+      if (!before)
+        throw new AttendanceError(404, "Attendance record not found.");
+      if (before.participantType !== input.data.expectedParticipantType)
+        throw new AttendanceError(
+          409,
+          "Participant type changed. Refresh and try again.",
+        );
+      if (before.participantType === input.data.participantType) return;
+      await tx
+        .update(attendance)
+        .set({
+          participantType: input.data.participantType,
+          updatedAt: new Date(),
+        })
+        .where(eq(attendance.id, before.id));
+      await attendanceEvent(
+        tx,
+        session.id,
+        "PARTICIPANT_TYPE",
+        req.user!.id,
+        { participantType: input.data.participantType },
+        before.id,
+        { participantType: before.participantType },
+      );
     });
     res.json({ ok: true });
   },

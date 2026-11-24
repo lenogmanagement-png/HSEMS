@@ -13,6 +13,9 @@ import {
   normalizeTrainingIdentity,
   type TrainingSession,
   type TrainingAttendanceData,
+  type AttendanceImportPreview,
+  type TrainingSummary,
+  TRAINING_PARTICIPANT_TYPES,
 } from "@workspace/db/hse-training";
 
 test("training participant validation normalizes identification and limits collected information", () => {
@@ -21,7 +24,7 @@ test("training participant validation normalizes identification and limits colle
     name: "Synthetic Participant",
     identification: " pa-ss1234 ",
     company: "Synthetic Co",
-    participantType: "External Participant",
+    participantType: "Visitor",
   };
   assert.equal(
     trainingAttendeeInputSchema.parse(valid).identification,
@@ -35,6 +38,8 @@ test("training participant validation normalizes identification and limits colle
     { identification: "A" },
     { identification: "X".repeat(61) },
     { participantType: "invalid" },
+    { participantType: "External Participant" },
+    { participantType: "" },
     { manpowerId: 123 },
     { status: "Present" },
   ])
@@ -97,7 +102,7 @@ test(
       setup = new pg.Pool({ connectionString: url.href });
       // Verify the migration creates its own tables/checks, independently of Drizzle push.
       await setup.query(
-        "DROP TABLE hse_training_attendance_audit, hse_training_attendance, hse_training_registration, hse_training_attendance_rate_limits",
+        "DROP TABLE hse_training_attendance_audit, hse_training_attendance, hse_training_registration, hse_training_attendance_rate_limits, hse_training_attendance_import_previews",
       );
       const migration = readFileSync(
         path.join(root, "lib/db/migrations/012_hse_training_qr_attendance.sql"),
@@ -128,9 +133,85 @@ test(
           "SELECT to_jsonb(t) AS row FROM hse_toolbox_attendees t WHERE meeting_id=1",
         )
       ).rows;
+      // Reproduce an existing installation with the original 013 already applied.
+      // 014 must create its missing preview table without rewriting that journal row.
+      const appliedImportSql = readFileSync(
+        path.join(
+          root,
+          "lib/db/migrations/013_hse_training_attendance_import.sql",
+        ),
+        "utf8",
+      );
+      await setup.query(appliedImportSql);
+      await setup.query(
+        "CREATE TABLE hse_application_migrations(name text PRIMARY KEY,sha256 text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())",
+      );
+      await setup.query(
+        "INSERT INTO hse_application_migrations(name,sha256) VALUES($1,$2)",
+        [
+          "013_hse_training_attendance_import",
+          createHash("sha256").update(appliedImportSql).digest("hex"),
+        ],
+      );
+      const recordedImportBefore = (
+        await setup.query(
+          "SELECT * FROM hse_application_migrations WHERE name='013_hse_training_attendance_import'",
+        )
+      ).rows;
+      const historicalSession = (
+        await setup.query(
+          "INSERT INTO hse_training_sessions(title,category,training_date,venue,created_by,updated_by) VALUES('Synthetic historical type','HSE Awareness','2026-01-01','Synthetic venue',1,1) RETURNING id",
+        )
+      ).rows[0].id as string;
+      const historicalAttendee = (
+        await setup.query(
+          "INSERT INTO hse_training_attendance(session_id,name,identification,company,participant_type,source) VALUES($1,'Synthetic historical attendee','LEGACYTYPE001','Synthetic Co','External Participant','Manual') RETURNING id",
+          [historicalSession],
+        )
+      ).rows[0].id as string;
+      const historicalBefore = (
+        await setup.query(
+          "SELECT to_jsonb(a) AS row FROM hse_training_attendance a WHERE id=$1",
+          [historicalAttendee],
+        )
+      ).rows;
       const { applyStartupMigrations } = await import("./startup-migrations");
       await applyStartupMigrations(setup);
       await applyStartupMigrations(setup);
+      assert.deepEqual(
+        (
+          await setup.query(
+            "SELECT * FROM hse_application_migrations WHERE name='013_hse_training_attendance_import'",
+          )
+        ).rows,
+        recordedImportBefore,
+      );
+      assert.equal(
+        (
+          await setup.query(
+            "SELECT count(*)::int AS count FROM hse_application_migrations WHERE name='014_hse_training_import_previews'",
+          )
+        ).rows[0].count,
+        1,
+      );
+      assert.equal(
+        (
+          await setup.query(
+            "SELECT to_regclass('hse_training_attendance_import_previews') IS NOT NULL AS ready",
+          )
+        ).rows[0].ready,
+        true,
+      );
+      assert.deepEqual(
+        (
+          await setup.query(
+            "SELECT to_jsonb(a) AS row FROM hse_training_attendance a WHERE id=$1",
+            [historicalAttendee],
+          )
+        ).rows,
+        historicalBefore,
+        "015 must preserve historical records verbatim",
+      );
       const app = (await import("../app")).default;
       runtimePool = (await import("@workspace/db")).pool;
       const service = await import("./hse-training-attendance");
@@ -191,10 +272,10 @@ test(
         assert.equal(response.status, 200, await response.clone().text());
         return (await response.json()) as TrainingAttendanceData;
       };
-      const statistics = async () =>
+      const statistics = async (allSessions = false) =>
         (await (
           await req(
-            `/hse/training/statistics?year=${new Date().getUTCFullYear()}`,
+            `/hse/training/statistics?year=${new Date().getUTCFullYear()}${allSessions ? "" : "&search=Synthetic%20QR%20training"}`,
           )
         ).json()) as { totalAttendances: number; uniqueParticipants: number };
       await t.test(
@@ -400,7 +481,7 @@ test(
           });
           await assert.rejects(
             setup!.query(
-              "INSERT INTO hse_training_attendance(session_id,name,identification,company,participant_type,source) VALUES($1,'Synthetic','PASS1234','Synthetic','External Participant','Manual')",
+              "INSERT INTO hse_training_attendance(session_id,name,identification,company,participant_type,source) VALUES($1,'Synthetic','PASS1234','Synthetic','Visitor','Manual')",
               [first.id],
             ),
             /unique/i,
@@ -610,7 +691,7 @@ test(
                     name: '=HYPERLINK("https://example.test")',
                     identification: "EXPORT123",
                     company: "+Synthetic",
-                    participantType: "External Participant",
+                    participantType: "Visitor",
                   },
                   status: "Present",
                 },
@@ -620,7 +701,7 @@ test(
             201,
           );
           const response = await req(
-            `${base}/export?status=Present&participantType=External+Participant`,
+            `${base}/export?status=Present&participantType=Visitor`,
           );
           assert.equal(response.status, 200);
           assert.match(
@@ -887,9 +968,7 @@ test(
           await mobile
             .getByLabel("Company", { exact: false })
             .fill("Synthetic Mobile Co");
-          await mobile
-            .getByLabel("External Participant", { exact: true })
-            .check();
+          await mobile.getByLabel("Visitor", { exact: true }).check();
           assert.ok(
             (await mobile
               .locator("body")
@@ -947,9 +1026,7 @@ test(
           await mobile
             .getByLabel("Company", { exact: false })
             .fill("Synthetic Co");
-          await mobile
-            .getByLabel("External Participant", { exact: true })
-            .check();
+          await mobile.getByLabel("Visitor", { exact: true }).check();
           await mobile
             .getByRole("button", { name: "Submit Attendance", exact: true })
             .click();
@@ -1009,7 +1086,7 @@ test(
             .getByRole("button", { name: "Close", exact: true })
             .click();
           await page.goto(`${ui}/hse/training/overview`);
-          const totals = await statistics();
+          const totals = await statistics(true);
           await page
             .getByTestId("training-kpi-3")
             .filter({ hasText: String(totals.totalAttendances) })
@@ -1160,6 +1237,803 @@ test(
           t.diagnostic(
             "Existing Toolbox browser suite passed across its mobile widths and all six participant types.",
           );
+        },
+      );
+      await t.test(
+        "CSV/Excel import previews, confirmation, identity deduplication, authorization and KPI totals",
+        async () => {
+          const XLSX = await import("xlsx");
+          const { IMPORT_COLUMNS, parseAttendanceFile } =
+            await import("./training-attendance-import");
+          const formulaWorkbook = XLSX.utils.book_new();
+          const formulaSheet = XLSX.utils.aoa_to_sheet([
+            IMPORT_COLUMNS,
+            [
+              "Cached formula",
+              "FORM0001",
+              "Synthetic Co",
+              "",
+              "LENOG Staff",
+              "Present",
+            ],
+          ]);
+          formulaSheet.A2 = {
+            t: "s",
+            v: "Cached formula",
+            f: '"Cached formula"',
+          };
+          XLSX.utils.book_append_sheet(
+            formulaWorkbook,
+            formulaSheet,
+            "Attendance",
+          );
+          assert.equal(
+            parseAttendanceFile(
+              XLSX.write(formulaWorkbook, { type: "buffer", bookType: "xlsx" }),
+              "formulas.xlsx",
+            )[0].state,
+            "invalid",
+          );
+          assert.throws(
+            () =>
+              parseAttendanceFile(
+                Buffer.from("not an excel workbook"),
+                "fake.xlsx",
+              ),
+            /Unable to read/,
+          );
+          assert.throws(
+            () => parseAttendanceFile(Buffer.from([255, 254, 0]), "bad.csv"),
+            /Unable to read/,
+          );
+          assert.throws(
+            () =>
+              parseAttendanceFile(
+                Buffer.from(
+                  IMPORT_COLUMNS.join(",") +
+                    "\n" +
+                    Array(1001)
+                      .fill("Test,TEST0001,Co,,LENOG Staff,Present")
+                      .join("\n"),
+                ),
+                "large.csv",
+              ),
+            /1,000/,
+          );
+          const training = await create("Synthetic import training");
+          const target = `/hse/training/${training.id}/attendance`;
+          const rows = [
+            IMPORT_COLUMNS,
+            [
+              "Synthetic Import Present",
+              "IMP-0001",
+              "Synthetic Co",
+              "Engineer",
+              "LENOG Staff",
+              "Present",
+            ],
+            [
+              "Synthetic Duplicate",
+              "imp0001",
+              "Synthetic Co",
+              "Engineer",
+              "LENOG Staff",
+              "Present",
+            ],
+            [
+              "Synthetic Absent",
+              "IMP0002",
+              "Synthetic Co",
+              "",
+              "Visitor",
+              "Absent",
+            ],
+            ["Synthetic Invalid", "!", "", "", "Visitor", "Present"],
+            [
+              "=HYPERLINK(1)",
+              "IMP0003",
+              "Synthetic Co",
+              "",
+              "LENOG Staff",
+              "Present",
+            ],
+          ];
+          const workbook = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(
+            workbook,
+            XLSX.utils.aoa_to_sheet(rows),
+            "Attendance",
+          );
+          const csv = Buffer.from(
+            XLSX.utils.sheet_to_csv(workbook.Sheets.Attendance),
+          );
+          const excel = XLSX.write(workbook, {
+            type: "buffer",
+            bookType: "xlsx",
+          }) as Buffer;
+          const upload = (
+            route: string,
+            buffer: Buffer,
+            name: string,
+            proof?: string,
+            user: number | null = 1,
+          ) => {
+            const form = new FormData();
+            form.append("file", new Blob([new Uint8Array(buffer)]), name);
+            if (proof) form.append("proof", proof);
+            return fetch(`${origin}/api${route}`, {
+              method: "POST",
+              headers: user
+                ? { cookie: `session=synthetic-qr-session-${user}` }
+                : {},
+              body: form,
+            });
+          };
+          for (const user of [null, 3, 4, 5])
+            assert.ok(
+              [401, 403].includes(
+                (
+                  await upload(
+                    `${target}/import/preview`,
+                    csv,
+                    "data.csv",
+                    undefined,
+                    user,
+                  )
+                ).status,
+              ),
+            );
+          assert.equal(
+            (await upload(`${target}/import/preview`, csv, "data.exe")).status,
+            400,
+          );
+          assert.equal(
+            (
+              await upload(
+                `${target}/import/preview`,
+                Buffer.alloc(2 * 1024 * 1024 + 1, 65),
+                "large.csv",
+              )
+            ).status,
+            400,
+          );
+          assert.equal(
+            (
+              await upload(
+                `${target}/import/preview`,
+                Buffer.from("Wrong,Columns\nA,B"),
+                "bad.csv",
+              )
+            ).status,
+            400,
+          );
+          const template = await req(`${target}/import-template`);
+          assert.equal(template.status, 200);
+          assert.match(await template.text(), /Full Name/);
+          const pre = await upload(`${target}/import/preview`, csv, "data.csv");
+          assert.equal(pre.status, 200, await pre.clone().text());
+          const preview = (await pre.json()) as AttendanceImportPreview;
+          assert.deepEqual(preview.counts, {
+            valid: 2,
+            duplicate: 1,
+            invalid: 2,
+          });
+          assert.equal(JSON.stringify(preview).includes("IMP0001"), false);
+          assert.equal(
+            (
+              await req(target).then(
+                async (r) => (await r.json()) as TrainingAttendanceData,
+              )
+            ).attendees.length,
+            0,
+          );
+          const changed = await upload(
+            `${target}/import/confirm`,
+            excel,
+            "data.xlsx",
+            preview.proof,
+          );
+          assert.equal(changed.status, 409, await changed.clone().text());
+          assert.equal(
+            (
+              await upload(
+                `${base}/import/confirm`,
+                csv,
+                "data.csv",
+                preview.proof,
+              )
+            ).status,
+            409,
+          );
+          assert.equal(
+            (
+              await upload(
+                `${target}/import/confirm`,
+                csv,
+                "data.csv",
+                preview.proof,
+                2,
+              )
+            ).status,
+            409,
+          );
+          const confirmed = await upload(
+            `${target}/import/confirm`,
+            csv,
+            "data.csv",
+            preview.proof,
+          );
+          assert.equal(confirmed.status, 200, await confirmed.clone().text());
+          assert.deepEqual(await confirmed.json(), {
+            imported: 2,
+            duplicates: 1,
+            invalid: 2,
+          });
+          assert.equal(
+            (
+              await upload(
+                `${target}/import/confirm`,
+                csv,
+                "data.csv",
+                preview.proof,
+              )
+            ).status,
+            409,
+          );
+          const saved = await req(target).then(
+            async (r) => (await r.json()) as TrainingAttendanceData,
+          );
+          assert.equal(saved.summary.registered, 2);
+          assert.equal(saved.summary.confirmed, 1);
+          assert.equal(saved.attendees[0].source, "Import");
+          const xpreview = await upload(
+            `${target}/import/preview`,
+            excel,
+            "data.xlsx",
+          ).then(async (r) => (await r.json()) as AttendanceImportPreview);
+          assert.deepEqual(xpreview.counts, {
+            valid: 0,
+            duplicate: 3,
+            invalid: 2,
+          });
+          const other = await create("Synthetic Excel import training");
+          const otherBase = `/hse/training/${other.id}/attendance`;
+          const xp = await upload(
+            `${otherBase}/import/preview`,
+            excel,
+            "data.xlsx",
+          ).then(async (r) => (await r.json()) as AttendanceImportPreview);
+          const concurrentConfirmations = await Promise.all([
+            upload(`${otherBase}/import/confirm`, excel, "data.xlsx", xp.proof),
+            upload(`${otherBase}/import/confirm`, excel, "data.xlsx", xp.proof),
+          ]);
+          assert.deepEqual(
+            concurrentConfirmations.map((r) => r.status).sort(),
+            [200, 409],
+          );
+          // A manual/QR record created after preview wins without being overwritten.
+          const raceSession = await create("Synthetic import concurrency");
+          const raceBase = `/hse/training/${raceSession.id}/attendance`;
+          const race = await upload(
+            `${raceBase}/import/preview`,
+            csv,
+            "data.csv",
+          ).then(async (r) => (await r.json()) as AttendanceImportPreview);
+          const manual = {
+            name: "Synthetic existing QR",
+            identification: "IMP0001",
+            company: "Original",
+            position: "",
+            participantType: "LENOG Staff",
+          };
+          const raceQr = await req(`${raceBase}/qr`, "POST", {}).then(
+            async (r) => (await r.json()) as { attendanceUrl: string },
+          );
+          assert.equal(
+            (
+              await req(`${raceBase}/registration`, "PATCH", {
+                attendanceOpen: true,
+              })
+            ).status,
+            200,
+          );
+          const raceToken = raceQr.attendanceUrl.split("/").pop();
+          assert.equal(
+            (
+              await req(
+                `/public/training/${raceToken}/attend`,
+                "POST",
+                manual,
+                null,
+              )
+            ).status,
+            201,
+          );
+          const rr = await upload(
+            `${raceBase}/import/confirm`,
+            csv,
+            "data.csv",
+            race.proof,
+          ).then(async (r) => (await r.json()) as { imported: number });
+          assert.equal(rr.imported, 1);
+          const protectedRecord = (
+            await req(raceBase).then(
+              async (r) => (await r.json()) as TrainingAttendanceData,
+            )
+          ).attendees.find(
+            (a: { identification: string }) => a.identification === "IMP0001",
+          );
+          assert.ok(protectedRecord);
+          assert.equal(protectedRecord.status, "Present");
+          assert.equal(protectedRecord.source, "QR");
+          assert.equal(protectedRecord.company, "Original");
+          const exported = await req(`${target}/export`);
+          assert.equal(exported.status, 200);
+          assert.match(await exported.text(), /Import/);
+          const audit = await setup!.query(
+            "SELECT actor_id,after,created_at FROM hse_training_attendance_audit WHERE session_id=$1 AND action='IMPORT_ATTENDANCE'",
+            [training.id],
+          );
+          assert.equal(audit.rows.length, 1);
+          assert.equal(audit.rows[0].actor_id, 1);
+          assert.equal(audit.rows[0].after.imported, 2);
+          assert.ok(audit.rows[0].created_at);
+
+          const {
+            id: trainingId,
+            referenceNo,
+            version,
+            createdAt,
+            updatedAt,
+            createdBy,
+            updatedBy,
+            archivedAt,
+            ...trainingInput
+          } = training;
+          const completion = await req(
+            `/hse/training/${training.id}`,
+            "PATCH",
+            { ...trainingInput, version, status: "Completed" },
+          );
+          assert.equal(completion.status, 200, await completion.clone().text());
+          const year = new Date().getUTCFullYear();
+          const analyticsResponse = await req(
+            `/hse/training/analytics?year=${year}`,
+          );
+          assert.equal(analyticsResponse.status, 200);
+          const analytics = (await analyticsResponse.json()) as {
+            quality: { importedAttendances: number };
+            kpis: { totalAttendances: number };
+          };
+          assert.ok(analytics.quality.importedAttendances >= 2);
+          assert.equal(JSON.stringify(analytics).includes("IMP0001"), false);
+          const performanceResponse = await req(
+            `/hse/training/dashboard-summary?year=${year}`,
+          );
+          assert.equal(performanceResponse.status, 200);
+          const performance = (await performanceResponse.json()) as {
+            kpis: { totalAttendances: number };
+          };
+          assert.equal(JSON.stringify(performance).includes("IMP0001"), false);
+          assert.ok(performance.kpis.totalAttendances >= 1);
+          // Overview/Analytics aggregate all sources and never return participant identifiers.
+          const overview = await req("/hse/training/statistics");
+          assert.equal(overview.status, 200);
+          assert.ok(
+            ((await overview.json()) as TrainingSummary).totalAttendances >= 2,
+          );
+          const context = await browser!.newContext({
+            viewport: { width: 1440, height: 1000 },
+          });
+          try {
+            await context.addCookies([
+              { name: "session", value: "synthetic-qr-session-1", url: ui },
+            ]);
+            const page = await context.newPage();
+            await page.goto(`${ui}/hse/training/attendance`);
+            await page
+              .getByRole("button", { name: training.title, exact: true })
+              .click();
+            const dialog = page.getByRole("dialog");
+            await dialog
+              .getByRole("button", { name: "Import Attendance", exact: true })
+              .click();
+            const section = dialog.getByRole("region", {
+              name: "Import Attendance",
+              exact: true,
+            });
+            const browserCsv = Buffer.from(
+              XLSX.utils.sheet_to_csv(
+                XLSX.utils.aoa_to_sheet([
+                  IMPORT_COLUMNS,
+                  [
+                    "Synthetic browser import",
+                    "BROWIMP001",
+                    "Synthetic Co",
+                    "Engineer",
+                    "LENOG Staff",
+                    "Present",
+                  ],
+                ]),
+              ),
+            );
+            await section.locator('input[type="file"]').setInputFiles({
+              name: "synthetic.csv",
+              mimeType: "text/csv",
+              buffer: browserCsv,
+            });
+            await section
+              .getByRole("button", { name: "Preview Attendance", exact: true })
+              .click();
+            await section
+              .getByText("1 valid · 0 duplicates · 0 invalid", { exact: true })
+              .waitFor();
+            await section
+              .getByRole("button", { name: "Confirm Import (1)", exact: true })
+              .click();
+            await section
+              .getByRole("status")
+              .filter({ hasText: "Imported 1 attendance records." })
+              .waitFor();
+            await dialog
+              .getByRole("row")
+              .filter({ hasText: "Synthetic browser import" })
+              .waitFor();
+            await dialog
+              .getByTestId("training-confirmed-count")
+              .filter({ hasText: /^\s*2\s*$/ })
+              .waitFor();
+          } finally {
+            await context.close();
+          }
+        },
+      );
+      await t.test(
+        "five current types across manual, QR, CSV/Excel, responsive radios and audited historical reclassification",
+        async () => {
+          assert.deepEqual(
+            [...TRAINING_PARTICIPANT_TYPES],
+            [
+              "LENOG Staff",
+              "Contract Manpower",
+              "Freelance",
+              "Visitor",
+              "Client",
+            ],
+          );
+          const training = await create("Synthetic five participant types");
+          const target = `/hse/training/${training.id}/attendance`;
+          const qr = await req(`${target}/qr`, "POST", {}).then(
+            async (r) => (await r.json()) as { attendanceUrl: string },
+          );
+          const newToken = qr.attendanceUrl.split("/").pop()!;
+          assert.equal(
+            (
+              await req(`${target}/registration`, "PATCH", {
+                attendanceOpen: true,
+              })
+            ).status,
+            200,
+          );
+          const participant = (type: string, identification: string) => ({
+            name: `Synthetic ${identification}`,
+            identification,
+            company: "Synthetic Co",
+            position: "Tester",
+            participantType: type,
+          });
+          for (const [index, type] of TRAINING_PARTICIPANT_TYPES.entries()) {
+            assert.equal(
+              (
+                await req(
+                  target,
+                  "POST",
+                  {
+                    participant: participant(type, `TYPEM${index}001`),
+                    status: "Present",
+                  },
+                  2,
+                )
+              ).status,
+              201,
+            );
+            assert.equal(
+              (
+                await req(
+                  `/public/training/${newToken}/attend`,
+                  "POST",
+                  participant(type, `TYPEQ${index}001`),
+                  null,
+                )
+              ).status,
+              201,
+            );
+          }
+          assert.equal(
+            (
+              await req(target, "POST", {
+                participant: participant(
+                  "External Participant",
+                  "LEGACYNEW001",
+                ),
+                status: "Present",
+              })
+            ).status,
+            400,
+          );
+          assert.equal(
+            (
+              await req(
+                `/public/training/${newToken}/attend`,
+                "POST",
+                participant("External Participant", "LEGACYNEW002"),
+                null,
+              )
+            ).status,
+            400,
+          );
+          const XLSX = await import("xlsx");
+          const { IMPORT_COLUMNS } =
+            await import("./training-attendance-import");
+          for (const format of ["csv", "xlsx"] as const) {
+            const sheet = XLSX.utils.aoa_to_sheet([
+              IMPORT_COLUMNS,
+              ...TRAINING_PARTICIPANT_TYPES.map((type, i) => [
+                `Synthetic ${format} ${type}`,
+                `TYPE${format.toUpperCase()}${i}001`,
+                "Synthetic Co",
+                "Tester",
+                type,
+                "Present",
+              ]),
+              [
+                "Synthetic rejected legacy",
+                `REJECT${format.toUpperCase()}001`,
+                "Synthetic Co",
+                "",
+                "External Participant",
+                "Present",
+              ],
+            ]);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, sheet, "Attendance");
+            const buffer =
+              format === "csv"
+                ? Buffer.from(XLSX.utils.sheet_to_csv(sheet))
+                : (XLSX.write(workbook, {
+                    bookType: "xlsx",
+                    type: "buffer",
+                  }) as Buffer);
+            const upload = (stage: string, proof?: string) => {
+              const form = new FormData();
+              form.append(
+                "file",
+                new Blob([new Uint8Array(buffer)]),
+                `synthetic.${format}`,
+              );
+              if (proof) form.append("proof", proof);
+              return fetch(`${origin}/api${target}/import/${stage}`, {
+                method: "POST",
+                headers: { cookie: "session=synthetic-qr-session-2" },
+                body: form,
+              });
+            };
+            const previewResponse = await upload("preview");
+            assert.equal(
+              previewResponse.status,
+              200,
+              await previewResponse.clone().text(),
+            );
+            const preview =
+              (await previewResponse.json()) as AttendanceImportPreview;
+            assert.deepEqual(preview.counts, {
+              valid: 5,
+              duplicate: 0,
+              invalid: 1,
+            });
+            assert.match(preview.rows[5].message, /participantType/);
+            const saved = await upload("confirm", preview.proof);
+            assert.equal(saved.status, 200);
+            assert.deepEqual(await saved.json(), {
+              imported: 5,
+              duplicates: 0,
+              invalid: 1,
+            });
+          }
+          const data = await req(target).then(
+            async (r) => (await r.json()) as TrainingAttendanceData,
+          );
+          assert.equal(data.summary.registered, 20);
+          assert.equal(data.summary.confirmed, 20);
+          for (const type of TRAINING_PARTICIPANT_TYPES) {
+            assert.equal(data.summary.byType[type], 4);
+            const filtered = await req(
+              `${target}?participantType=${encodeURIComponent(type)}`,
+            ).then(async (r) => (await r.json()) as TrainingAttendanceData);
+            assert.equal(filtered.attendees.length, 4);
+            assert.ok(
+              filtered.attendees.every((a) => a.participantType === type),
+            );
+          }
+          const exported = await req(`${target}/export`).then((r) => r.text());
+          for (const type of TRAINING_PARTICIPANT_TYPES)
+            assert.ok(exported.includes(`"${type}"`));
+          assert.ok(!exported.includes('"External Participant"'));
+          const historicalBase = `/hse/training/${historicalSession}/attendance`;
+          const historicalFilter = `${historicalBase}?participantType=External%20Participant`;
+          const historicalData = await req(historicalFilter).then(
+            async (r) => (await r.json()) as TrainingAttendanceData,
+          );
+          assert.equal(historicalData.attendees.length, 1);
+          assert.equal(
+            historicalData.attendees[0].participantType,
+            "External Participant",
+          );
+          assert.equal(
+            historicalData.summary.byType["External Participant"],
+            1,
+          );
+          const oldExport = await req(
+            `${historicalBase}/export?participantType=External%20Participant`,
+          );
+          assert.equal(oldExport.status, 200);
+          assert.match(await oldExport.text(), /External Participant/);
+          const reclassify = `${historicalBase}/${historicalAttendee}/participant-type`;
+          const change = {
+            participantType: "Client",
+            expectedParticipantType: "External Participant",
+          };
+          for (const user of [null, 3, 4, 5])
+            assert.ok(
+              [401, 403].includes(
+                (await req(reclassify, "PATCH", change, user)).status,
+              ),
+            );
+          assert.equal(
+            (
+              await req(reclassify, "PATCH", {
+                ...change,
+                participantType: "External Participant",
+              })
+            ).status,
+            400,
+          );
+          assert.equal(
+            (
+              await req(
+                `${target}/${historicalAttendee}/participant-type`,
+                "PATCH",
+                change,
+              )
+            ).status,
+            404,
+          );
+          for (const width of [390, 1440]) {
+            const context = await browser!.newContext({
+              viewport: { width, height: 950 },
+            });
+            try {
+              const publicPage = await context.newPage();
+              await publicPage.goto(`${ui}/training-attendance/${newToken}`);
+              await publicPage
+                .getByRole("radio", { name: "Client", exact: true })
+                .waitFor();
+              assert.equal(await publicPage.getByRole("radio").count(), 5);
+              assert.equal(
+                await publicPage
+                  .getByRole("radio", {
+                    name: "External Participant",
+                    exact: true,
+                  })
+                  .count(),
+                0,
+              );
+              for (const type of TRAINING_PARTICIPANT_TYPES) {
+                const radio = publicPage.getByRole("radio", {
+                  name: type,
+                  exact: true,
+                });
+                await radio.check();
+                assert.equal(
+                  await publicPage
+                    .locator('input[type="radio"]:checked')
+                    .count(),
+                  1,
+                );
+                const box = await radio.locator("..").boundingBox();
+                assert.ok(box && box.x >= 0 && box.x + box.width <= width);
+              }
+              await context.addCookies([
+                { name: "session", value: "synthetic-qr-session-1", url: ui },
+              ]);
+              const page = await context.newPage();
+              await page.goto(`${ui}/hse/training/attendance`);
+              await page
+                .getByRole("button", { name: training.title, exact: true })
+                .click();
+              const dialog = page.getByRole("dialog");
+              await dialog
+                .getByRole("button", {
+                  name: "Add Manual Attendance",
+                  exact: true,
+                })
+                .click();
+              assert.equal(await dialog.getByRole("radio").count(), 5);
+              assert.equal(
+                await dialog
+                  .getByRole("radio", {
+                    name: "External Participant",
+                    exact: true,
+                  })
+                  .count(),
+                0,
+              );
+              for (const type of TRAINING_PARTICIPANT_TYPES) {
+                await dialog
+                  .getByRole("radio", { name: type, exact: true })
+                  .check();
+                assert.equal(
+                  await dialog.locator('input[type="radio"]:checked').count(),
+                  1,
+                );
+              }
+              if (width === 1440) {
+                await dialog
+                  .getByRole("button", { name: "Cancel", exact: true })
+                  .click();
+                await page.keyboard.press("Escape");
+                await page
+                  .getByRole("button", {
+                    name: "Synthetic historical type",
+                    exact: true,
+                  })
+                  .click();
+                const historicalDialog = page.getByRole("dialog");
+                const select = historicalDialog.getByRole("combobox", {
+                  name: "Participant type for Synthetic historical attendee",
+                  exact: true,
+                });
+                assert.equal(await select.inputValue(), "External Participant");
+                assert.equal(
+                  await select
+                    .locator('option[value="External Participant"]')
+                    .isDisabled(),
+                  true,
+                );
+                const changed = page.waitForResponse(
+                  (r) =>
+                    r.url().endsWith("/participant-type") &&
+                    r.request().method() === "PATCH" &&
+                    r.status() === 200,
+                );
+                await select.selectOption("Client");
+                await changed;
+              }
+            } finally {
+              await context.close();
+            }
+          }
+          assert.equal((await req(reclassify, "PATCH", change)).status, 409);
+          const after = await req(historicalBase).then(
+            async (r) => (await r.json()) as TrainingAttendanceData,
+          );
+          assert.equal(after.attendees[0].participantType, "Client");
+          assert.equal(after.summary.registered, 1);
+          assert.equal(after.summary.confirmed, 1);
+          assert.equal(after.summary.byType["External Participant"], 0);
+          assert.equal(after.summary.byType.Client, 1);
+          const audit = (
+            await setup!.query(
+              "SELECT actor_id,before,after FROM hse_training_attendance_audit WHERE attendance_id=$1 AND action='PARTICIPANT_TYPE'",
+              [historicalAttendee],
+            )
+          ).rows;
+          assert.equal(audit.length, 1);
+          assert.equal(audit[0].actor_id, 1);
+          assert.deepEqual(audit[0].before, {
+            participantType: "External Participant",
+          });
+          assert.deepEqual(audit[0].after, { participantType: "Client" });
         },
       );
     } finally {

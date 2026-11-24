@@ -1,3 +1,4 @@
+import { TrainingAttendanceImport } from "./training-attendance-import";
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import {
 import {
   TRAINING_ATTENDANCE_STATUSES,
   TRAINING_PARTICIPANT_TYPES,
+  TRAINING_RECORDED_PARTICIPANT_TYPES,
   type TrainingSession,
   type TrainingAttendee,
 } from "@workspace/db/hse-training";
@@ -43,6 +45,7 @@ export function TrainingAttendanceDialog({
   const [showQr, setShowQr] = useState(false);
   const [qrReady, setQrReady] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [importing, setImporting] = useState(false);
   const [manual, setManual] = useState(false);
   const [form, setForm] = useState(emptyTrainingParticipant);
   const [manualStatus, setManualStatus] = useState("Present");
@@ -97,6 +100,22 @@ export function TrainingAttendanceDialog({
       ),
     onSuccess: () => void invalidate(),
   });
+  const participantType = useMutation({
+    mutationFn: ({
+      attendee,
+      value,
+    }: {
+      attendee: TrainingAttendee;
+      value: string;
+    }) =>
+      trainingAttendanceApi.participantType(
+        session.id,
+        attendee.id,
+        value,
+        attendee.participantType,
+      ),
+    onSuccess: () => void invalidate(),
+  });
   const link = useMutation({
     mutationFn: (manpowerId: number | null) =>
       trainingAttendanceApi.link(session.id, linkTarget!.id, manpowerId),
@@ -119,6 +138,7 @@ export function TrainingAttendanceDialog({
     toggle.error?.message ||
     add.error?.message ||
     status.error?.message ||
+    participantType.error?.message ||
     link.error?.message ||
     exp.error?.message;
   const config = data.data?.registration;
@@ -207,7 +227,11 @@ export function TrainingAttendanceDialog({
               </div>
             </div>
             <div className="flex flex-wrap gap-3 text-sm">
-              {TRAINING_PARTICIPANT_TYPES.map((type) => (
+              {TRAINING_RECORDED_PARTICIPANT_TYPES.filter(
+                (type) =>
+                  type !== "External Participant" ||
+                  !!data.data.summary.byType[type],
+              ).map((type) => (
                 <span key={type} className="rounded-lg bg-muted px-3 py-2">
                   {type}: {data.data.summary.byType[type] || 0}
                 </span>
@@ -359,8 +383,10 @@ export function TrainingAttendanceDialog({
                   }
                 >
                   <option value="">All types</option>
-                  {TRAINING_PARTICIPANT_TYPES.map((s) => (
-                    <option key={s}>{s}</option>
+                  {TRAINING_RECORDED_PARTICIPANT_TYPES.map((s) => (
+                    <option key={s} value={s}>
+                      {s === "External Participant" ? `${s} (historical)` : s}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -380,10 +406,24 @@ export function TrainingAttendanceDialog({
               >
                 Add Manual Attendance
               </Button>
+              <Button
+                variant="outline"
+                disabled={!writable}
+                onClick={() => setImporting((v) => !v)}
+              >
+                Import Attendance
+              </Button>
               <Button variant="ghost" onClick={() => void invalidate()}>
                 Refresh attendance
               </Button>
             </div>
+            {importing && (
+              <TrainingAttendanceImport
+                sessionId={session.id}
+                onImported={() => void invalidate()}
+                onClose={() => setImporting(false)}
+              />
+            )}
             {manual && (
               <form
                 onSubmit={submitManual}
@@ -461,7 +501,29 @@ export function TrainingAttendanceDialog({
                           {a.position}
                         </p>
                       </td>
-                      <td className="p-3">{a.participantType}</td>
+                      <td className="p-3">
+                        <select
+                          aria-label={`Participant type for ${a.name}`}
+                          className={selectStyle}
+                          disabled={!writable || participantType.isPending}
+                          value={a.participantType}
+                          onChange={(e) =>
+                            participantType.mutate({
+                              attendee: a,
+                              value: e.target.value,
+                            })
+                          }
+                        >
+                          {a.participantType === "External Participant" && (
+                            <option value="External Participant" disabled>
+                              External Participant (historical)
+                            </option>
+                          )}
+                          {TRAINING_PARTICIPANT_TYPES.map((type) => (
+                            <option key={type}>{type}</option>
+                          ))}
+                        </select>
+                      </td>
                       <td className="p-3">
                         <select
                           aria-label={`Attendance status for ${a.name}`}

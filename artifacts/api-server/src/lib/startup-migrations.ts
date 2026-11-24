@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title", "011_hse_training", "012_hse_training_qr_attendance"] as const;
+export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title", "011_hse_training", "012_hse_training_qr_attendance", "013_hse_training_attendance_import", "014_hse_training_import_previews", "015_hse_training_participant_types"] as const;
 const migrationsDirectory = existsSync(new URL("./migrations/",import.meta.url))
   ? new URL("./migrations/",import.meta.url) : new URL("../../../../lib/db/migrations/",import.meta.url);
 
@@ -38,6 +38,7 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       hse_training_registration: { session_id: "uuid", token: "text", attendance_open: "boolean" },
       hse_training_attendance: { id: "uuid", session_id: "uuid", identification: "text", status: "text", manpower_id: "integer" },
       hse_training_attendance_audit: { id: "uuid", session_id: "uuid", attendance_id: "uuid", actor_id: "integer", after: "jsonb" },
+      hse_training_attendance_import_previews: { proof_hash: "text", session_id: "uuid", actor_id: "integer", file_hash: "text", expires_at: "timestamp with time zone" },
       hse_training_attendance_rate_limits: { key: "text", attempts: "integer", expires_at: "timestamp with time zone" },
       hse_training_sessions: { id: "uuid", reference_no: "text", training_date: "date", version: "integer", archived_at: "timestamp with time zone" },
       hse_training_audit: { id: "uuid", session_id: "uuid", actor_id: "integer", after: "jsonb" },

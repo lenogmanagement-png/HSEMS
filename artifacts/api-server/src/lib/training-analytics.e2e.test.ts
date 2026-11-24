@@ -193,7 +193,7 @@ test(
             name: "Synthetic Confidential Participant",
             identification: "SECRET1234",
             company: "Synthetic",
-            participantType: "External Participant",
+            participantType: "Visitor",
           };
           assert.equal(
             (
@@ -440,7 +440,7 @@ test(
               name: "Synthetic new attendee",
               identification: "PRIVATE5678",
               company: "Synthetic",
-              participantType: "External Participant",
+              participantType: "Visitor",
             },
           });
           assert.equal(manual.status, 201);

@@ -242,7 +242,7 @@ test(
             name: "Synthetic Confidential Name",
             identification: "PRIVATE1234",
             company: "Synthetic",
-            participantType: "External Participant",
+            participantType: "Visitor",
           };
           assert.equal(
             (
@@ -797,7 +797,7 @@ test(
                   name: "Synthetic live update",
                   identification: "PRIVATE9999",
                   company: "Synthetic",
-                  participantType: "External Participant",
+                  participantType: "Visitor",
                 },
               })
             ).status,
@@ -823,7 +823,7 @@ test(
                   name: "Synthetic QR live update",
                   identification: "PRIVATE8888",
                   company: "Synthetic",
-                  participantType: "External Participant",
+                  participantType: "Visitor",
                 }),
               })
             ).status,
