@@ -70,7 +70,10 @@ test("mobile category cards require one choice, wrap labels, submit all six valu
         return json([]);
       });
       for (const value of MANPOWER_TYPES) {
-        await page.goto(`${origin}/toolbox-attendance/synthetic-token`);
+        // The UI waits below verify readiness without waiting for external font downloads.
+        await page.goto(`${origin}/toolbox-attendance/synthetic-token`, {
+          waitUntil: "domcontentloaded",
+        });
         await page.getByRole("group", { name: "Attendee Category" }).waitFor();
         assert.equal(await page.getByRole("radio").count(), 6);
         assert.equal(
@@ -178,7 +181,7 @@ test("mobile category cards require one choice, wrap labels, submit all six valu
       if (path === "/api/hse/toolbox") return json([meeting]);
       return json([]);
     });
-    await page.goto(`${origin}/hse/toolbox`);
+    await page.goto(`${origin}/hse/toolbox`, { waitUntil: "domcontentloaded" });
     await page
       .getByText("Synthetic toolbox briefing", { exact: true })
       .first()

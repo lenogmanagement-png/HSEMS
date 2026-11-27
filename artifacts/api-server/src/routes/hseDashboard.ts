@@ -987,7 +987,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
   const ppeStock = rowsOf(
     await db.execute(sql`
       SELECT it.name, it.unit, it.min_stock, it.reorder_level,
-             (COALESCE(rec.qty, 0) - COALESCE(iss.qty, 0))::int AS on_hand
+             (COALESCE(rec.qty, 0) - COALESCE(iss.qty, 0) + COALESCE(adj.qty, 0))::int AS on_hand
       FROM hse_ppe_items it
       LEFT JOIN (
         SELECT r.item_id, SUM(r.quantity)::int AS qty FROM hse_ppe_receipts r
@@ -996,9 +996,14 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
       ) rec ON rec.item_id = it.id
       LEFT JOIN (
         SELECT i.item_id, SUM(i.quantity)::int AS qty FROM hse_ppe_issuance i
-        WHERE true ${loc("i")}
+        WHERE i.delegated_from_id IS NULL ${loc("i")}
         GROUP BY i.item_id
       ) iss ON iss.item_id = it.id
+      LEFT JOIN (
+        SELECT a.item_id, SUM(a.difference)::int AS qty FROM hse_ppe_adjustments a
+        WHERE true ${loc("a")}
+        GROUP BY a.item_id
+      ) adj ON adj.item_id = it.id
       WHERE it.active = 1
       ORDER BY it.sort_order, it.name
     `),

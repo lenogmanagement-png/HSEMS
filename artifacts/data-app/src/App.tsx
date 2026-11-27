@@ -1,3 +1,4 @@
+import PpeCollection from "@/pages/ppe-collection";
 import TrainingAttendancePage from "@/pages/training-attendance";
 import HseTraining from "@/pages/hse-training";
 import {
@@ -120,6 +121,7 @@ function AuthenticatedRouter() {
         <Route path="/hse/training/register"><HseRoute component={() => <HseTraining view="register" />} /></Route>
         <Route path="/hse/training/planner"><HseRoute component={() => <HseTraining view="planner" />} /></Route>
         <Route path="/hse/training/attendance"><HseRoute component={() => <HseTraining view="attendance" />} /></Route>
+        <Route path="/hse/training/matrix"><HseRoute component={() => <HseTraining view="matrix" />} /></Route>
         <Route path="/hse/training/analytics"><HseRoute component={() => <HseTraining view="analytics" />} /></Route>
         <Route path="/hse/dashboard">
           <HseRoute component={HseDashboard} />
@@ -238,6 +240,12 @@ function AppRouterSplit() {
   // Toolbox attendance is opened by scanning a QR at the muster point. The
   // people reaching it are site crew with no account, so it resolves before
   // the auth provider is mounted.
+  if (location === "/ppe/collection" || location === "/ppe/collection/") {
+    return <PpeCollection />;
+  }
+  if (location.startsWith("/ppe-collection/")) {
+    return <Switch><Route path="/ppe-collection/:token" component={PpeCollection} /></Switch>;
+  }
   if (location.startsWith("/training-attendance/")) {
     return <Switch><Route path="/training-attendance/:token" component={TrainingAttendancePage} /></Switch>;
   }

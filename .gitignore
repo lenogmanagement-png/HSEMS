@@ -97,3 +97,15 @@ artifacts/test-results/
 !lib/db/migrations/013_hse_training_attendance_import.sql
 !lib/db/migrations/014_hse_training_import_previews.sql
 !lib/db/migrations/015_hse_training_participant_types.sql
+
+!lib/db/migrations/016_hse_ppe_stock_adjustments.sql
+
+!lib/db/migrations/017_hse_ppe_qr_collection.sql
+
+!lib/db/migrations/018_hse_ppe_adjustment_constraints.sql
+
+!lib/db/migrations/019_hse_training_matrix.sql
+
+!lib/db/migrations/020_hse_matrix_phase1.sql
+!lib/db/migrations/021_hse_matrix_frequency_validation.sql
+!lib/db/migrations/022_hse_training_vendor_participant.sql

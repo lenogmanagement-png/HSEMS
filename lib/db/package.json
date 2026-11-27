@@ -8,6 +8,8 @@
     "./schema": "./src/schema/index.ts",
     "./toolbox-categories": "./src/toolbox-categories.ts",
     "./ppe-evaluation": "./src/ppe-evaluation.ts",
+    "./hse-matrix": "./src/hse-matrix.ts",
+    "./training-matrix": "./src/training-matrix.ts",
     "./hse-training": "./src/hse-training.ts",
     "./hse-training-analytics": "./src/hse-training-analytics.ts",
     "./hse-training-performance": "./src/hse-training-performance.ts"

@@ -88,9 +88,10 @@ test(
         { cwd: root, env: process.env, stdio: "pipe" },
       );
       pool = new pg.Pool({ connectionString: url.href });
+      // Only this disposable cluster: remove dependent draft foreign keys when recreating training tables.
       // Exercise the SQL migration on absent tables, rather than only Drizzle's schema.
       await pool.query(
-        "DROP TABLE hse_training_attendance_audit, hse_training_attendance, hse_training_registration, hse_training_attendance_rate_limits; DROP TABLE hse_training_audit; DROP TABLE hse_training_sessions; DROP SEQUENCE hse_training_reference_seq",
+        "DROP TABLE hse_training_attendance_audit, hse_training_attendance, hse_training_registration, hse_training_attendance_rate_limits CASCADE; DROP TABLE hse_training_audit; DROP TABLE hse_training_sessions CASCADE; DROP SEQUENCE hse_training_reference_seq",
       );
       const migration = readFileSync(
         path.join(root, "lib/db/migrations/011_hse_training.sql"),

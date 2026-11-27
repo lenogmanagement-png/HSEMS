@@ -1,5 +1,9 @@
 import {
+  check,
+  index,
   pgTable,
+  bigint,
+  uuid,
   serial,
   text,
   integer,
@@ -8,7 +12,10 @@ import {
   boolean,
   timestamp,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
+import { hseManpowerTable } from "./hseManpower";
+import { hseManpowerDatabaseTable } from "./hseManpowerDatabase";
 import { hseLocationsTable } from "./hseReference";
 
 /**
@@ -56,6 +63,7 @@ export const hsePpeItemsTable = pgTable("hse_ppe_items", {
   unitCost: numeric("unit_cost", { precision: 12, scale: 2 }),
   sortOrder: integer("sort_order").notNull().default(0),
   active: integer("active").notNull().default(1),
+  stockRevision: bigint("stock_revision", { mode: "number" }).notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -115,6 +123,13 @@ export const hsePpeIssuanceTable = pgTable("hse_ppe_issuance", {
    * issued before this existed keeps working untouched.
    */
   batchId: text("batch_id"),
+  qrRequestId: uuid("qr_request_id"),
+  issuanceReference: text("issuance_reference"),
+  issuanceMethod: text("issuance_method").notNull().default("manual"),
+  manpowerId: integer("manpower_id").references(() => hseManpowerTable.id, { onDelete: "restrict" }),
+  manpowerDatabaseId: integer("manpower_database_id").references(() => hseManpowerDatabaseTable.id, { onDelete: "restrict" }),
+  issuedAt: timestamp("issued_at", { withTimezone: true }),
+  confirmedBy: integer("confirmed_by"),
   /**
    * Set when this holding was passed on from another one: the id of the
    * issuance it came out of. Null means the item came from the store.
@@ -196,10 +211,33 @@ export const PPE_ITEM_CLASSES = ["consumable", "returnable"] as const;
 /** The condition scale, on issue and on return. */
 export const PPE_CONDITIONS = ["Good", "Fair", "Poor"] as const;
 
-export const insertHsePpeItemSchema = createInsertSchema(hsePpeItemsTable);
+export const insertHsePpeItemSchema = createInsertSchema(hsePpeItemsTable).omit({ stockRevision: true });
 export const insertHsePpeReceiptSchema = createInsertSchema(hsePpeReceiptsTable);
-export const insertHsePpeIssuanceSchema = createInsertSchema(hsePpeIssuanceTable);
+export const insertHsePpeIssuanceSchema = createInsertSchema(hsePpeIssuanceTable).omit({
+  qrRequestId: true, issuanceReference: true, issuanceMethod: true,
+  manpowerId: true, manpowerDatabaseId: true, issuedAt: true, confirmedBy: true,
+});
 
 export type HsePpeItem = typeof hsePpeItemsTable.$inferSelect;
 export type HsePpeReceipt = typeof hsePpeReceiptsTable.$inferSelect;
 export type HsePpeIssuance = typeof hsePpeIssuanceTable.$inferSelect;
+
+/** Append-only corrections. Database constraints/triggers are installed by migration 016. */
+export const hsePpeAdjustmentsTable = pgTable("hse_ppe_adjustments", {
+  id: serial("id").primaryKey(),
+  itemId: integer("item_id").notNull().references(() => hsePpeItemsTable.id, { onDelete: "restrict" }),
+  locationId: integer("location_id").references(() => hseLocationsTable.id, { onDelete: "restrict" }),
+  previousQuantity: integer("previous_quantity").notNull(),
+  newQuantity: integer("new_quantity").notNull(),
+  difference: integer("difference").notNull(),
+  reason: text("reason").notNull(),
+  adjustedBy: integer("adjusted_by").notNull(),
+  adjustedByName: text("adjusted_by_name").notNull(),
+  adjustedAt: timestamp("adjusted_at", { withTimezone: true }).notNull().defaultNow(),
+  requestId: uuid("request_id").notNull().unique(),
+  expectedRevision: text("expected_revision").notNull(),
+}, table => [
+  check("ppe_adjustment_quantities", sql`${table.newQuantity} >= 0 AND ${table.difference} <> 0 AND ${table.difference} = ${table.newQuantity} - ${table.previousQuantity}`),
+  check("ppe_adjustment_reason", sql`length(trim(${table.reason})) BETWEEN 1 AND 500`),
+  index("hse_ppe_adjustments_item_idx").on(table.itemId, table.adjustedAt),
+]);

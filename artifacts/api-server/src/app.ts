@@ -31,7 +31,7 @@ app.use(
         return {
           id: req.id,
           method: req.method,
-          url: req.url?.split("?")[0]?.replace(/(\/public\/training\/)[^/]+/g, "$1[redacted]"),
+          url: req.url?.split("?")[0]?.replace(/(\/public\/(?:training|ppe-collection)\/)[^/]+/g, "$1[redacted]"),
         };
       },
       res(res) {
@@ -46,6 +46,12 @@ app.use(
 // required for the session cookie to be sent on cross-origin requests
 // (e.g. the Vite dev server on a different port than the API in dev).
 app.use(cors({ origin: true, credentials: true }));
+// Public PPE input has a smaller parser budget and never echoes malformed PII.
+app.use("/api/public/ppe-collection", express.json({ limit: "16kb" }),
+  ((error, _req, res, _next) => {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    res.status(error?.type === "entity.too.large" ? 413 : 400).json({ error: "Invalid PPE collection form data." });
+  }) as express.ErrorRequestHandler);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());

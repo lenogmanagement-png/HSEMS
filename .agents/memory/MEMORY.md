@@ -1,2 +1,3 @@
 - [Publish schema safety](publish-schema-safety.md) — keep development schema aligned before publishing; startup migration history does not prove required objects still exist.
 - [Converter runtime verification](converter-runtime-verification.md) — a current Nix channel does not prove installed converter wrappers use that channel's runtime.
+- [CHECK serialization](check-constraint-serialization.md) — valid CASE-based checks can be emitted as nested CHECK clauses; verify the generated diff before changing validation rules.

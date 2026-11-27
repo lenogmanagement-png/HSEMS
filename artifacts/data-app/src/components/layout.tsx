@@ -195,6 +195,7 @@ const HSE_ITEMS: NavItem[] = [
       { href: "/hse/training/register", label: "Training Register", icon: ClipboardList },
       { href: "/hse/training/planner", label: "Training Planner", icon: CalendarRange },
       { href: "/hse/training/attendance", label: "Attendance & Records", icon: Users },
+      { href: "/hse/training/matrix", label: "HSE Matrix", icon: ClipboardList },
       { href: "/hse/training/analytics", label: "Training Analytics", icon: BarChart3 },
     ],
   },

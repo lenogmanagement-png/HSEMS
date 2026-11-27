@@ -64,6 +64,7 @@ router = "path"
 
 [workflows.workflow.tasks.env]
 PORT = "8080"
+HSE_PUBLIC_APP_URL = "https://hse-management-system.replit.app"
 
 [agent]
 stack = "PNPM_WORKSPACE"

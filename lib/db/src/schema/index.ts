@@ -32,3 +32,9 @@ export * from "./hseReleaseLetterApprovers";
 export * from "./hseTraining";
 
 export * from "./hseTrainingAttendance";
+
+export * from "./hsePpeQr";
+
+export * from "./hseTrainingMatrix";
+
+export * from "./hseMatrixPhase1";

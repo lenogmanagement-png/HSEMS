@@ -100,9 +100,10 @@ test(
         { cwd: root, env: process.env, stdio: "pipe" },
       );
       setup = new pg.Pool({ connectionString: url.href });
+      // CASCADE affects only this disposable cluster and removes dependent draft foreign keys.
       // Verify the migration creates its own tables/checks, independently of Drizzle push.
       await setup.query(
-        "DROP TABLE hse_training_attendance_audit, hse_training_attendance, hse_training_registration, hse_training_attendance_rate_limits, hse_training_attendance_import_previews",
+        "DROP TABLE hse_training_attendance_audit, hse_training_attendance, hse_training_registration, hse_training_attendance_rate_limits, hse_training_attendance_import_previews CASCADE",
       );
       const migration = readFileSync(
         path.join(root, "lib/db/migrations/012_hse_training_qr_attendance.sql"),
@@ -1689,7 +1690,7 @@ test(
         },
       );
       await t.test(
-        "five current types across manual, QR, CSV/Excel, responsive radios and audited historical reclassification",
+        "six current types across manual, QR, CSV/Excel, responsive radios and audited historical reclassification",
         async () => {
           assert.deepEqual(
             [...TRAINING_PARTICIPANT_TYPES],
@@ -1699,9 +1700,10 @@ test(
               "Freelance",
               "Visitor",
               "Client",
+              "Vendor",
             ],
           );
-          const training = await create("Synthetic five participant types");
+          const training = await create("Synthetic six participant types");
           const target = `/hse/training/${training.id}/attendance`;
           const qr = await req(`${target}/qr`, "POST", {}).then(
             async (r) => (await r.json()) as { attendanceUrl: string },
@@ -1827,15 +1829,15 @@ test(
             const preview =
               (await previewResponse.json()) as AttendanceImportPreview;
             assert.deepEqual(preview.counts, {
-              valid: 5,
+              valid: 6,
               duplicate: 0,
               invalid: 1,
             });
-            assert.match(preview.rows[5].message, /participantType/);
+            assert.match(preview.rows[6].message, /participantType/);
             const saved = await upload("confirm", preview.proof);
             assert.equal(saved.status, 200);
             assert.deepEqual(await saved.json(), {
-              imported: 5,
+              imported: 6,
               duplicates: 0,
               invalid: 1,
             });
@@ -1843,8 +1845,8 @@ test(
           const data = await req(target).then(
             async (r) => (await r.json()) as TrainingAttendanceData,
           );
-          assert.equal(data.summary.registered, 20);
-          assert.equal(data.summary.confirmed, 20);
+          assert.equal(data.summary.registered, 24);
+          assert.equal(data.summary.confirmed, 24);
           for (const type of TRAINING_PARTICIPANT_TYPES) {
             assert.equal(data.summary.byType[type], 4);
             const filtered = await req(
@@ -1918,7 +1920,21 @@ test(
               await publicPage
                 .getByRole("radio", { name: "Client", exact: true })
                 .waitFor();
-              assert.equal(await publicPage.getByRole("radio").count(), 5);
+              assert.equal(await publicPage.getByRole("radio").count(), 6);
+              assert.equal(
+                await publicPage
+                  .getByRole("radio")
+                  .nth(4)
+                  .getAttribute("value"),
+                "Client",
+              );
+              assert.equal(
+                await publicPage
+                  .getByRole("radio")
+                  .nth(5)
+                  .getAttribute("value"),
+                "Vendor",
+              );
               assert.equal(
                 await publicPage
                   .getByRole("radio", {
@@ -1958,7 +1974,15 @@ test(
                   exact: true,
                 })
                 .click();
-              assert.equal(await dialog.getByRole("radio").count(), 5);
+              assert.equal(await dialog.getByRole("radio").count(), 6);
+              assert.equal(
+                await dialog.getByRole("radio").nth(4).getAttribute("value"),
+                "Client",
+              );
+              assert.equal(
+                await dialog.getByRole("radio").nth(5).getAttribute("value"),
+                "Vendor",
+              );
               assert.equal(
                 await dialog
                   .getByRole("radio", {

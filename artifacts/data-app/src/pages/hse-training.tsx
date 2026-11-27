@@ -1,3 +1,4 @@
+import HseMatrix from "@/components/hse-matrix";
 import TrainingAnalyticsDashboard from "@/components/training-analytics-dashboard";
 import { TrainingAttendanceDialog } from "@/components/training-attendance-dialog";
 import { useState, type FormEvent } from "react";
@@ -43,12 +44,13 @@ import {
   type TrainingFilters,
 } from "@/lib/hse-training-api";
 
-type View = "overview" | "register" | "planner" | "attendance" | "analytics";
+type View = "overview" | "register" | "planner" | "attendance" | "matrix" | "analytics";
 const views: [View, string][] = [
   ["overview", "Overview"],
   ["register", "Training Register"],
   ["planner", "Training Planner"],
   ["attendance", "Attendance & Records"],
+  ["matrix", "HSE Matrix"],
   ["analytics", "Training Analytics"],
 ];
 const months = Array.from({ length: 12 }, (_, month) =>
@@ -206,7 +208,7 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
   const [confirmation, setConfirmation] = useState("");
   const client = useQueryClient();
   const { toast } = useToast();
-  const deferred = view === "analytics";
+  const deferred = view === "analytics" || view === "matrix";
   const permissions = useQuery({
     queryKey: ["hse-training", "permissions"],
     queryFn: trainingApi.permissions,
@@ -319,7 +321,7 @@ export default function HseTraining({ view = "overview" }: { view?: View }) {
           </Link>
         ))}
       </nav>
-      {deferred ? (
+      {view === "matrix" ? <HseMatrix /> : deferred ? (
         <TrainingAnalyticsDashboard />
       ) : (
         <>

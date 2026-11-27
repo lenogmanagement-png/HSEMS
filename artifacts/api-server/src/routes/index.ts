@@ -1,3 +1,5 @@
+import hseMatrixRouter from "./hseMatrix";
+import { publicPpeQrRouter, ppeQrRouter } from "./ppeQr";
 import trainingPerformanceRouter from "./trainingPerformance";
 import trainingAnalyticsRouter from "./trainingAnalytics";
 import { publicTrainingAttendanceRouter, trainingAttendanceRouter } from "./trainingAttendance";
@@ -54,6 +56,7 @@ router.use(lenogIntegrationPublicRouter);
 // an unguessable per-meeting token.
 router.use(toolboxAttendanceRouter);
 router.use(publicTrainingAttendanceRouter);
+router.use(publicPpeQrRouter);
 // Everything below requires an approved, authenticated user.
 // Preserve incident-specific 401/403 responses before the general login gate.
 router.delete("/hse/incidents/:id", requireIncidentDeletion);
@@ -85,9 +88,11 @@ router.use(hseReferenceRouter);
 router.use(hseExternalProjectsRouter);
 router.use(hseRiskRegisterRouter);
 router.use(hsePpeRouter);
+router.use(ppeQrRouter);
 router.use(hseDashboardRouter);
 router.use(trainingAttendanceRouter);
 router.use(trainingAnalyticsRouter);
 router.use(trainingPerformanceRouter);
+router.use(hseMatrixRouter);
 router.use(hseTrainingRouter);
 export default router;

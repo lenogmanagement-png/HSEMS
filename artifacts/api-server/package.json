@@ -8,6 +8,8 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:ppe-qr": "tsx --test src/lib/ppe-qr-client.test.ts src/lib/ppe-qr.e2e.test.ts",
+    "test:ppe-stock": "tsx --test src/lib/ppe-stock-adjustments.e2e.test.ts",
     "test:production-startup": "pnpm run build && tsx --test src/lib/production-startup.test.ts",
     "test:sso": "tsx --test src/lib/sso-auth.test.ts",
     "test:site-project-title": "tsx --test src/lib/site-project-title.test.ts",
@@ -29,7 +31,8 @@
     "test:training:attendance": "tsx --test src/lib/training-attendance.test.ts",
     "test:training:analytics": "tsx --test src/lib/training-analytics.test.ts src/lib/training-analytics.e2e.test.ts",
     "test:training:performance": "tsx --test src/lib/training-performance.test.ts src/lib/training-performance.e2e.test.ts",
-    "test:training:integration": "tsx --test --test-concurrency=1 src/lib/hse-training.test.ts src/lib/training-attendance.test.ts src/lib/training-analytics.test.ts src/lib/training-analytics.e2e.test.ts src/lib/training-performance.test.ts src/lib/training-performance.e2e.test.ts"
+    "test:training:integration": "tsx --test --test-concurrency=1 src/lib/hse-training.test.ts src/lib/training-attendance.test.ts src/lib/training-analytics.test.ts src/lib/training-analytics.e2e.test.ts src/lib/training-performance.test.ts src/lib/training-performance.e2e.test.ts",
+    "test:training:matrix": "tsx --test src/lib/hse-matrix.e2e.test.ts"
   },
   "dependencies": {
     "@workspace/db": "workspace:*",

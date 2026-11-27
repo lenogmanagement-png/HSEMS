@@ -16,7 +16,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Request failed (${res.status})`);
+    throw Object.assign(new Error(body.error ?? `Request failed (${res.status})`), { status: res.status, current: body.current });
   }
   return res.json() as Promise<T>;
 }
@@ -141,6 +141,29 @@ export function riskBandOf(likelihood: number, severity: number): {
 
 /* ── PPE ───────────────────────────────────────────────────────────────── */
 
+export interface PpeStockSnapshot { id: number; quantity: number; revision: string }
+export interface PpeStockAdjustmentInput {
+  previousQuantity: number;
+  newQuantity: number;
+  expectedRevision: string;
+  reason: string;
+  requestId: string;
+  locationId: number | null;
+}
+export interface PpeAdjustment {
+  id: number; item_id: number; item_name: string; location_name: string | null;
+  previous_quantity: number; new_quantity: number; difference: number;
+  reason: string; adjusted_by: number; adjusted_by_name: string; adjusted_at: string;
+}
+export const getPpeStockSnapshot = (id: number, locationId?: number) =>
+  request<PpeStockSnapshot>(`/api/hse/ppe/items/${id}/stock-snapshot${locationId ? `?locationId=${locationId}` : ""}`);
+export const listPpeAdjustments = (itemId?: number, locationId?: number) => {
+  const params = new URLSearchParams();
+  if (itemId) params.set("itemId", String(itemId));
+  if (locationId) params.set("locationId", String(locationId));
+  return request<PpeAdjustment[]>(`/api/hse/ppe/adjustments?${params}`);
+};
+
 export interface PpeStockRow {
   id: number;
   name: string;
@@ -150,13 +173,20 @@ export interface PpeStockRow {
   unit_cost: string | null;
   received: number;
   issued: number;
-  /** Derived as received minus issued — never a stored total. */
+  /** Derived as receipts minus direct issuances plus adjustments. */
   on_hand: number;
   total_cost: string;
   status: "ok" | "reorder" | "critical";
 }
 
 export interface PpeIssuanceRow {
+  issuanceReference?: string | null;
+  issuanceMethod?: string;
+  qrRequestId?: string | null;
+  manpowerId?: number | null;
+  manpowerDatabaseId?: number | null;
+  issuedAt?: string | null;
+  confirmedBy?: number | null;
   id: number;
   /**
    * Set when the holding was one of several handed over together. Null on a
@@ -249,7 +279,7 @@ export const createPpeItem = (input: Partial<PpeItem>) =>
 
 /** Edit a registered item — its details, thresholds, class, or a price that
  *  was not known when it was first registered. Merged server-side. */
-export const updatePpeItem = (id: number, input: Partial<PpeItem>) =>
+export const updatePpeItem = (id: number, input: Partial<PpeItem> & { stockAdjustment?: PpeStockAdjustmentInput }) =>
   request<PpeItem>(`/api/hse/ppe/items/${id}`, {
     method: "PATCH",
     body: JSON.stringify(input),

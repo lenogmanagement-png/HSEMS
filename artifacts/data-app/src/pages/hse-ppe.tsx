@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { PpeQrManagement } from "@/components/ppe-qr-management";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Package,
@@ -90,6 +91,9 @@ import {
   listPpeStock,
   listPpeItems,
   updatePpeItem,
+  getPpeStockSnapshot,
+  listPpeAdjustments,
+  type PpeStockSnapshot,
   listPpeVerification,
   listPpeIssuance,
   createPpeItem,
@@ -388,13 +392,55 @@ function AddItemDialog({
  */
 function EditItemDialog({
   item,
+  locationId,
   onOpenChange,
 }: {
   item: PpeItem | null;
+  locationId?: number;
   onOpenChange: (v: boolean) => void;
 }) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const canAdjust = !!user && user.id > 0 && user.status === "approved" &&
+    (user.role === "hse_super_admin" || user.role === "super_admin");
+  const [snapshot, setSnapshot] = useState<PpeStockSnapshot | null>(null);
+  const [newQuantity, setNewQuantity] = useState("");
+  const [reason, setReason] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState("");
+  const requestId = useRef(crypto.randomUUID());
+  const submitting = useRef(false);
+  const { data: history = [] } = useQuery({
+    queryKey: ["hse-ppe-adjustments", item?.id, locationId],
+    queryFn: () => listPpeAdjustments(item!.id, locationId),
+    enabled: !!item,
+  });
+  useEffect(() => {
+    let cancelled = false;
+    setSnapshot(null);
+    setNewQuantity("");
+    setReason("");
+    setConfirming(false);
+    setReviewMessage("");
+    requestId.current = crypto.randomUUID();
+    if (item) getPpeStockSnapshot(item.id, locationId).then(value => {
+      if (!cancelled) { setSnapshot(value); setNewQuantity(String(value.quantity)); }
+    }).catch(() => { if (!cancelled) setReviewMessage("Could not load current stock. Close and reopen to retry."); });
+    return () => { cancelled = true; };
+  }, [item?.id, locationId]);
+  const quantityChanged = canAdjust && !!snapshot && (newQuantity.trim() === "" || Number(newQuantity) !== snapshot.quantity);
+  const quantityValid = newQuantity.trim() !== "" && Number.isInteger(Number(newQuantity)) &&
+    Number(newQuantity) >= 0 && Number(newQuantity) <= 2147483647;
+  const adjustmentValid = !quantityChanged || (quantityValid && !!reason.trim() && reason.trim().length <= 500);
+  const refreshSnapshot = async () => {
+    const latest = await getPpeStockSnapshot(item!.id, locationId);
+    setSnapshot(latest);
+    setNewQuantity(String(latest.quantity));
+    setConfirming(false);
+    requestId.current = crypto.randomUUID();
+    setReviewMessage("Stock has changed. Review the latest quantity, enter your correction again and confirm.");
+  };
   const [form, setForm] = useState({
     name: "",
     unit: "pcs",
@@ -427,29 +473,61 @@ function EditItemDialog({
         unitCost: form.unitCost.trim() || null,
         minStock: Number(form.minStock) || 0,
         reorderLevel: Number(form.reorderLevel) || 0,
-      } as Partial<PpeItem>),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["hse-ppe-items"] });
-      qc.invalidateQueries({ queryKey: ["hse-ppe-stock"] });
+        ...(quantityChanged ? { stockAdjustment: {
+          previousQuantity: snapshot!.quantity,
+          newQuantity: Number(newQuantity),
+          expectedRevision: snapshot!.revision,
+          reason: reason.trim(),
+          requestId: requestId.current,
+          locationId: locationId ?? null,
+        } } : {}),
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["hse-ppe-items"] }),
+        qc.invalidateQueries({ queryKey: ["hse-ppe-stock"] }),
+        qc.invalidateQueries({ queryKey: ["hse-ppe-adjustments"] }),
+        qc.invalidateQueries({ queryKey: ["hse-dashboard"] }),
+      ]);
       onOpenChange(false);
       toast({ title: "PPE item updated" });
     },
-    onError: (err: unknown) =>
-      toast({
-        title: "Could not update the item",
-        description: String(err instanceof Error ? err.message : err),
-        variant: "destructive",
-      }),
+    onError: async (err: unknown) => {
+      if ((err as { status?: number }).status === 409) {
+        try { await refreshSnapshot(); } catch { setReviewMessage("Could not reload stock. Close and reopen the item."); }
+      }
+      toast({ title: "Could not update the item", description: String(err instanceof Error ? err.message : err), variant: "destructive" });
+    },
+    onSettled: () => { submitting.current = false; },
   });
 
+  const submit = () => {
+    if (submitting.current) return;
+    submitting.current = true;
+    save.mutate();
+  };
+  const reviewAdjustment = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
+    try {
+      const latest = await getPpeStockSnapshot(item!.id, locationId);
+      if (latest.revision !== snapshot?.revision || latest.quantity !== snapshot?.quantity) {
+        await refreshSnapshot();
+      } else { setConfirming(true); }
+    } catch (err) {
+      toast({ title: "Could not check current stock", description: String(err), variant: "destructive" });
+    } finally { submitting.current = false; }
+  };
+
   return (
-    <Dialog open={!!item} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+    <>
+    <Dialog open={!!item} onOpenChange={v => { if (!save.isPending) onOpenChange(v); }}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit PPE Item</DialogTitle>
           <DialogDescription>
-            Changes the catalogue entry. On-hand stock is derived from receipts
-            and issuances and is not affected.
+            Edit item details and review stock for {locationId ? "the selected location" : "all locations"}.
+            Authorized HSE Admins can record a physical stock correction.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -522,18 +600,69 @@ function EditItemDialog({
               />
             </div>
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="ppe-current-quantity">Current On-Hand Quantity</Label>
+            <Input id="ppe-current-quantity" value={snapshot?.quantity ?? "Loading…"} readOnly />
+          </div>
+          {canAdjust && <>
+            <div className="space-y-1">
+              <Label htmlFor="ppe-new-quantity">New On-Hand Quantity</Label>
+              <Input id="ppe-new-quantity" type="number" min="0" step="1" value={newQuantity}
+                disabled={!snapshot || save.isPending} onChange={e => { setNewQuantity(e.target.value); requestId.current = crypto.randomUUID(); }} />
+              <p className="text-xs text-muted-foreground">Whole units only. An all-locations adjustment is recorded without a location.</p>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="ppe-adjustment-reason">Reason for Adjustment</Label>
+              <Input id="ppe-adjustment-reason" list="ppe-adjustment-reasons" value={reason} maxLength={500}
+                placeholder="Required when quantity changes" disabled={save.isPending}
+                onChange={e => { setReason(e.target.value); requestId.current = crypto.randomUUID(); }} />
+              <datalist id="ppe-adjustment-reasons">
+                {["Physical Stock Count Correction", "Damaged / Lost PPE", "Initial Stock Correction", "Inventory Reconciliation", "Other"].map(r => <option key={r} value={r} />)}
+              </datalist>
+            </div>
+            {quantityChanged && !adjustmentValid && <p role="alert" className="text-sm text-destructive">Enter a non-negative whole quantity and a reason.</p>}
+          </>}
+          {reviewMessage && <p role="alert" className="text-sm text-destructive">{reviewMessage}</p>}
+          <section aria-label="Stock Adjustment History" className="space-y-2 border-t pt-3">
+            <h3 className="font-medium">Stock Adjustment History</h3>
+            {!history.length && <p className="text-xs text-muted-foreground">No stock adjustments recorded.</p>}
+            {history.map(a => <div key={a.id} className="text-xs border-b pb-2">
+              <p>{a.previous_quantity} → {a.new_quantity} ({a.difference > 0 ? "+" : ""}{a.difference}) · {a.location_name ?? "All locations (unassigned)"}</p>
+              <p>{a.reason}</p>
+              <p>{a.adjusted_by_name} · {new Date(a.adjusted_at).toLocaleString()}</p>
+            </div>)}
+          </section>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" disabled={save.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
-            disabled={!form.name.trim() || save.isPending}
-            onClick={() => save.mutate()}
+            disabled={!form.name.trim() || save.isPending || !adjustmentValid || (canAdjust && !snapshot)}
+            onClick={() => quantityChanged ? void reviewAdjustment() : submit()}
           >
-            Save
+            {quantityChanged ? "Review Adjustment" : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <AlertDialog open={confirming} onOpenChange={v => { if (!save.isPending) setConfirming(v); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Confirm Stock Adjustment</AlertDialogTitle>
+          <AlertDialogDescription asChild><div className="space-y-2">
+            <p>PPE Item Name: {form.name.trim()}</p>
+            <p>Previous On-Hand Quantity: {snapshot?.quantity}</p>
+            <p>New On-Hand Quantity: {newQuantity}</p>
+            <p>Adjustment Difference: {Number(newQuantity) - (snapshot?.quantity ?? 0) > 0 ? "+" : ""}{Number(newQuantity) - (snapshot?.quantity ?? 0)}</p>
+            <p>Reason for Adjustment: {reason.trim()}</p>
+          </div></AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={save.isPending}>Cancel</AlertDialogCancel>
+          <Button disabled={save.isPending} onClick={submit}>Confirm Adjustment</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
 
@@ -1420,6 +1549,8 @@ export default function HsePpePage() {
   // Only HSE super admins may see the verification view. The server enforces
   // this with requireHseSuperAdmin; disabling the query here just avoids a
   // guaranteed 403 for everyone else.
+  const canManageQr = !!user && user.id > 0 && user.status === "approved" &&
+    (user.role === "super_admin" || user.role === "hse_super_admin");
   const canVerify =
     user?.role === "super_admin" || user?.role === "hse_super_admin";
 
@@ -1605,7 +1736,7 @@ export default function HsePpePage() {
         <h1 className="font-display text-[22px] font-bold uppercase tracking-[0.16em] leading-none">
           PPE Management
         </h1>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
           {canImportHse(user?.role) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -1639,68 +1770,75 @@ export default function HsePpePage() {
         </div>
       </div>
 
-      <FilterBar active={locationId !== "all"} onReset={() => setLocationId("all")}>
-        <FilterSelect
-          label="Location"
-          value={locationId}
-          onChange={setLocationId}
-          allLabel="All Locations"
-          options={locations.map((l) => ({ value: String(l.id), label: l.name }))}
-        />
-      </FilterBar>
+      <section aria-label="PPE dashboard summary" className="space-y-5">
+        <FilterBar active={locationId !== "all"} onReset={() => setLocationId("all")}>
+          <FilterSelect
+            label="Location"
+            value={locationId}
+            onChange={setLocationId}
+            allLabel="All Locations"
+            options={locations.map((l) => ({ value: String(l.id), label: l.name }))}
+          />
+        </FilterBar>
 
-      <KpiRow>
-        <KpiTile
-          label="Item Types"
-          value={stock.length}
-          sub="Tracked in the catalogue"
-          accent="teal"
-          icon={<Package className="w-3.5 h-3.5" />}
-        />
-        <KpiTile
-          label="Critical"
-          value={stock.filter((s) => s.status === "critical").length}
-          sub="At or below minimum"
-          accent="red"
-          icon={<AlertTriangle className="w-3.5 h-3.5" />}
-        />
-        <KpiTile
-          label="Reorder"
-          value={stock.filter((s) => s.status === "reorder").length}
-          sub="At reorder level"
-          accent="amber"
-          icon={<AlertCircle className="w-3.5 h-3.5" />}
-        />
-        <KpiTile
-          label="Total On Hand"
-          value={NUM(stock.reduce((s, r) => s + r.on_hand, 0))}
-          sub="Received minus issued"
-          accent="blue"
-          icon={<Boxes className="w-3.5 h-3.5" />}
-        />
-        <KpiTile
-          label="Holdings Issued"
-          value={NUM(issuance.length)}
-          sub="Issuance records"
-          accent="purple"
-          icon={<Users className="w-3.5 h-3.5" />}
-        />
-        <KpiTile
-          label="Stock Value"
-          value={`RM ${NUM(
-            stock.reduce((s, r) => s + r.on_hand * Number(r.unit_cost ?? 0), 0),
-          )}`}
-          sub="On hand × unit cost"
-          accent="green"
-          icon={<Wallet className="w-3.5 h-3.5" />}
-        />
-      </KpiRow>
+        <KpiRow>
+          <KpiTile
+            label="Item Types"
+            value={stock.length}
+            sub="Tracked in the catalogue"
+            accent="teal"
+            icon={<Package className="w-3.5 h-3.5" />}
+          />
+          <KpiTile
+            label="Critical"
+            value={stock.filter((s) => s.status === "critical").length}
+            sub="At or below minimum"
+            accent="red"
+            icon={<AlertTriangle className="w-3.5 h-3.5" />}
+          />
+          <KpiTile
+            label="Reorder"
+            value={stock.filter((s) => s.status === "reorder").length}
+            sub="At reorder level"
+            accent="amber"
+            icon={<AlertCircle className="w-3.5 h-3.5" />}
+          />
+          <KpiTile
+            label="Total On Hand"
+            value={NUM(stock.reduce((s, r) => s + r.on_hand, 0))}
+            sub="Received − issued + adjustments"
+            accent="blue"
+            icon={<Boxes className="w-3.5 h-3.5" />}
+          />
+          <KpiTile
+            label="Holdings Issued"
+            value={NUM(issuance.length)}
+            sub="Issuance records"
+            accent="purple"
+            icon={<Users className="w-3.5 h-3.5" />}
+          />
+          <KpiTile
+            label="Stock Value"
+            value={`RM ${NUM(
+              stock.reduce((s, r) => s + r.on_hand * Number(r.unit_cost ?? 0), 0),
+            )}`}
+            sub="On hand × unit cost"
+            accent="green"
+            icon={<Wallet className="w-3.5 h-3.5" />}
+          />
+        </KpiRow>
+      </section>
 
       <Tabs defaultValue="stock">
         <ReportTabsList>
           <ReportTab value="stock" icon={<Package className="w-3.5 h-3.5" />}>
             Stock
           </ReportTab>
+          {canManageQr && (
+            <ReportTab value="qr" icon={<PackagePlus className="w-3.5 h-3.5" />}>
+              QR PPE Collection
+            </ReportTab>
+          )}
           <ReportTab value="issuance" icon={<ClipboardList className="w-3.5 h-3.5" />}>
             Issuance Register
           </ReportTab>
@@ -1852,11 +1990,18 @@ export default function HsePpePage() {
             )}
           </ReportCard>
           <p className="text-[10px] text-muted-foreground mt-3">
-            On hand is received minus issued, computed on every read. Nothing
+            On hand is receipts minus direct issuances plus adjustments, computed on every read. Nothing
             stores a running total, so the number here can always be traced to
             the movements behind it.
           </p>
         </TabsContent>
+
+        {canManageQr && (
+          <TabsContent value="qr" className="mt-5 space-y-4">
+            <SectionHeader>PPE QR Collection</SectionHeader>
+            <PpeQrManagement />
+          </TabsContent>
+        )}
 
         <TabsContent value="issuance" className="mt-5">
           <SectionHeader>Issuance Register</SectionHeader>
@@ -1901,6 +2046,7 @@ export default function HsePpePage() {
                 ) : firstOfBatch ? (
                   <span className="flex items-center gap-1.5">
                     {r.holderName}
+                    {r.issuanceReference && <span className="text-[10px] text-muted-foreground">QR · {r.issuanceReference}</span>}
                     {batchSize > 1 && (
                       <Badge
                         variant="outline"
@@ -1953,14 +2099,14 @@ export default function HsePpePage() {
                   <StatusBadge status="On Loan" />
                 ),
                 <div className="flex items-center gap-1">
-                  <Button
+                  {!r.qrRequestId && <Button
                     variant="ghost"
                     size="sm"
                     className="h-6 gap-1 text-[11px]"
                     onClick={() => setEditingIssuance(r)}
                   >
                     <Pencil className="h-3 w-3" /> Edit
-                  </Button>
+                  </Button>}
                   {!r.returned && (
                     <>
                       <Button
@@ -1981,7 +2127,7 @@ export default function HsePpePage() {
                       </Button>
                     </>
                   )}
-                  {canDelete && (
+                  {canDelete && !r.qrRequestId && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -2148,7 +2294,7 @@ export default function HsePpePage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <EditItemDialog item={editingItem} onOpenChange={() => setEditingItem(null)} />
+      <EditItemDialog item={editingItem} locationId={locFilter} onOpenChange={() => setEditingItem(null)} />
       <EditIssuanceDialog
         row={editingIssuance}
         onOpenChange={() => setEditingIssuance(null)}

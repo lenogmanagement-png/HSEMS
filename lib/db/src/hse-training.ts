@@ -109,6 +109,7 @@ export const TRAINING_PARTICIPANT_TYPES = [
   "Freelance",
   "Visitor",
   "Client",
+  "Vendor",
 ] as const;
 // Historical values remain readable/filterable but are never accepted for new registrations.
 export const TRAINING_RECORDED_PARTICIPANT_TYPES = [

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { eq, asc, desc, sql } from "drizzle-orm";
@@ -16,6 +17,9 @@ import {
   requireHseSuperAdmin,
 } from "../middlewares/auth";
 
+import { audit as ppeQrAudit } from "../lib/ppe-qr";
+import { stockSnapshot } from "../lib/ppe-stock";
+
 const router: IRouter = Router();
 
 router.use("/hse/ppe", requireOperationOrSuperAdmin);
@@ -28,7 +32,7 @@ const asId = (v: unknown) => {
 };
 
 /**
- * Stock on hand per item, derived as received minus issued.
+ * Stock on hand per item, derived as received minus issued plus adjustments.
  *
  * Never stored. A running total that is written on each movement can drift
  * from the movements that produced it the first time an edit or a failed
@@ -53,7 +57,8 @@ router.get("/hse/ppe/stock", async (req, res): Promise<void> => {
              it.unit_cost, it.sort_order,
              COALESCE(rec.qty, 0)::int  AS received,
              COALESCE(iss.qty, 0)::int  AS issued,
-             (COALESCE(rec.qty, 0) - COALESCE(iss.qty, 0))::int AS on_hand,
+             (COALESCE(rec.qty, 0) - COALESCE(iss.qty, 0) + COALESCE(adj.qty, 0))::int AS on_hand,
+             COALESCE(adj.qty, 0)::int AS adjusted,
              COALESCE(rec.cost, 0)::numeric AS total_cost
       FROM hse_ppe_items it
       LEFT JOIN (
@@ -76,6 +81,11 @@ router.get("/hse/ppe/stock", async (req, res): Promise<void> => {
         WHERE i.delegated_from_id IS NULL ${issLocFilter}
         GROUP BY i.item_id
       ) iss ON iss.item_id = it.id
+      LEFT JOIN (
+        SELECT a.item_id, SUM(a.difference)::int AS qty FROM hse_ppe_adjustments a
+        WHERE true ${locationId ? sql` AND a.location_id = ${locationId}` : sql``}
+        GROUP BY a.item_id
+      ) adj ON adj.item_id = it.id
       WHERE it.active = 1
       ORDER BY it.sort_order, it.name
     `),
@@ -146,31 +156,91 @@ router.post("/hse/ppe/items", async (req, res): Promise<void> => {
   }
 });
 
+const adjustmentSchema = z.object({
+  newQuantity: z.number().int().min(0).max(2147483647),
+  previousQuantity: z.number().int(),
+  expectedRevision: z.string().regex(/^\d+$/),
+  reason: z.string().trim().min(1).max(500),
+  requestId: z.string().uuid(),
+  locationId: z.number().int().positive().nullable(),
+}).strict();
+const canAdjustStock = (user: Express.Request["user"]) => !!user && user.id > 0 &&
+  user.status === "approved" && (user.role === "hse_super_admin" || user.role === "super_admin");
+
+router.get("/hse/ppe/items/:id/stock-snapshot", async (req, res): Promise<void> => {
+  const id = asId(req.params.id);
+  if (!id) { res.status(400).json({ error: "Invalid item id" }); return; }
+  const snapshot = await stockSnapshot(db, id, asId(req.query.locationId));
+  if (!snapshot) { res.status(404).json({ error: "PPE item not found" }); return; }
+  res.set("Cache-Control", "no-store").json(snapshot);
+});
+
+// Readable history; there are deliberately no mutation endpoints for this ledger.
+router.get("/hse/ppe/adjustments", async (req, res): Promise<void> => {
+  const itemId = asId(req.query.itemId);
+  const locationId = asId(req.query.locationId);
+  res.json(rowsOf(await db.execute(sql`
+    SELECT a.*, it.name AS item_name, l.name AS location_name
+    FROM hse_ppe_adjustments a JOIN hse_ppe_items it ON it.id = a.item_id
+    LEFT JOIN hse_locations l ON l.id = a.location_id
+    WHERE true ${itemId ? sql`AND a.item_id = ${itemId}` : sql``}
+      ${locationId ? sql`AND a.location_id = ${locationId}` : sql``}
+    ORDER BY a.adjusted_at DESC, a.id DESC
+  `)));
+});
+
 router.patch("/hse/ppe/items/:id", async (req, res): Promise<void> => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
-    res.status(400).json({ error: "Invalid id" });
-    return;
+  const id = asId(req.params.id);
+  if (!id) { res.status(400).json({ error: "Invalid id" }); return; }
+  const { stockAdjustment, ...details } = req.body ?? {};
+  if (stockAdjustment !== undefined && !canAdjustStock(req.user)) {
+    res.status(403).json({ error: "Stock adjustment requires an approved HSE Admin account." }); return;
   }
-  const [existing] = await db
-    .select()
-    .from(hsePpeItemsTable)
-    .where(eq(hsePpeItemsTable.id, id));
-  if (!existing) {
-    res.status(404).json({ error: "PPE item not found" });
-    return;
+  const adjustment = stockAdjustment === undefined ? undefined : adjustmentSchema.safeParse(stockAdjustment);
+  if (adjustment && !adjustment.success) {
+    res.status(400).json({ error: "Enter whole, non-negative stock quantities and an adjustment reason (maximum 500 characters)." }); return;
   }
-  const parsed = insertHsePpeItemSchema.safeParse({ ...existing, ...req.body });
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
-  const [updated] = await db
-    .update(hsePpeItemsTable)
-    .set({ ...parsed.data, updatedAt: new Date() })
-    .where(eq(hsePpeItemsTable.id, id))
-    .returning();
-  res.json(updated);
+  const a = adjustment?.success ? adjustment.data : undefined;
+  const result = await db.transaction(async tx => {
+    // Locks are also taken by the migration's movement triggers, so receipts,
+    // issues, imports and other adjustments cannot slip between check and insert.
+    await tx.execute(sql`SELECT id FROM hse_ppe_items WHERE id = ${id} FOR UPDATE`);
+    const [existing] = await tx.select().from(hsePpeItemsTable).where(eq(hsePpeItemsTable.id, id));
+    if (!existing) return { status: 404, body: { error: "PPE item not found" } };
+    if (a) {
+      const [previous] = rowsOf(await tx.execute(sql`SELECT * FROM hse_ppe_adjustments WHERE request_id = ${a.requestId}::uuid`));
+      if (previous) {
+        if (previous.item_id !== id || previous.adjusted_by !== req.user!.id ||
+            previous.new_quantity !== a.newQuantity || previous.previous_quantity !== a.previousQuantity ||
+            previous.reason !== a.reason || previous.location_id !== a.locationId || previous.expected_revision !== a.expectedRevision)
+          return { status: 409, body: { error: "Adjustment request has already been used. Reopen the item to review stock." } };
+        return { status: 200, body: existing }; // Safe replay after a lost response.
+      }
+    }
+    const parsed = insertHsePpeItemSchema.safeParse({ ...existing, ...details });
+    if (!parsed.success) return { status: 400, body: { error: parsed.error.message } };
+    if (a) {
+      const current = await stockSnapshot(tx, id, a.locationId);
+      if (current.revision !== a.expectedRevision || current.quantity !== a.previousQuantity)
+        return { status: 409, body: { error: "Stock has changed. Review the latest quantity and confirm again.", current } };
+      const difference = a.newQuantity - current.quantity;
+      if (!difference || !Number.isSafeInteger(difference) || Math.abs(difference) > 2147483647)
+        return { status: 400, body: { error: "Adjustment must change stock by a valid whole quantity." } };
+      // A location correction must not make the overall inventory negative.
+      const overall = await stockSnapshot(tx, id, null);
+      if (overall.quantity + difference < 0)
+        return { status: 400, body: { error: "Adjustment would produce negative overall stock." } };
+      await tx.execute(sql`INSERT INTO hse_ppe_adjustments
+        (item_id, location_id, previous_quantity, new_quantity, difference, reason,
+         adjusted_by, adjusted_by_name, request_id, expected_revision)
+        VALUES (${id}, ${a.locationId}, ${current.quantity}, ${a.newQuantity}, ${difference}, ${a.reason},
+          ${req.user!.id}, ${`${req.user!.firstName} ${req.user!.lastName}`}, ${a.requestId}::uuid, ${a.expectedRevision})`);
+    }
+    const [updated] = await tx.update(hsePpeItemsTable).set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(hsePpeItemsTable.id, id)).returning();
+    return { status: 200, body: updated };
+  });
+  res.status(result.status).json(result.body);
 });
 
 // ─── Receipts ──────────────────────────────────────────────────────────
@@ -262,6 +332,13 @@ router.get("/hse/ppe/issuance", async (req, res): Promise<void> => {
     .select({
       id: hsePpeIssuanceTable.id,
       batchId: hsePpeIssuanceTable.batchId,
+      issuanceReference: hsePpeIssuanceTable.issuanceReference,
+      issuanceMethod: hsePpeIssuanceTable.issuanceMethod,
+      qrRequestId: hsePpeIssuanceTable.qrRequestId,
+      manpowerId: hsePpeIssuanceTable.manpowerId,
+      manpowerDatabaseId: hsePpeIssuanceTable.manpowerDatabaseId,
+      issuedAt: hsePpeIssuanceTable.issuedAt,
+      confirmedBy: hsePpeIssuanceTable.confirmedBy,
       delegatedFromId: hsePpeIssuanceTable.delegatedFromId,
       itemId: hsePpeIssuanceTable.itemId,
       itemName: hsePpeItemsTable.name,
@@ -309,7 +386,11 @@ router.get("/hse/ppe/issuance", async (req, res): Promise<void> => {
           (now.getFullYear() - d.getFullYear()) * 12 +
           (now.getMonth() - d.getMonth());
       }
-      return { ...r, monthsHeld };
+      const qrPrivate = r.qrRequestId && req.user?.role !== "super_admin" && req.user?.role !== "hse_super_admin";
+      return { ...r, monthsHeld, ...(qrPrivate ? {
+        nric: r.nric ? `••••${r.nric.slice(-4)}` : null,
+        phone: r.phone ? `••••${r.phone.slice(-4)}` : null,
+      } : {}) };
     }),
   );
 });
@@ -487,6 +568,9 @@ router.patch("/hse/ppe/issuance/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Issuance record not found" });
     return;
   }
+  if (existing.qrRequestId && Object.keys(req.body ?? {}).some(key => !["returned", "returnedDate", "returnCondition", "returnRemark", "condition"].includes(key))) {
+    res.status(409).json({ error: "QR issuance details are preserved. Record a return or a separate stock adjustment." }); return;
+  }
   const parsed = insertHsePpeIssuanceSchema.safeParse({
     ...existing,
     ...req.body,
@@ -495,11 +579,16 @@ router.patch("/hse/ppe/issuance/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const [updated] = await db
-    .update(hsePpeIssuanceTable)
-    .set({ ...parsed.data, updatedAt: new Date() })
-    .where(eq(hsePpeIssuanceTable.id, id))
-    .returning();
+  const updated = await db.transaction(async tx => {
+    const [row] = await tx.update(hsePpeIssuanceTable)
+      .set(existing.qrRequestId ? {
+        returned: parsed.data.returned, returnedDate: parsed.data.returnedDate,
+        returnCondition: parsed.data.returnCondition, returnRemark: parsed.data.returnRemark,
+        condition: parsed.data.condition, updatedAt: new Date(),
+      } : { ...parsed.data, updatedAt: new Date() }).where(eq(hsePpeIssuanceTable.id, id)).returning();
+    if (existing.qrRequestId) await ppeQrAudit(tx, req.body?.returned ? "RETURN_RECORDED" : "HOLDING_CONDITION_UPDATED", req.user, existing.qrRequestId);
+    return row;
+  });
   res.json(updated);
 });
 
@@ -534,6 +623,10 @@ router.delete(
     if (!existing) {
       res.status(404).json({ error: "Issuance record not found" });
       return;
+    }
+
+    if (existing.qrRequestId) {
+      res.status(409).json({ error: "QR issuance history cannot be deleted. Record a return or stock adjustment." }); return;
     }
 
     const [{ delegations = 0 } = { delegations: 0 }] = rowsOf(
@@ -590,6 +683,13 @@ router.get(
       .select({
         id: hsePpeIssuanceTable.id,
         batchId: hsePpeIssuanceTable.batchId,
+        issuanceReference: hsePpeIssuanceTable.issuanceReference,
+        issuanceMethod: hsePpeIssuanceTable.issuanceMethod,
+        qrRequestId: hsePpeIssuanceTable.qrRequestId,
+        manpowerId: hsePpeIssuanceTable.manpowerId,
+        manpowerDatabaseId: hsePpeIssuanceTable.manpowerDatabaseId,
+        issuedAt: hsePpeIssuanceTable.issuedAt,
+        confirmedBy: hsePpeIssuanceTable.confirmedBy,
         delegatedFromId: hsePpeIssuanceTable.delegatedFromId,
         itemId: hsePpeIssuanceTable.itemId,
         itemName: hsePpeItemsTable.name,
