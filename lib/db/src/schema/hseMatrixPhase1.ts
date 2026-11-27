@@ -89,7 +89,9 @@ export const hseMatrixTrainingTypes = pgTable(
     ),
     check(
       "hse_matrix_frequency_complete_check",
-      sql`CASE WHEN ${t.frequencyUnit} IS NULL OR ${t.frequencyUnit}='no_expiry' THEN ${t.frequencyValue} IS NULL ELSE ${t.frequencyValue} IS NOT NULL AND ${t.frequencyValue}>0 AND ${t.frequencyValue}<=1000000 END`,
+      // Preserve the CASE rule without CASE: Publish's introspection currently
+      // serializes that form as a malformed nested CHECK clause.
+      sql`((${t.frequencyUnit} IS NULL OR ${t.frequencyUnit}='no_expiry') AND ${t.frequencyValue} IS NULL) OR (${t.frequencyUnit} IS NOT NULL AND ${t.frequencyUnit}<>'no_expiry' AND ${t.frequencyValue} IS NOT NULL AND ${t.frequencyValue}>0 AND ${t.frequencyValue}<=1000000)`,
     ),
   ],
 );
