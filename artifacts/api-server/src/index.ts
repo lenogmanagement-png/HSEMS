@@ -2,6 +2,7 @@ import app from "./app";
 import { pool } from "@workspace/db";
 import { applyStartupMigrations } from "./lib/startup-migrations";
 import { logger } from "./lib/logger";
+import { recoverToolboxPhotos } from "./lib/toolbox-photos";
 
 const rawPort = process.env["PORT"];
 
@@ -21,6 +22,7 @@ async function start() {
   const startedAt = performance.now();
   logger.info({ stage: "database-migrations" }, "Checking required database schema before listening");
   await applyStartupMigrations(pool);
+  logger.info(await recoverToolboxPhotos(), "Toolbox photograph recovery checked (source files preserved)");
   logger.info({ stage: "database-ready", durationMs: Math.round(performance.now() - startedAt) }, "Required database schema verified");
   const server = app.listen(port, (err) => {
     if (err) {

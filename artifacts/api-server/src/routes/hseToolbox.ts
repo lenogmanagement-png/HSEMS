@@ -1,8 +1,6 @@
 import { Router, type IRouter } from "express";
-import { randomBytes } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import multer from "multer";
-import path from "path";
-import fs from "fs";
 import { eq, desc, asc, inArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
@@ -10,6 +8,7 @@ import {
   hseToolboxMeetingsTable,
   hseToolboxAttendeesTable,
   hseToolboxPhotosTable,
+  hseToolboxPhotoFilesTable,
   insertHseToolboxMeetingSchema,
   manualHseToolboxAttendeeSchema,
   type ManualHseToolboxAttendee,
@@ -18,22 +17,20 @@ import {
   requireOperationOrSuperAdmin,
   requireHseSuperAdmin,
 } from "../middlewares/auth";
-import { uploadDir } from "../lib/paths";
+import { legacyPhoto, photoMime, MAX_PHOTO_BYTES, MAX_TOOLBOX_PHOTOS } from "../lib/toolbox-photos";
 
-const UPLOADS_DIR = uploadDir("uploads-toolbox");
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
+const MAX_PHOTOS_PER_MEETING = MAX_TOOLBOX_PHOTOS;
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_PHOTO_BYTES, files: MAX_PHOTOS_PER_MEETING, fields: 0 },
+  fileFilter: (_req, file, cb) => {
+    if (!["image/jpeg", "image/png", "image/gif", "image/webp"].includes(file.mimetype)) {
+      cb(new Error("Use JPEG, PNG, GIF or WebP photographs"));
+      return;
+    }
+    cb(null, true);
   },
 });
-
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-/** The printed form has room for one row of three photographs. */
-const MAX_PHOTOS_PER_MEETING = 3;
-const upload = multer({ storage, limits: { fileSize: MAX_FILE_SIZE } });
 
 function handleUpload(req: any, res: any, next: any) {
   upload.array("files")(req, res, (err: any) => {
@@ -333,34 +330,37 @@ router.post(
       return;
     }
 
-    // Checked against what is already stored, not just this request, so
-    // uploading one at a time cannot get past the limit.
-    const existing = await db
-      .select({ id: hseToolboxPhotosTable.id })
-      .from(hseToolboxPhotosTable)
-      .where(eq(hseToolboxPhotosTable.meetingId, id));
-    const room = MAX_PHOTOS_PER_MEETING - existing.length;
-    if (files.length > room) {
-      res.status(400).json({
-        error:
-          room <= 0
-            ? `This meeting already has the maximum of ${MAX_PHOTOS_PER_MEETING} photos. Remove one first.`
-            : `Only ${room} more photo${room === 1 ? "" : "s"} can be added — the maximum is ${MAX_PHOTOS_PER_MEETING}.`,
-      });
+    if (files.some(f => photoMime(f.buffer) !== f.mimetype)) {
+      res.status(400).json({ error: "Invalid photograph. Use JPEG, PNG, GIF or WebP image files." });
       return;
     }
-    const rows = await db
-      .insert(hseToolboxPhotosTable)
-      .values(
-        files.map((f) => ({
-          meetingId: id,
-          fileName: f.filename,
-          originalName: f.originalname,
-          mimeType: f.mimetype,
-          fileSize: f.size,
-        })),
-      )
-      .returning();
+    // Lock the parent so simultaneous requests cannot exceed three photos.
+    const rows = await db.transaction(async tx => {
+      const [parent] = await tx.select({ id: hseToolboxMeetingsTable.id }).from(hseToolboxMeetingsTable)
+        .where(eq(hseToolboxMeetingsTable.id, id)).for("update");
+      if (!parent) return null;
+      const existing = await tx.select({ id: hseToolboxPhotosTable.id }).from(hseToolboxPhotosTable)
+        .where(eq(hseToolboxPhotosTable.meetingId, id));
+      if (existing.length + files.length > MAX_PHOTOS_PER_MEETING) return [];
+      const saved = [];
+      for (const file of files) {
+        const [photo] = await tx.insert(hseToolboxPhotosTable).values({
+          meetingId: id, fileName: randomUUID(), originalName: file.originalname,
+          mimeType: photoMime(file.buffer), fileSize: file.size,
+        }).returning();
+        await tx.insert(hseToolboxPhotoFilesTable).values({ photoId: photo.id, content: file.buffer });
+        saved.push(photo);
+      }
+      return saved;
+    });
+    if (!rows) {
+      res.status(404).json({ error: "Meeting not found" });
+      return;
+    }
+    if (!rows.length) {
+      res.status(400).json({ error: `A meeting can have a maximum of ${MAX_PHOTOS_PER_MEETING} photos. Remove one first.` });
+      return;
+    }
     res.status(201).json(rows);
   },
 );
@@ -396,13 +396,22 @@ router.get("/hse/toolbox/photos/:id/file", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Photo not found" });
     return;
   }
-  const filePath = path.join(UPLOADS_DIR, row.fileName);
-  if (!fs.existsSync(filePath)) {
-    res.status(404).json({ error: "File missing on disk" });
+  res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
+  const [stored] = await db.select().from(hseToolboxPhotoFilesTable)
+    .where(eq(hseToolboxPhotoFilesTable.photoId, id));
+  const bytes = stored?.content ?? await legacyPhoto(row.fileName);
+  if (!bytes) {
+    res.status(404).json({ error: "Photograph unavailable: the original file is missing from storage. The historical attachment record has been preserved." });
     return;
   }
-  if (row.mimeType) res.type(row.mimeType);
-  res.sendFile(filePath);
+  const mime = photoMime(bytes);
+  if (!mime) {
+    res.status(422).json({ error: "Photograph unavailable: the stored file is not a supported image." });
+    return;
+  }
+  // Recover surviving files on read too, without replacing existing content.
+  if (!stored) await db.insert(hseToolboxPhotoFilesTable).values({ photoId: id, content: bytes }).onConflictDoNothing();
+  res.type(mime).send(bytes);
 });
 
 /** Same rules as the inspection reference number — see that route. */

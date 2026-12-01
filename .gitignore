@@ -109,3 +109,4 @@ artifacts/test-results/
 !lib/db/migrations/020_hse_matrix_phase1.sql
 !lib/db/migrations/021_hse_matrix_frequency_validation.sql
 !lib/db/migrations/022_hse_training_vendor_participant.sql
+!lib/db/migrations/023_hse_toolbox_photo_files.sql

@@ -492,7 +492,7 @@ test(
         },
       );
       await t.test(
-        "browser: setup, editing, refresh, sticky scrolling, downloads, themes and navigation",
+        "browser: setup, editing, grouped headers, zoom, sticky scrolling, downloads, themes and navigation",
         async () => {
           vite = spawn("pnpm", ["--filter", "@workspace/data-app", "dev"], {
             cwd: root,
@@ -611,6 +611,101 @@ test(
           await page.reload({ waitUntil: "domcontentloaded" });
           await checkbox.waitFor();
           assert.equal(await checkbox.getAttribute("aria-checked"), "true");
+          for (const [section, name, entity] of [
+            ["Manage Positions", "Browser Synthetic Position", "position"],
+            ["Manage Job Categories", "Browser Synthetic Category", "category"],
+          ]) {
+            await page
+              .getByRole("button", { name: section, exact: true })
+              .click();
+            const managerDialog = page.getByRole("dialog", {
+              name: section,
+              exact: true,
+            });
+            await managerDialog
+              .getByRole("button", { name: `Archive ${name}`, exact: true })
+              .click();
+            const dialog = page.getByRole("dialog", {
+              name: `Archive ${name}?`,
+              exact: true,
+            });
+            await dialog.waitFor();
+            assert.equal(await dialog.locator("input").count(), 0);
+            await dialog
+              .getByText(`Are you sure you want to archive this ${entity}?`, {
+                exact: true,
+              })
+              .waitFor();
+            const submit = dialog.getByRole("button", {
+              name: "Archive",
+              exact: true,
+            });
+            assert.ok(await submit.isEnabled());
+            const response = page.waitForResponse(
+              (r) =>
+                r.url().endsWith("/archive") && r.request().method() === "POST",
+            );
+            await submit.click();
+            assert.equal((await response).status(), 409);
+            await dialog.getByRole("alert").waitFor();
+            assert.match(
+              await dialog.getByRole("alert").innerText(),
+              /in use.*requirements.*positions/i,
+            );
+            await dialog
+              .getByRole("button", { name: "Cancel", exact: true })
+              .click();
+            await dialog.waitFor({ state: "hidden" });
+            await managerDialog
+              .getByRole("button", { name: "Close", exact: true })
+              .click();
+            await managerDialog.waitFor({ state: "hidden" });
+          }
+          await page
+            .getByRole("button", { name: "Manage Training Types", exact: true })
+            .click();
+          await page
+            .getByRole("button", {
+              name: "Archive Browser Synthetic Course",
+              exact: true,
+            })
+            .click();
+          const archiveDialog = page.getByRole("dialog", {
+            name: "Archive Browser Synthetic Course?",
+            exact: true,
+          });
+          await archiveDialog.waitFor();
+          assert.equal(await archiveDialog.locator("input").count(), 0);
+          await archiveDialog
+            .getByText("Are you sure you want to archive this training type?", {
+              exact: true,
+            })
+            .waitFor();
+          const confirmArchive = archiveDialog.getByRole("button", {
+            name: "Archive",
+            exact: true,
+          });
+          assert.equal(await confirmArchive.isEnabled(), true);
+          const blockedArchive = page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/archive") &&
+              response.request().method() === "POST",
+          );
+          await confirmArchive.click();
+          assert.equal((await blockedArchive).status(), 409);
+          await archiveDialog.getByRole("alert").waitFor();
+          await archiveDialog
+            .getByRole("button", { name: "Cancel", exact: true })
+            .click();
+          await archiveDialog.waitFor({ state: "hidden" });
+          const trainingManager = page.getByRole("dialog", {
+            name: "Manage Training Types",
+            exact: true,
+          });
+          await trainingManager
+            .getByRole("button", { name: "Close", exact: true })
+            .click();
+          await trainingManager.waitFor({ state: "hidden" });
           await checkbox.click();
           await page.waitForFunction(
             `document.querySelector('[aria-label="Browser Synthetic Position — Browser Synthetic Course"]')?.getAttribute('aria-checked')==='false'`,
@@ -626,24 +721,48 @@ test(
             "6",
           );
           await page.getByLabel("Frequency Unit").selectOption("no_expiry");
+          const frequencySaved = page.waitForResponse(
+            (response) =>
+              response.request().method() === "PATCH" &&
+              response
+                .url()
+                .includes("/api/hse/training/matrix/training-types/"),
+          );
           await page.getByRole("button", { name: "Save", exact: true }).click();
-          await page
-            .getByRole("button", { name: "Edit Browser Synthetic Course" })
+          assert.ok((await frequencySaved).ok());
+          await page.reload({ waitUntil: "domcontentloaded" });
+          const scroll = page.getByTestId("matrix-scroll");
+          const editedCourse = scroll.getByRole("columnheader", {
+            name: "Browser Synthetic Course",
+            exact: true,
+          });
+          await editedCourse.waitFor();
+          const courseNames = await scroll
+            .locator("thead tr:nth-child(2) th")
+            .allTextContents();
+          await scroll
+            .locator("thead tr:nth-child(3) th")
+            .nth(courseNames.indexOf("Browser Synthetic Course"))
+            .getByText("No Expiry", { exact: true })
             .waitFor();
-          await page.keyboard.press("Escape");
-          await page
-            .getByRole("columnheader")
-            .filter({ hasText: "Browser Synthetic Course" })
-            .filter({ hasText: "No Expiry" })
-            .waitFor();
-          // Many temporary rows/columns exercise both scroll axes with real database-backed content.
-          for (let i = 0; i < 12; i++)
+          const external =
+            "External Competencies and/or Accreditation by Malaysian Authority";
+          const groupFixtures = [
+            external,
+            "Induction",
+            "induction",
+            "Industrial Hygiene",
+            "Emergency Response",
+          ];
+          // Exercise both scroll axes even at minimum zoom.
+          for (let i = 0; i < 16; i++)
             await create("training-types", {
               name: `Synthetic Column ${String(i).padStart(2, "0")}`,
-              frequencyUnit: null,
-              frequencyValue: null,
+              category: groupFixtures[i] || "",
+              frequencyUnit: i < 3 ? "years" : null,
+              frequencyValue: i < 3 ? i + 1 : null,
             });
-          for (let i = 0; i < 18; i++)
+          for (let i = 0; i < 32; i++)
             await create("positions", {
               name: `Synthetic Row ${i}`,
               categoryId,
@@ -651,38 +770,125 @@ test(
           await page.reload({ waitUntil: "domcontentloaded" });
           await page
             .getByRole("columnheader")
-            .filter({ hasText: "Synthetic Column 11" })
+            .filter({ hasText: "Synthetic Column 15" })
             .waitFor();
-          const scroll = page.getByTestId("matrix-scroll");
-          const geometry = await scroll.evaluate((el) => {
-            const th = el.querySelectorAll("thead th");
-            const before = [
-              th[0].getBoundingClientRect().left,
-              th[1].getBoundingClientRect().left,
-            ];
-            el.scrollLeft = 700;
-            el.scrollTop = 250;
-            return {
-              overflowX: el.scrollWidth > el.clientWidth,
-              overflowY: el.scrollHeight > el.clientHeight,
-              before,
-            };
-          });
-          assert.ok(geometry.overflowX);
-          assert.ok(geometry.overflowY);
-          const after = await scroll.evaluate((el) => {
-            const th = el.querySelectorAll("thead th");
-            return {
-              left: [
-                th[0].getBoundingClientRect().left,
-                th[1].getBoundingClientRect().left,
-              ],
-              top: th[0].getBoundingClientRect().top,
-              container: el.getBoundingClientRect().top,
-            };
-          });
-          assert.deepEqual(after.left, geometry.before);
-          assert.ok(Math.abs(after.top - after.container) < 3);
+          const headerRows = scroll.locator("thead tr");
+          const groupHeaders = headerRows.first().locator("th");
+          const groupLabels = await groupHeaders.allTextContents();
+          assert.deepEqual(groupLabels.slice(0, 5), [
+            "Category",
+            "Position",
+            external,
+            "Induction",
+            "Industrial Hygiene",
+          ]);
+          assert.equal(await groupHeaders.nth(3).getAttribute("colspan"), "2");
+          assert.ok(groupLabels.includes("Emergency Response"));
+          assert.ok(groupLabels.includes("Uncategorized"));
+          assert.deepEqual(
+            (
+              await headerRows
+                .nth(1)
+                .getByRole("columnheader")
+                .allTextContents()
+            ).slice(0, 3),
+            [
+              "Synthetic Column 00",
+              "Synthetic Column 01",
+              "Synthetic Column 02",
+            ],
+          );
+          assert.deepEqual(
+            (
+              await headerRows
+                .nth(2)
+                .getByRole("columnheader")
+                .allTextContents()
+            ).slice(0, 3),
+            ["1 Year", "2 Years", "3 Years"],
+          );
+          const zoom = page.getByRole("group", { name: "Matrix zoom" });
+          const percentage = zoom.getByLabel("Zoom percentage");
+          const zoomIn = zoom.getByRole("button", { name: "Zoom in" });
+          const zoomOut = zoom.getByRole("button", { name: "Zoom out" });
+          const reset = zoom.getByRole("button", { name: "Reset zoom" });
+          const matrixBeforeZoom = await get();
+          assert.equal(await percentage.textContent(), "100%");
+          for (let i = 0; i < 5; i++) await zoomOut.click();
+          assert.ok(await zoomOut.isDisabled());
+          for (let level = 50; level <= 150; level += 10) {
+            assert.equal(await percentage.textContent(), `${level}%`);
+            const geometry = await scroll.evaluate((el) => {
+              el.scrollLeft = 0;
+              el.scrollTop = 0;
+              const cells = {
+                rect(selector: string) {
+                  return el.querySelector(selector)!.getBoundingClientRect();
+                },
+              };
+              const category = cells.rect(
+                "thead tr:first-child th:first-child",
+              );
+              const position = cells.rect(
+                "thead tr:first-child th:nth-child(2)",
+              );
+              el.scrollLeft = 700;
+              el.scrollTop = 250;
+              const course = cells.rect(
+                "thead tr:nth-child(2) th:nth-child(2)",
+              );
+              const group = cells.rect("thead tr:first-child th:nth-child(4)");
+              const frequency = cells.rect(
+                "thead tr:nth-child(3) th:nth-child(2)",
+              );
+              return {
+                scrollX: el.scrollLeft,
+                scrollY: el.scrollTop,
+                categoryShift:
+                  cells.rect("thead tr:first-child th:first-child").left -
+                  category.left,
+                positionShift:
+                  cells.rect("thead tr:first-child th:nth-child(2)").left -
+                  position.left,
+                bodyPositionShift:
+                  cells.rect("tbody tr:first-child th:nth-child(2)").left -
+                  position.left,
+                headerOffset:
+                  cells.rect("thead").top - el.getBoundingClientRect().top,
+                courseWidth: course.width,
+                alignment: [
+                  position.left - category.right,
+                  group.left - course.left,
+                  course.left - frequency.left,
+                  frequency.left -
+                    cells.rect("tbody tr:first-child td:nth-of-type(2)").left,
+                  course.bottom - frequency.top,
+                ],
+              };
+            });
+            assert.ok(
+              geometry.scrollX > 0 && geometry.scrollY > 0,
+              `scroll at ${level}%`,
+            );
+            assert.ok(Math.abs(geometry.courseWidth - 156 * (level / 100)) < 2);
+            for (const offset of [
+              geometry.categoryShift,
+              geometry.positionShift,
+              geometry.bodyPositionShift,
+              geometry.headerOffset,
+              ...geometry.alignment,
+            ]) {
+              assert.ok(
+                Math.abs(offset) < 2,
+                `alignment at ${level}%: ${JSON.stringify(geometry)}`,
+              );
+            }
+            if (level < 150) await zoomIn.click();
+          }
+          assert.ok(await zoomIn.isDisabled());
+          await reset.click();
+          assert.equal(await percentage.textContent(), "100%");
+          assert.deepEqual(await get(), matrixBeforeZoom);
           await scroll.evaluate((el) => {
             el.scrollLeft = 0;
             el.scrollTop = 0;
@@ -719,15 +925,31 @@ test(
             "LENOG-HSE-Matrix.xlsx",
           );
           await page.setViewportSize({ width: 390, height: 844 });
+          for (let i = 0; i < 5; i++) await zoomIn.click();
+          const mobile = await scroll.evaluate((el) => {
+            el.scrollLeft = 300;
+            el.scrollTop = 200;
+            return {
+              scrollX: el.scrollLeft,
+              scrollY: el.scrollTop,
+              pinnedWidth:
+                el
+                  .querySelector("thead tr:first-child th:nth-child(2)")!
+                  .getBoundingClientRect().right -
+                el.getBoundingClientRect().left,
+              width: el.clientWidth,
+            };
+          });
+          assert.ok(mobile.scrollX > 0 && mobile.scrollY > 0);
+          assert.ok(mobile.pinnedWidth < mobile.width * 0.6);
           assert.ok(
             await page.evaluate(
               "document.documentElement.scrollWidth<=window.innerWidth",
             ),
           );
-          await page.screenshot({
+          await scroll.screenshot({
             animations: "disabled",
             path: path.join(shots, "mobile.png"),
-            fullPage: true,
           });
           await page.goto(`${ui}/hse/training/register`, {
             waitUntil: "domcontentloaded",
@@ -735,6 +957,144 @@ test(
           await page
             .getByText("Synthetic existing register", { exact: true })
             .waitFor();
+          await page
+            .getByRole("navigation", { name: "HSE Training sections" })
+            .getByRole("link", { name: "HSE Matrix", exact: true })
+            .click();
+          await percentage.waitFor();
+          assert.equal(await percentage.textContent(), "150%");
+          const archiveCategoryId = await create("categories", {
+            name: "Browser category to archive",
+          });
+          const archivePositionId = await create("positions", {
+            name: "Browser position to archive",
+            categoryId: archiveCategoryId,
+          });
+          await page.reload({ waitUntil: "domcontentloaded" });
+          for (const [section, name, table, id, list] of [
+            [
+              "Manage Positions",
+              "Browser position to archive",
+              "hse_matrix_positions",
+              archivePositionId,
+              "positions",
+            ],
+            [
+              "Manage Job Categories",
+              "Browser category to archive",
+              "hse_matrix_job_categories",
+              archiveCategoryId,
+              "categories",
+            ],
+          ] as const) {
+            await page
+              .getByRole("button", { name: section, exact: true })
+              .click();
+            const managerDialog = page.getByRole("dialog", {
+              name: section,
+              exact: true,
+            });
+            const icon = managerDialog.getByRole("button", {
+              name: `Archive ${name}`,
+              exact: true,
+            });
+            await icon.click();
+            const dialog = page.getByRole("dialog", {
+              name: `Archive ${name}?`,
+              exact: true,
+            });
+            await dialog
+              .getByRole("button", { name: "Cancel", exact: true })
+              .click();
+            await dialog.waitFor({ state: "hidden" });
+            assert.ok((await get())[list].some((record) => record.id === id));
+            await icon.click();
+            const response = page.waitForResponse(
+              (r) =>
+                r.url().endsWith(`/${id}/archive`) &&
+                r.request().method() === "POST",
+            );
+            await dialog
+              .getByRole("button", { name: "Archive", exact: true })
+              .click();
+            assert.equal((await response).status(), 200);
+            await dialog.waitFor({ state: "hidden" });
+            await icon.waitFor({ state: "hidden" });
+            assert.ok(!(await get())[list].some((record) => record.id === id));
+            assert.equal(
+              (
+                await pool!.query(
+                  `SELECT count(*) FROM ${table} WHERE id=$1 AND archived_at IS NOT NULL`,
+                  [id],
+                )
+              ).rows[0].count,
+              "1",
+            );
+            await managerDialog
+              .getByRole("button", { name: "Close", exact: true })
+              .click();
+            await managerDialog.waitFor({ state: "hidden" });
+            assert.equal(
+              await page
+                .getByTestId("matrix-scroll")
+                .getByText(name, { exact: true })
+                .count(),
+              0,
+            );
+          }
+          const archiveId = await create("training-types", {
+            name: "Browser archive confirmation",
+            frequencyUnit: "no_expiry",
+            frequencyValue: null,
+          });
+          await page.reload({ waitUntil: "domcontentloaded" });
+          await page
+            .getByRole("button", { name: "Manage Training Types", exact: true })
+            .click();
+          const archiveIcon = page.getByRole("button", {
+            name: "Archive Browser archive confirmation",
+            exact: true,
+          });
+          await archiveIcon.click();
+          const simpleDialog = page.getByRole("dialog", {
+            name: "Archive Browser archive confirmation?",
+            exact: true,
+          });
+          await simpleDialog
+            .getByRole("button", { name: "Cancel", exact: true })
+            .click();
+          await simpleDialog.waitFor({ state: "hidden" });
+          assert.ok(
+            (await get()).trainingTypes.some(
+              (record) => record.id === archiveId,
+            ),
+          );
+          await archiveIcon.click();
+          const archivedResponse = page.waitForResponse(
+            (response) =>
+              response.url().endsWith(`/${archiveId}/archive`) &&
+              response.request().method() === "POST",
+          );
+          await simpleDialog
+            .getByRole("button", { name: "Archive", exact: true })
+            .click();
+          assert.equal((await archivedResponse).status(), 200);
+          await simpleDialog.waitFor({ state: "hidden" });
+          assert.ok(
+            !(await get()).trainingTypes.some(
+              (record) => record.id === archiveId,
+            ),
+          );
+          assert.equal(
+            (
+              await pool!.query(
+                "SELECT count(*) FROM hse_matrix_training_types WHERE id=$1 AND archived_at IS NOT NULL",
+                [archiveId],
+              )
+            ).rows[0].count,
+            "1",
+          );
+          await page.keyboard.press("Escape");
           await page.route("**/api/hse/training/matrix", (route) =>
             route.fulfill({
               status: 200,

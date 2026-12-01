@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title", "011_hse_training", "012_hse_training_qr_attendance", "013_hse_training_attendance_import", "014_hse_training_import_previews", "015_hse_training_participant_types", "016_hse_ppe_stock_adjustments", "017_hse_ppe_qr_collection", "018_hse_ppe_adjustment_constraints", "020_hse_matrix_phase1", "021_hse_matrix_frequency_validation", "022_hse_training_vendor_participant"] as const;
+export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title", "011_hse_training", "012_hse_training_qr_attendance", "013_hse_training_attendance_import", "014_hse_training_import_previews", "015_hse_training_participant_types", "016_hse_ppe_stock_adjustments", "017_hse_ppe_qr_collection", "018_hse_ppe_adjustment_constraints", "020_hse_matrix_phase1", "021_hse_matrix_frequency_validation", "022_hse_training_vendor_participant", "023_hse_toolbox_photo_files"] as const;
 const migrationsDirectory = existsSync(new URL("./migrations/",import.meta.url))
   ? new URL("./migrations/",import.meta.url) : new URL("../../../../lib/db/migrations/",import.meta.url);
 
@@ -35,6 +35,7 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       WHERE a.attrelid='ppe_inspection_items'::regclass AND a.attname='evaluation_version' AND NOT a.attisdropped`);
     if (!column.rows[0]?.valid) throw new Error("Incompatible PPE evaluation version column");
     const expectedTables: Record<string, Record<string,string>> = {
+      hse_toolbox_photo_files: { photo_id: "integer", content: "bytea" },
       hse_matrix_job_categories: { id: "uuid", name: "text", version: "integer", archived_at: "timestamp with time zone" },
       hse_matrix_positions: { id: "uuid", category_id: "uuid", name: "text", version: "integer", archived_at: "timestamp with time zone" },
       hse_matrix_training_types: { id: "uuid", name: "text", frequency_value: "numeric", frequency_unit: "text", remarks: "text" },

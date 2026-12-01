@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type CSSProperties, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -7,6 +7,7 @@ import {
   Pencil,
   Archive,
   Grid3X3,
+  Minus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,74 @@ import {
   type MatrixTraining,
   type HseMatrixData,
 } from "@/lib/hse-matrix-api";
+import "./hse-matrix.css";
+
+const zoomKey = "hse-matrix-zoom";
+const defaultZoom = 100;
+const minZoom = 50;
+const maxZoom = 150;
+const zoomStep = 10;
+const trainingGroups = [
+  "External Competencies and/or Accreditation by Malaysian Authority",
+  "Induction",
+  "Industrial Hygiene",
+];
+const groupColors = [
+  "bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-100",
+  "bg-emerald-100 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100",
+  "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100",
+  "bg-violet-100 text-violet-950 dark:bg-violet-950 dark:text-violet-100",
+  "bg-rose-100 text-rose-950 dark:bg-rose-950 dark:text-rose-100",
+  "bg-teal-100 text-teal-950 dark:bg-teal-950 dark:text-teal-100",
+];
+
+function readZoom() {
+  try {
+    const zoom = Number(window.localStorage.getItem(zoomKey));
+    if (zoom >= minZoom && zoom <= maxZoom && zoom % zoomStep === 0) {
+      return zoom;
+    }
+  } catch {
+    // The controls still work if browser storage is unavailable.
+  }
+  return defaultZoom;
+}
+
+function groupTrainingTypes(trainingTypes: MatrixTraining[]) {
+  const groups = new Map<
+    string,
+    { label: string; courses: MatrixTraining[] }
+  >();
+  for (const training of trainingTypes) {
+    const label = training.category.trim();
+    const key = label.toLowerCase();
+    const group = groups.get(key);
+    if (group) {
+      group.courses.push(training);
+    } else {
+      groups.set(key, { label, courses: [training] });
+    }
+  }
+
+  // Put the named groups first and keep the remaining groups in display order.
+  return [
+    ...trainingGroups.flatMap((label, i) => {
+      const key = label.toLowerCase();
+      const group = groups.get(key);
+      groups.delete(key);
+      return group
+        ? [{ key, label, courses: group.courses, color: groupColors[i] }]
+        : [];
+    }),
+    ...Array.from(groups, ([key, group], i) => ({
+      key,
+      label: group.label || "Uncategorized",
+      courses: group.courses,
+      color: key ? groupColors[3 + (i % 3)] : "bg-muted text-foreground",
+    })),
+  ];
+}
+
 const green = "bg-[#03715A] text-white hover:bg-[#025b48]";
 const select =
   "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm";
@@ -59,8 +128,16 @@ export default function HseMatrix() {
     kind: MatrixKind;
     record: MatrixEntity;
   } | null>(null);
-  const [confirmation, setConfirmation] = useState("");
   const [notice, setNotice] = useState("");
+  const [zoom, setZoom] = useState(readZoom);
+  const changeZoom = (next: number) => {
+    setZoom(next);
+    try {
+      window.localStorage.setItem(zoomKey, String(next));
+    } catch {
+      // The current zoom is still applied.
+    }
+  };
   const refresh = () => client.invalidateQueries({ queryKey: ["hse-matrix"] });
   const toggle = useMutation({
     mutationFn: ({
@@ -82,7 +159,12 @@ export default function HseMatrix() {
   });
   const archiveMutation = useMutation({
     mutationFn: () =>
-      matrixApi.archive(archive!.kind, archive!.record, confirmation),
+      matrixApi.archive(
+        archive!.kind,
+        archive!.record,
+        // Supply the name from the selected record to preserve API safeguards.
+        archive!.record.name,
+      ),
     onSuccess: () => {
       setArchive(null);
       setNotice("Record archived");
@@ -94,6 +176,8 @@ export default function HseMatrix() {
   });
   const download = useMutation({ mutationFn: matrixApi.export });
   const data = query.data;
+  const groups = groupTrainingTypes(data?.trainingTypes ?? []);
+  const courses = groups.flatMap((group) => group.courses);
   const admin = data?.canManage ?? false;
   const required = new Set(
     data?.requirements.map((r) => `${r.positionId}:${r.trainingTypeId}`),
@@ -195,16 +279,66 @@ export default function HseMatrix() {
           </Button>
         </div>
       )}
-      <div className="flex flex-wrap gap-3 justify-between text-sm text-muted-foreground">
-        <p>
-          <span className="font-bold text-[#03715A] dark:text-[#6DC6B0]">
-            X
-          </span>{" "}
-          = Required training · Blank = No requirement assigned
-        </p>
-        <p role="status" aria-live="polite">
-          {toggle.isPending ? "Saving requirement…" : notice}
-        </p>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+        <div className="grow space-y-1">
+          <p>
+            <span className="font-bold text-[#03715A] dark:text-[#6DC6B0]">
+              X
+            </span>{" "}
+            = Required training · Blank = No requirement assigned
+          </p>
+          <p role="status" aria-live="polite">
+            {toggle.isPending ? "Saving requirement…" : notice}
+          </p>
+        </div>
+        {data && (
+          <div
+            role="group"
+            aria-label="Matrix zoom"
+            className="ml-auto flex items-center gap-2"
+          >
+            <div className="flex items-center rounded-md border bg-card text-foreground">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                aria-label="Zoom out"
+                disabled={zoom === minZoom}
+                onClick={() => changeZoom(zoom - zoomStep)}
+              >
+                <Minus aria-hidden="true" />
+              </Button>
+              <output
+                aria-label="Zoom percentage"
+                className="w-12 text-center tabular-nums"
+              >
+                {zoom}%
+              </output>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                aria-label="Zoom in"
+                disabled={zoom === maxZoom}
+                onClick={() => changeZoom(zoom + zoomStep)}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-foreground"
+              disabled={zoom === defaultZoom}
+              onClick={() => changeZoom(defaultZoom)}
+            >
+              Reset zoom
+            </Button>
+          </div>
+        )}
       </div>
       {query.isLoading ? (
         <Card className="p-8 text-center">Loading matrix…</Card>
@@ -212,58 +346,99 @@ export default function HseMatrix() {
         data && (
           <>
             <div
-              className="rounded-xl border overflow-auto max-h-[65vh] isolate"
+              className="hse-matrix-scroll rounded-xl border overflow-auto max-h-[65vh] isolate"
               data-testid="matrix-scroll"
               role="region"
               aria-label="Scrollable training requirements"
               tabIndex={0}
             >
               <table
-                className="text-sm text-left border-separate border-spacing-0 w-full table-fixed"
-                style={{ minWidth: 380 + data.trainingTypes.length * 156 }}
+                className="hse-matrix-table text-sm text-left border-separate border-spacing-0 table-fixed"
+                style={
+                  {
+                    "--matrix-zoom": zoom / 100,
+                    "--matrix-course-count": courses.length,
+                  } as CSSProperties
+                }
               >
                 <caption className="sr-only">
                   HSE training requirements. X indicates required training.
                   Frequencies apply to each training type.
                 </caption>
+                <colgroup>
+                  <col className="hse-matrix-category" />
+                  <col className="hse-matrix-position" />
+                </colgroup>
+                {groups.map((group) => (
+                  <colgroup key={group.key}>
+                    <col
+                      span={group.courses.length}
+                      className="hse-matrix-course"
+                    />
+                  </colgroup>
+                ))}
                 <thead className="sticky top-0 z-30">
                   <tr>
                     <th
                       scope="col"
-                      className="sticky left-0 z-40 w-[180px] min-w-[180px] p-4 bg-muted border-b border-r"
+                      rowSpan={courses.length ? 3 : 1}
+                      className="sticky left-0 z-40 p-3 bg-muted border-b border-r wrap-anywhere"
                     >
-                      Job Category
+                      Category
                     </th>
                     <th
                       scope="col"
-                      className="sticky left-[180px] z-40 w-[200px] min-w-[200px] p-4 bg-muted border-b border-r shadow-[2px_0_3px_-2px_rgba(0,0,0,0.3)]"
+                      rowSpan={courses.length ? 3 : 1}
+                      className="hse-matrix-position-cell sticky z-40 p-3 bg-muted border-b border-r wrap-anywhere"
                     >
                       Position
                     </th>
-                    {data.trainingTypes.map((t) => (
+                    {groups.map((group) => (
                       <th
-                        scope="col"
-                        key={t.id}
-                        className="w-[156px] min-w-[156px] p-3 bg-muted border-b border-r align-bottom text-center"
-                        title={t.remarks || undefined}
+                        scope="colgroup"
+                        key={group.key}
+                        colSpan={group.courses.length}
+                        className={`px-3 py-2 border-b border-r wrap-anywhere ${group.color}`}
                       >
-                        <div className="min-h-20 flex items-center justify-center break-words">
-                          {t.name}
-                        </div>
-                        <div className="text-xs font-normal text-muted-foreground border-t pt-2 mt-2">
-                          {matrixFrequency(t)}
-                        </div>
+                        {group.label}
                       </th>
                     ))}
                   </tr>
+                  {courses.length > 0 && (
+                    <>
+                      <tr>
+                        {courses.map((t) => (
+                          <th
+                            scope="col"
+                            key={t.id}
+                            className="h-16 p-3 bg-card border-b border-r text-center wrap-anywhere"
+                            title={t.remarks || undefined}
+                          >
+                            {t.name}
+                          </th>
+                        ))}
+                      </tr>
+                      <tr>
+                        {courses.map((t) => (
+                          <th
+                            scope="col"
+                            key={t.id}
+                            className="px-2 py-2 bg-muted border-b border-r text-center text-xs font-medium wrap-anywhere"
+                          >
+                            {matrixFrequency(t)}
+                          </th>
+                        ))}
+                      </tr>
+                    </>
+                  )}
                 </thead>
-                <tbody>
-                  {data.categories.map((c) => {
-                    const positions = data.positions.filter(
-                      (p) => p.categoryId === c.id,
-                    );
-                    return (positions.length ? positions : [null]).map(
-                      (p, i) => {
+                {data.categories.map((c) => {
+                  const positions = data.positions.filter(
+                    (p) => p.categoryId === c.id,
+                  );
+                  return (
+                    <tbody key={c.id}>
+                      {(positions.length ? positions : [null]).map((p, i) => {
                         const alternate = rowNumber++ % 2 === 1;
                         const bg = alternate ? "bg-muted" : "bg-card";
                         return (
@@ -272,14 +447,14 @@ export default function HseMatrix() {
                               <th
                                 scope="rowgroup"
                                 rowSpan={Math.max(1, positions.length)}
-                                className="sticky left-0 z-20 p-4 bg-card border-b border-r align-top break-words"
+                                className="sticky left-0 z-20 p-3 bg-card border-b border-r align-top wrap-anywhere"
                               >
                                 {c.name}
                               </th>
                             )}
                             <th
                               scope="row"
-                              className={`sticky left-[180px] z-10 p-3 border-b border-r font-medium break-words ${bg}`}
+                              className={`hse-matrix-position-cell sticky z-10 p-3 border-b border-r font-medium wrap-anywhere ${bg}`}
                             >
                               {p ? (
                                 p.name
@@ -289,7 +464,7 @@ export default function HseMatrix() {
                                 </span>
                               )}
                             </th>
-                            {data.trainingTypes.map((t) => {
+                            {courses.map((t) => {
                               const checked =
                                 !!p && required.has(`${p.id}:${t.id}`);
                               return (
@@ -323,10 +498,10 @@ export default function HseMatrix() {
                             })}
                           </tr>
                         );
-                      },
-                    );
-                  })}
-                </tbody>
+                      })}
+                    </tbody>
+                  );
+                })}
               </table>
             </div>
             {(!data.categories.length ||
@@ -436,7 +611,6 @@ export default function HseMatrix() {
                           aria-label={`Archive ${r.name}`}
                           onClick={() => {
                             setArchive({ kind: manager, record: r });
-                            setConfirmation("");
                             archiveMutation.reset();
                           }}
                         >
@@ -478,17 +652,13 @@ export default function HseMatrix() {
           <DialogHeader>
             <DialogTitle>Archive {archive?.record.name}?</DialogTitle>
             <DialogDescription>
-              Only unused entries can be archived. Clear requirements first;
-              categories must have no active positions. Type the exact name to
-              confirm.
+              {archive?.kind === "training-types"
+                ? "Are you sure you want to archive this training type?"
+                : archive?.kind === "positions"
+                  ? "Are you sure you want to archive this position?"
+                  : "Are you sure you want to archive this category?"}
             </DialogDescription>
           </DialogHeader>
-          <Label htmlFor="matrix-archive-confirm">Record name</Label>
-          <Input
-            id="matrix-archive-confirm"
-            value={confirmation}
-            onChange={(e) => setConfirmation(e.target.value)}
-          />
           {archiveMutation.error && (
             <p role="alert" className="text-sm text-destructive">
               {archiveMutation.error.message}
@@ -505,10 +675,7 @@ export default function HseMatrix() {
             </Button>
             <Button
               variant="destructive"
-              disabled={
-                archiveMutation.isPending ||
-                confirmation !== archive?.record.name
-              }
+              disabled={archiveMutation.isPending}
               onClick={() => archiveMutation.mutate()}
             >
               {archiveMutation.isPending ? "Archiving…" : "Archive"}

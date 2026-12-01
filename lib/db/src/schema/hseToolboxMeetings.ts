@@ -8,6 +8,7 @@ import {
   jsonb,
   timestamp,
   unique,
+  customType,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -202,3 +203,11 @@ export const hseToolboxPhotosTable = pgTable("hse_toolbox_photos", {
 });
 
 export type HseToolboxPhoto = typeof hseToolboxPhotosTable.$inferSelect;
+
+// Keep binary content out of meeting list responses and existing photo metadata.
+const photoBinary = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+export const hseToolboxPhotoFilesTable = pgTable("hse_toolbox_photo_files", {
+  photoId: integer("photo_id").primaryKey()
+    .references(() => hseToolboxPhotosTable.id, { onDelete: "cascade" }),
+  content: photoBinary("content").notNull(),
+});

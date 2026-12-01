@@ -1,0 +1,37 @@
+.hse-matrix-scroll {
+  container-type: inline-size;
+}
+
+.hse-matrix-table {
+  /* Leave part of the scrollport visible for courses on small screens, even at 150%. */
+  --matrix-category-width: min(180px, calc(28cqw / var(--matrix-zoom)));
+  --matrix-position-width: min(200px, calc(30cqw / var(--matrix-zoom)));
+  --matrix-course-width: 156px;
+
+  zoom: var(--matrix-zoom);
+  width: calc(
+    var(--matrix-category-width) + var(--matrix-position-width) +
+      var(--matrix-course-count) * var(--matrix-course-width)
+  );
+}
+
+.hse-matrix-category {
+  width: var(--matrix-category-width);
+}
+
+.hse-matrix-position {
+  width: var(--matrix-position-width);
+}
+
+.hse-matrix-course {
+  width: var(--matrix-course-width);
+}
+
+.hse-matrix-table th.sticky {
+  padding-inline: clamp(2px, calc(1.1cqw / var(--matrix-zoom)), 12px);
+}
+
+.hse-matrix-position-cell {
+  left: var(--matrix-category-width);
+  box-shadow: 2px 0 3px -2px rgb(0 0 0 / 30%);
+}

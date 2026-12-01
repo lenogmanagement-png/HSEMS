@@ -1,5 +1,5 @@
+import { ToolboxPhoto } from "./toolbox-photo";
 import {
-  toolboxPhotoUrl,
   toolboxRefNo,
   fullLocation,
   DEFAULT_TOOLBOX_TITLE,
@@ -283,10 +283,9 @@ export function ToolboxMeetingDocument({
             }}
           >
             {photos.map((p) => (
-              <img
+              <ToolboxPhoto
                 key={p.id}
-                src={toolboxPhotoUrl(p.id)}
-                alt={p.originalName}
+                photo={p}
                 style={{
                   width: "100%",
                   height: 150,

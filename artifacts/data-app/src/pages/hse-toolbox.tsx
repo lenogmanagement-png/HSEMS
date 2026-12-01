@@ -42,7 +42,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/components/auth-provider";
 import { HseImportDialog } from "@/components/hse-import-dialog";
 import { TOOLBOX_IMPORT_COLUMNS, canImportHse } from "@/lib/hse-import-columns";
-import { printArea } from "@/lib/print-utils";
+import { ToolboxPhoto } from "@/components/toolbox-photo";
+import { printArea, whenPrintAssetsReady } from "@/lib/print-utils";
 import { RefNoEditor } from "@/components/ref-no-editor";
 import { ToolboxMeetingDocument } from "@/components/toolbox-meeting-document";
 import {
@@ -53,7 +54,6 @@ import {
   deleteToolboxAttendee,
   uploadToolboxPhotos,
   deleteToolboxPhoto,
-  toolboxPhotoUrl,
   attendanceUrl,
   toolboxRefNo,
   updateToolboxRefNo,
@@ -496,6 +496,7 @@ function MeetingDetail({
   const removePhoto = useMutation({
     mutationFn: deleteToolboxPhoto,
     onSuccess: invalidate,
+    onError: (e: unknown) => toast({ title: "Could not remove photograph", description: e instanceof Error ? e.message : String(e), variant: "destructive" }),
   });
 
   // Mirrors MAX_PHOTOS_PER_MEETING on the server, which is what enforces it —
@@ -727,9 +728,8 @@ function MeetingDetail({
             <div className="grid grid-cols-4 gap-2">
               {meeting.photos.map((p) => (
                 <div key={p.id} className="relative group">
-                  <img
-                    src={toolboxPhotoUrl(p.id)}
-                    alt={p.originalName}
+                  <ToolboxPhoto
+                    photo={p}
                     className="w-full h-20 object-cover rounded-md border"
                   />
                   <button
@@ -746,7 +746,7 @@ function MeetingDetail({
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/gif,image/webp"
             multiple
             className="hidden"
             onChange={(e) => {
@@ -781,7 +781,10 @@ function MeetingDetail({
           <Button
             variant="outline"
             className="gap-1.5"
-            onClick={() => setTimeout(() => printArea("toolbox-meeting"), 50)}
+            onClick={async () => {
+              await whenPrintAssetsReady(".toolbox-meeting-print-area");
+              printArea("toolbox-meeting");
+            }}
           >
             <Printer className="w-4 h-4" /> Generate Report
           </Button>
