@@ -38,3 +38,4 @@ export * from "./hsePpeQr";
 export * from "./hseTrainingMatrix";
 
 export * from "./hseMatrixPhase1";
+export * from "./hsePimsReminders";

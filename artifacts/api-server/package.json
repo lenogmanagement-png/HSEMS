@@ -14,7 +14,7 @@
     "test:sso": "tsx --test src/lib/sso-auth.test.ts",
     "test:site-project-title": "tsx --test src/lib/site-project-title.test.ts",
     "test:incidents": "tsx --test src/lib/incident-deletion.test.ts src/lib/incident-deletion-client.test.ts src/lib/incident-deletion.browser.test.ts src/lib/incident-deletion.e2e.test.ts",
-    "test:manpower-certificates": "tsx --test src/lib/manpower-certificates.test.ts",
+    "test:manpower-certificates": "tsx --test src/lib/manpower-certificates.test.ts src/lib/manpower-validity.test.ts",
     "test:manpower-certificates:browser": "tsx --test src/lib/manpower-certificates.browser.test.ts",
     "toolbox:photos:recover": "tsx src/scripts/recover-toolbox-photos.ts",
     "test:toolbox:photos": "tsx --test src/lib/toolbox-photos.test.ts src/lib/toolbox-photos.browser.test.ts",

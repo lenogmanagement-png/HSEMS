@@ -28,11 +28,14 @@ for (const module of ["manpower", "manpower-database"] as const) test(`${module}
       const pathname = new URL(req.url()).pathname;
       const json = (body: unknown) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
       if (pathname === "/api/auth/me") return json({ user: { id: 999, firstName: "Synthetic", lastName: "Tester", role: "super_admin", status: "approved", companyType: "lenog", department: "Operation", moduleAccess: ["hse"], moduleViewOnly: [] } });
+      if (pathname === "/api/hse/manpower/pims-reminders") return json({ configured: false, enabled: false, recipients: [] });
+      if (pathname === "/api/hse/manpower/pims-reminders/history") return json({ entries: [], hasMore: false });
       if (pathname === apiPath && req.method() === "GET") return json(records);
       if ((pathname === apiPath || pathname.startsWith(apiPath + "/")) && ["POST", "PATCH"].includes(req.method())) {
         const body = req.postDataJSON();
         writes.push({ method: req.method(), body });
         const saved = { ...fixture, ...body, id: req.method() === "POST" ? 9100 + writes.length : 9001 };
+        if (Object.hasOwn(body, "pimsExpiryDate")) saved.pimsValidity = body.pimsExpiryDate;
         records = req.method() === "POST" ? [...records, saved] : records.map(row => row.id === 9001 ? saved : row);
         return json(saved);
       }
@@ -72,18 +75,36 @@ for (const module of ["manpower", "manpower-database"] as const) test(`${module}
     }
     await page.getByRole("tab", { name: "Manpower Register", exact: true }).click();
     const row = page.getByRole("row").filter({ hasText: "Synthetic historical worker" });
-    assert.equal(await row.getByText("Not Provided", { exact: true }).count(), 3);
-    assert.equal(await row.getByText("Missing", { exact: true }).count(), 5, "PIMS input handling is unchanged");
+    assert.equal(await row.getByText("Not Provided", { exact: true }).count(), module === "manpower" ? 4 : 3);
+    assert.equal(await row.getByText("Missing", { exact: true }).count(), module === "manpower" ? 4 : 5);
     assert.ok((await row.getByText("2020-01-01", { exact: true }).getAttribute("class"))?.includes("text-destructive"));
     assert.ok(!(await row.getByText("2099-01-01", { exact: true }).getAttribute("class"))?.includes("text-destructive"));
-    for (const cell of await row.getByText("Not Provided", { exact: true }).all()) {
+    for (const cell of (await row.getByText("Not Provided", { exact: true }).all()).slice(-3)) {
       assert.ok(!(await cell.getAttribute("class"))?.includes("text-destructive"));
       assert.equal(await cell.locator("..").evaluate(node => (node as unknown as { style: { background: string } }).style.background), "");
+    }
+    if (module === "manpower") {
+      await page.getByRole("button", { name: "PIMS reminders", exact: true }).click();
+      const reminders = page.getByRole("dialog");
+      await reminders.getByText("Not Configured", { exact: true }).waitFor();
+      await reminders.getByText("No pending reminders.", { exact: true }).waitFor();
+      await reminders.getByRole("button", { name: "Close", exact: true }).click();
+    } else {
+      assert.equal(await page.getByRole("button", { name: "PIMS reminders", exact: true }).count(), 0);
     }
     await row.getByTitle("Edit", { exact: true }).click();
     const edit = page.getByRole("dialog");
     assert.equal(await edit.locator("#workLeaderValidity").inputValue(), "2020-01-01");
     await edit.locator("#receivingAuthorityValidity").fill("2099-06-01");
+    const pims = edit.getByLabel("PIMS Expiry Date", { exact: true });
+    if (module === "manpower") {
+      await pims.fill("31/02/2099");
+      await edit.getByRole("button", { name: "Save changes", exact: true }).click();
+      await edit.getByText("Enter a valid date in DD/MM/YYYY format.", { exact: true }).waitFor();
+      await pims.fill("31/08/2099");
+    } else {
+      assert.equal(await pims.count(), 0);
+    }
     const patched = page.waitForRequest(req => req.method() === "PATCH" && req.url().endsWith(`${apiPath}/9001`));
     await edit.getByRole("button", { name: "Save changes", exact: true }).click();
     await patched;
@@ -91,11 +112,20 @@ for (const module of ["manpower", "manpower-database"] as const) test(`${module}
     assert.equal(writes.at(-1)!.body.workLeaderValidity, "2020-01-01");
     assert.equal(writes.at(-1)!.body.wahValidity, "2099-01-01");
     assert.equal(writes.at(-1)!.body.receivingAuthorityValidity, "2099-06-01");
+    if (module === "manpower") {
+      assert.equal(writes.at(-1)!.body.pimsExpiryDate, "2099-08-31");
+      await row.getByText("31/08/2099", { exact: true }).waitFor();
+    }
     // Clearing a saved date is allowed, including under All.
     await row.getByTitle("Edit", { exact: true }).click();
     await edit.getByRole("combobox").last().click();
     await page.getByRole("option", { name: "All", exact: true }).click();
     await edit.locator("#receivingAuthorityValidity").fill("");
+    if (module === "manpower") {
+      assert.equal(await pims.inputValue(), "31/08/2099");
+      await edit.getByLabel("Pick PIMS expiry date").fill("2099-09-30");
+      assert.equal(await pims.inputValue(), "30/09/2099");
+    }
     const cleared = page.waitForRequest(req => req.method() === "PATCH" && req.url().endsWith(`${apiPath}/9001`));
     await edit.getByRole("button", { name: "Save changes", exact: true }).click();
     await cleared;
@@ -103,6 +133,10 @@ for (const module of ["manpower", "manpower-database"] as const) test(`${module}
     assert.equal(writes.at(-1)!.body.receivingAuthorityValidity, null);
     assert.equal(writes.at(-1)!.body.workLeaderValidity, "2020-01-01");
     assert.equal(writes.at(-1)!.body.wahValidity, "2099-01-01");
+    if (module === "manpower") {
+      assert.equal(writes.at(-1)!.body.pimsExpiryDate, "2099-09-30");
+      await row.getByText("30/09/2099", { exact: true }).waitFor();
+    }
     await page.getByRole("tab", { name: "Dashboard", exact: true }).click();
     // Only the historical expired certificate is due; blanks never enter the alert list.
     const due = page.getByRole("table").filter({ has: page.getByRole("cell", { name: /^expires$/i }) });
@@ -118,6 +152,25 @@ for (const module of ["manpower", "manpower-database"] as const) test(`${module}
     const values = await wah.getByRole("cell").allTextContents();
     assert.deepEqual(values, ["WAH", "10", "2", "0", "0", "8"], "blank WAH dates are Not Provided; supplied valid dates count even under Plant Entry");
     assert.equal(writes.length, 11);
+    if (module === "manpower") {
+      const expiry = "2027-05-31";
+      records = records.map(record => record.id === fixture.id
+        ? { ...record, ogspValidity: expiry, cidbValidity: expiry } : record);
+      await page.clock.setFixedTime(new Date("2027-02-27T15:59:59Z"));
+      await page.reload();
+      await page.getByRole("tab", { name: "Manpower Register", exact: true }).click();
+      const certificates = row.getByText(expiry, { exact: true });
+      const ogsp = certificates.first();
+      const cidb = certificates.last();
+      await ogsp.waitFor();
+      const before = await cidb.getAttribute("class");
+      assert.equal(await ogsp.getAttribute("title"), "Valid");
+      await page.clock.setFixedTime(new Date("2027-02-27T16:00:00Z"));
+      await page.evaluate("window.dispatchEvent(new Event('focus'))");
+      await ogsp.and(page.getByTitle("Expiring soon", { exact: true })).waitFor();
+      assert.match(await ogsp.getAttribute("class") ?? "", /text-orange/);
+      assert.equal(await cidb.getAttribute("class"), before);
+    }
   } finally {
     await browser.close();
   }

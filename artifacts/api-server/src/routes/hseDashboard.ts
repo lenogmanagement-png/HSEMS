@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
+import { effectivePimsExpiry, malaysiaToday } from "../lib/pims-validity";
 import { requireOperationOrSuperAdmin } from "../middlewares/auth";
 import { buildIncidentRiskScorer } from "../lib/incidentRisk";
 
@@ -684,44 +685,20 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
   );
 
   // ── Plant entry validity ─────────────────────────────────────────────
-  /**
-   * PIMS validity is the earliest of the five base certificates and is never
-   * stored — mirrored here from `withPimsValidity` in routes/hseManpower.ts.
-   * A person missing any of the five has no PIMS validity at all, which is a
-   * different state from "expired" and is counted separately.
-   *
-   * These are the same figures the Manpower Plant Entry Monitoring module
-   * shows on its own tiles, so the two have to be counted the same way or the
-   * dashboard contradicts the register it summarises:
-   *
-   *  - Archived people are excluded. The module's list route treats the
-   *    roster as the *active* roster (`archived_at IS NULL`); counting the
-   *    archived rows here made every tile read higher than the register.
-   *  - "Expiring soon" is 30 days, matching `EXPIRING_SOON_DAYS` in
-   *    data-app's `lib/hse-api.ts`, which is what `rosterStatus` on the
-   *    module page applies. This query used 60, so it moved people out of
-   *    Valid and into Expiring that the module still called Valid.
-   */
+  // Match the register’s effective PIMS date and 30-day readiness window.
   const [entryTotals] = rowsOf(
     await db.execute(sql`
       WITH v AS (
-        SELECT h.id,
-               CASE WHEN h.ogsp_validity IS NULL OR h.cidb_validity IS NULL
-                      OR h.medical_validity IS NULL OR h.e_vetting_validity IS NULL
-                      OR h.safety_briefing_validity IS NULL
-                    THEN NULL
-                    ELSE LEAST(h.ogsp_validity, h.cidb_validity, h.medical_validity,
-                               h.e_vetting_validity, h.safety_briefing_validity)
-               END AS pims
-        FROM hse_manpower h
-        WHERE h.archived_at IS NULL
+        SELECT ${effectivePimsExpiry} AS pims, ${malaysiaToday} AS today
+        FROM hse_manpower
+        WHERE archived_at IS NULL
       )
       SELECT count(*)::int                                                        AS total,
              count(*) FILTER (WHERE pims IS NULL)::int                            AS incomplete,
-             count(*) FILTER (WHERE pims < CURRENT_DATE)::int                     AS expired,
-             count(*) FILTER (WHERE pims >= CURRENT_DATE
-                                AND pims <= CURRENT_DATE + 30)::int               AS expiring,
-             count(*) FILTER (WHERE pims > CURRENT_DATE + 30)::int                AS valid
+             count(*) FILTER (WHERE pims < today)::int                            AS expired,
+             count(*) FILTER (WHERE pims >= today
+                                AND pims <= today + 30)::int                      AS expiring,
+             count(*) FILTER (WHERE pims > today + 30)::int                       AS valid
       FROM v
     `),
   );

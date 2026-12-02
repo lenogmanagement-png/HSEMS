@@ -22,6 +22,7 @@ test("startup migrations preserve existing rows, repeat concurrently, and sessio
     await pool.query("INSERT INTO users VALUES(1,'Admin','Account','approved'),(2,'Actual','Approver','approved'),(3,'Actual','Approver','approved')");
     await pool.query("CREATE TABLE sso_identities(user_id integer PRIMARY KEY REFERENCES users(id))");
     await pool.query("INSERT INTO sso_identities VALUES(1),(2)");
+    await pool.query("CREATE TABLE hse_manpower(id integer PRIMARY KEY)");
     await pool.query("CREATE TABLE inspection_schedule(id integer PRIMARY KEY)");
     await pool.query("CREATE TABLE incident_register(id integer PRIMARY KEY)");
     await pool.query("CREATE TABLE ppe_inspection_items(id integer PRIMARY KEY,compliance text)");

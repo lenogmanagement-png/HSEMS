@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -37,6 +38,18 @@ test("both manpower APIs: optional certificate registration, NULL persistence, e
       created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
       INSERT INTO ${table}(name,nric,phone,position,specification,work_leader_validity,wah_validity)
       VALUES ('Synthetic historical worker','TEST-ONLY-HISTORY','TEST-ONLY','Test role','all','2025-01-01','2099-01-01');`);
+    if (module === "manpower") {
+      const migration = readFileSync(new URL("../../../../lib/db/migrations/024_hse_pims_reminders.sql", import.meta.url), "utf8");
+      assert.equal(
+        createHash("sha256").update(migration).digest("hex"),
+        "51ffba2bed897f272310496e1cd95f017ac366a1caf8b0408ef02aaa32bf2efe",
+        "applied migration 024 must remain byte-for-byte unchanged",
+      );
+      const index = readFileSync(new URL("../../../../lib/db/migrations/025_hse_pims_reminder_history_index.sql", import.meta.url), "utf8");
+      await pool.query(migration);
+      await pool.query(index);
+      await pool.query(index);
+    }
     const snapshot = async () => (await pool!.query(`SELECT to_jsonb(m) AS record FROM ${table} m WHERE id=1`)).rows;
     const before = await snapshot();
     const { default: router } = module === "manpower"
@@ -46,7 +59,8 @@ test("both manpower APIs: optional certificate registration, NULL persistence, e
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => {
-      req.user = { id: 1, role: "super_admin", status: "approved" } as typeof req.user;
+      const role = req.get("x-test-role") ?? "super_admin";
+      req.user = { id: 1, role, status: "approved", companyType: "lenog", department: "Operation" } as typeof req.user;
       next();
     });
     app.use("/api", router);
@@ -116,6 +130,91 @@ test("both manpower APIs: optional certificate registration, NULL persistence, e
         assert.equal((await send("POST", invalid)).status, 400);
       }
     });
+    if (module === "manpower") {
+      await t.test("admin-only PIMS overrides persist through certificate and unrelated edits", async () => {
+        const inputs = { ogspValidity: "2099-05-01", cidbValidity: "2099-04-01", medicalValidity: "2099-03-01", eVettingValidity: "2099-02-01", safetyBriefingValidity: "2099-01-01" };
+        const created = await (await send("POST", { ...person, ...inputs, pimsExpiryDate: "2099-06-01" })).json() as { id: number; pimsExpiryDate: string | null; pimsValidity: string | null };
+        const suffix = `/${created.id}`;
+        assert.equal(created.pimsValidity, "2099-01-01");
+        assert.equal(created.pimsExpiryDate, null);
+        assert.equal((await send("PATCH", { pimsExpiryDate: "2026-02-29" }, suffix)).status, 400);
+        const staffWrite = await fetch(base + suffix, {
+          method: "PATCH", headers: { "content-type": "application/json", "x-test-role": "user" },
+          body: JSON.stringify({ pimsExpiryDate: "2099-06-01" }),
+        });
+        assert.equal(staffWrite.status, 403);
+        const adminWrite = await fetch(base + suffix, {
+          method: "PATCH", headers: { "content-type": "application/json", "x-test-role": "hse_super_admin" },
+          body: JSON.stringify({ pimsExpiryDate: "2099-06-01" }),
+        });
+        assert.equal(adminWrite.status, 200);
+        assert.equal((await adminWrite.json() as { pimsValidity: string }).pimsValidity, "2099-06-01");
+        const [certUpdate, nameUpdate] = await Promise.all([
+          send("PATCH", { ogspValidity: "2090-03-01" }, suffix),
+          send("PATCH", { position: "Updated position" }, suffix),
+        ]);
+        assert.equal(certUpdate.status, 200);
+        assert.equal(nameUpdate.status, 200);
+        const record = await (await fetch(base + suffix)).json() as Record<string, unknown>;
+        assert.equal(record.pimsValidity, "2099-06-01");
+        assert.equal(record.pimsExpiryDate, "2099-06-01");
+        assert.equal(record.ogspValidity, "2090-03-01");
+        assert.equal(record.position, "Updated position");
+        const reverted = await send("PATCH", { pimsExpiryDate: null }, suffix);
+        assert.equal((await reverted.json() as { pimsValidity: string }).pimsValidity, "2090-03-01");
+      });
+      await t.test("reminder preferences, eligibility, deduplication and history survive renewal", async () => {
+        const route = "/pims-reminders";
+        const denied = await fetch(base + route, { headers: { "x-test-role": "user" } });
+        assert.equal(denied.status, 403);
+        const settings = await (await fetch(base + route)).json() as { enabled: boolean; recipients: unknown[] };
+        assert.equal(settings.enabled, false);
+        assert.deepEqual(settings.recipients, []);
+        assert.deepEqual(Object.keys(settings).sort(), ["configured", "enabled", "recipients"]);
+        const recipient = { name: "Synthetic recipient", phone: "+60 12-345 6789", wantsWhatsApp: true, optedIn: false };
+        assert.equal((await send("POST", { ...recipient, phone: "0123456789" }, route + "/recipients")).status, 400);
+        const registered = await send("POST", recipient, route + "/recipients");
+        assert.equal(registered.status, 201, await registered.clone().text());
+        const row = await registered.json() as { id: number; name: string; phone: string };
+        assert.equal(row.phone, "+60123456789");
+        assert.equal((await send("POST", { ...recipient, phone: row.phone }, route + "/recipients")).status, 409);
+        const longerNumber = await send("POST", { ...recipient, phone: "+60 11 2345 6789" }, route + "/recipients");
+        assert.equal(longerNumber.status, 201);
+        assert.equal((await longerNumber.json() as { phone: string }).phone, "+601123456789");
+        const manage = route + `/recipients/${row.id}`;
+        const { expiry, renewed } = (await pool!.query(`SELECT
+          ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date + 30)::text AS expiry,
+          ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kuala_Lumpur')::date + 150)::text AS renewed`)).rows[0];
+        const worker = await (await send("POST", { ...person, name: "Synthetic reminder employee" })).json() as { id: number; name: string };
+        const suffix = `/${worker.id}`;
+        assert.equal((await send("PATCH", { pimsExpiryDate: expiry }, suffix)).status, 200);
+        const history = async (status = "pending") => {
+          const response = await fetch(base + route + `/history?status=${status}`);
+          assert.equal(response.status, 200, await response.clone().text());
+          return (await response.json() as { entries: { remainingDays: number; expiryDate: string }[] }).entries;
+        };
+        assert.equal((await send("PUT", { enabled: true }, route + "/settings")).status, 204);
+        assert.deepEqual(await history(), []);
+        assert.equal((await send("PUT", { ...recipient, optedIn: true }, manage)).status, 200);
+        const planned = await history();
+        assert.deepEqual(planned.map(entry => entry.remainingDays), [30, 14, 7, 0]);
+        assert.equal(planned[0].expiryDate, expiry);
+        for (const [status, milestone] of [["successful", 30], ["failed", 14]] as const) {
+          const insert = () => pool!.query(`INSERT INTO hse_pims_reminder_history
+            (manpower_id, employee_name, expiry_date, recipient_id, recipient_name, recipient_phone, milestone, status)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+            [worker.id, worker.name, expiry, row.id, row.name, row.phone, milestone, status]);
+          await insert();
+          await assert.rejects(insert, { code: "23505" });
+        }
+        assert.deepEqual((await history()).map(entry => entry.remainingDays), [7, 0]);
+        assert.equal((await send("PATCH", { pimsExpiryDate: renewed }, suffix)).status, 200);
+        assert.deepEqual(await history(), []);
+        assert.equal((await history("successful"))[0].expiryDate, expiry);
+        assert.equal((await history("failed"))[0].remainingDays, 14);
+        assert.equal((await send("PUT", { enabled: false }, route + "/settings")).status, 204);
+      });
+    }
     assert.deepEqual(await snapshot(), before, "synthetic historical record retained byte-for-byte");
     await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
     server = undefined;

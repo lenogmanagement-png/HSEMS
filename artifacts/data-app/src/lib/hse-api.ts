@@ -21,13 +21,14 @@ export interface HseManpower {
   wahValidity: string | null;
   shocValidity: string | null;
 
-  pimsValidity: string | null; // derived server-side, earliest of the five PIMS fields
+  pimsValidity: string | null; // effective expiry, including any manual override
+  pimsExpiryDate?: string | null; // manual override in Plant Entry Monitoring
   archivedAt: string | null;   // set = off the active roster, reversibly
   createdAt: string;
   updatedAt: string;
 }
 
-export type InsertHseManpower = Omit<HseManpower, "id" | "pimsValidity" | "archivedAt" | "createdAt" | "updatedAt">;
+export type InsertHseManpower = Omit<HseManpower, "id" | "pimsValidity" | "pimsExpiryDate" | "archivedAt" | "createdAt" | "updatedAt">;
 
 class HseApiError extends Error {
   status: number;
@@ -71,12 +72,54 @@ export function createHseManpower(input: InsertHseManpower) {
   return request<HseManpower>("/api/hse/manpower", { method: "POST", body: JSON.stringify(input) });
 }
 
-export function updateHseManpower(id: number, input: Partial<InsertHseManpower>) {
+export function updateHseManpower(id: number, input: Partial<InsertHseManpower> & Pick<HseManpower, "pimsExpiryDate">) {
   return request<HseManpower>(`/api/hse/manpower/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
 export function deleteHseManpower(id: number) {
   return request<void>(`/api/hse/manpower/${id}`, { method: "DELETE" });
+}
+
+export interface PimsRecipient {
+  id: number;
+  name: string;
+  phone: string;
+  wantsWhatsApp: boolean;
+  optedIn: boolean;
+}
+
+export interface PimsReminderEntry {
+  employeeName: string;
+  expiryDate: string;
+  recipientName: string;
+  remainingDays: number;
+  scheduledDate: string;
+  updatedAt?: string;
+}
+
+export type PimsHistoryStatus = "pending" | "successful" | "failed";
+
+const reminderPath = "/api/hse/manpower/pims-reminders";
+
+export function getPimsReminders() {
+  return request<{ enabled: boolean; configured: boolean; recipients: PimsRecipient[] }>(reminderPath);
+}
+
+export function setPimsReminderPreference(enabled: boolean) {
+  return request<void>(`${reminderPath}/settings`, { method: "PUT", body: JSON.stringify({ enabled }) });
+}
+
+export function savePimsRecipient(recipient: Omit<PimsRecipient, "id">, id?: number) {
+  return request<PimsRecipient>(`${reminderPath}/recipients${id ? `/${id}` : ""}`, {
+    method: id ? "PUT" : "POST",
+    body: JSON.stringify(recipient),
+  });
+}
+
+export function getPimsReminderHistory(status: PimsHistoryStatus, page: number) {
+  return request<{ entries: PimsReminderEntry[]; hasMore: boolean }>(
+    `${reminderPath}/history?status=${status}&page=${page}`,
+  );
 }
 
 export { HseApiError };

@@ -1,9 +1,11 @@
-import { useState, useMemo, type ReactNode } from "react";
+import { useState, useMemo, useEffect, type ReactNode } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Archive, ArchiveRestore, ShieldAlert, Users, UserCheck, Timer, AlertTriangle, FileText, Upload, Search, X, LayoutDashboard, Table2, CalendarClock, Trash2, ChevronDown, ChevronUp } from "lucide-react";
+import { displayDate, getOgspExpiryStatus, getPimsExpiryStatus, malaysiaDateISO, parsePimsDate } from "@/lib/manpower-validity";
+import { PimsRemindersDialog } from "@/components/pims-reminders-dialog";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-provider";
 import { HseImportDialog } from "@/components/hse-import-dialog";
@@ -38,7 +40,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
-import { STATUS_COLORS, useIsDark, tooltipStyle } from "@/lib/chart-palette";
+import { ACCENTS, STATUS_COLORS, useIsDark, tooltipStyle } from "@/lib/chart-palette";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
@@ -51,6 +53,7 @@ import {
   deleteHseManpower,
   getExpiryStatus,
   SPECIFICATION_LABEL,
+  EXPIRY_STATUS_LABEL,
   type HseManpower,
   type HseSpecification,
   type ExpiryStatus,
@@ -72,6 +75,7 @@ export interface ManpowerModuleConfig {
   queryKey: string;
   /** Import template file name. */
   importFileName: string;
+  plantEntryRegister?: boolean;
   api: {
     list: (archived: boolean) => Promise<HseManpower[]>;
     create: (input: unknown) => Promise<HseManpower>;
@@ -85,6 +89,7 @@ export interface ManpowerModuleConfig {
 const ENTRY_MONITORING_CONFIG: ManpowerModuleConfig = {
   title: "Manpower Plant Entry Monitoring",
   queryKey: "hse-manpower",
+  plantEntryRegister: true,
   importFileName: "HSE_Manpower_Import_Template",
   api: {
     list: listHseManpower,
@@ -108,6 +113,9 @@ const formSchema = z
     contractAttachedTo: z.string().optional().nullable(),
     position: z.string().min(1, "Required"),
     specification: z.enum(["plant_entry", "wah", "confined_space", "all"]),
+    pimsExpiryInput: z.string().trim().refine(
+      value => !value || parsePimsDate(value) !== null, "Enter a valid date in DD/MM/YYYY format.",
+    ).optional(),
     ogspValidity: z.string().optional().nullable(),
     cidbValidity: z.string().optional().nullable(),
     medicalValidity: z.string().optional().nullable(),
@@ -134,11 +142,11 @@ const EMPTY_FORM: FormValues = {
  * whether it still counts, and "no PIMS validity at all" is a third state that
  * must not read as valid.
  */
-function ValidityCell({ date }: { date: string | null }) {
-  const status: ExpiryStatus = getExpiryStatus(date);
+function ValidityCell({ date, today }: { date: string | null; today?: string }) {
+  const status = today ? getPimsExpiryStatus(date, today) : getExpiryStatus(date);
   return (
     <div className="flex flex-col gap-1 items-center">
-      <span className="text-[11px] tabular-nums">{date ?? "—"}</span>
+      <span className="text-[11px] tabular-nums">{date && today ? displayDate(date) : date ?? "—"}</span>
       <StatusBadge
         status={
           date == null
@@ -189,7 +197,7 @@ function useStatusStackColors(): Record<RosterStatus, string> {
  * fighting it — and always alongside the date or word that says the same
  * thing, never colour on its own.
  */
-type CellState = RosterStatus | "missing" | "not_required";
+type CellState = RosterStatus | "missing" | "not_required" | "ogsp_warning";
 
 function useStatusTints() {
   const dark = useIsDark();
@@ -202,6 +210,8 @@ function useStatusTints() {
         case "expired":
         case "missing":
           return `${pick("critical")}${cellAlpha}`;
+        case "ogsp_warning":
+          return `${ACCENTS.orange[dark ? "dark" : "light"]}${cellAlpha}`;
         case "expiring_soon":
           return `${pick("warning")}${cellAlpha}`;
         case "valid":
@@ -237,9 +247,9 @@ const emptyTally = (): Record<RosterStatus, number> =>
  * disagree with the rows it shows. No PIMS validity at all counts as
  * incomplete, same as a date the expiry check can't classify.
  */
-function rosterStatus(r: HseManpower): RosterStatus {
+function rosterStatus(r: HseManpower, today?: string): RosterStatus {
   if (r.pimsValidity == null) return "incomplete";
-  const s = getExpiryStatus(r.pimsValidity);
+  const s = today ? getPimsExpiryStatus(r.pimsValidity, today) : getExpiryStatus(r.pimsValidity);
   return s === "not_applicable" ? "incomplete" : s;
 }
 
@@ -271,20 +281,27 @@ const CERT_COLUMNS: { key: CertKey; label: string; independent?: boolean }[] = [
  * badge. Blank independent certificates stay neutral; missing PIMS inputs
  * retain their existing warning.
  */
-function CertCell({ date, applicable, optional = false }: { date: string | null; applicable: boolean; optional?: boolean }) {
+function CertCell({ date, applicable, optional = false, ogspStatus }: {
+  date: string | null;
+  applicable: boolean;
+  optional?: boolean;
+  ogspStatus?: ExpiryStatus;
+}) {
+  if (ogspStatus === "not_applicable") return <span className="text-[10px] text-muted-foreground">Not Provided</span>;
   if (!date && optional) return <span className="text-[10px] text-muted-foreground">Not Provided</span>;
   if (!date) {
     return applicable
       ? <span className="text-[10px] text-destructive">Missing</span>
       : <span className="text-[10px] text-muted-foreground/40">—</span>;
   }
-  const status = getExpiryStatus(date);
+  const status = ogspStatus ?? getExpiryStatus(date);
   return (
     <span
+      title={ogspStatus ? EXPIRY_STATUS_LABEL[ogspStatus] : undefined}
       className={cn(
         "text-[10px] tabular-nums whitespace-nowrap",
         status === "expired" && "text-destructive font-medium",
-        status === "expiring_soon" && "text-amber-600 font-medium",
+        status === "expiring_soon" && (ogspStatus ? "text-orange-700 dark:text-orange-300 font-medium" : "text-amber-600 font-medium"),
       )}
     >
       {date}
@@ -606,7 +623,7 @@ function BreakdownPanel({
  * It reads the same filtered set the register does, so switching tabs never
  * changes which people are being described.
  */
-function ManpowerDashboard({ records }: { records: HseManpower[] }) {
+function ManpowerDashboard({ records, today }: { records: HseManpower[]; today?: string }) {
   const colors = useStatusStackColors();
   const contractLabels = useContractLabels();
 
@@ -627,7 +644,7 @@ function ManpowerDashboard({ records }: { records: HseManpower[] }) {
       // the label is derived from one stored value.
       const key = contractLabels.label(r.contractAttachedTo) || "Unassigned";
       if (!map.has(key)) map.set(key, emptyTally());
-      map.get(key)![rosterStatus(r)]++;
+      map.get(key)![rosterStatus(r, today)]++;
     }
     return Array.from(map, ([label, t]) => ({ label, ...t, total: t.valid + t.expiring_soon + t.expired + t.incomplete }))
       .sort((a, b) => b.total - a.total);
@@ -651,7 +668,7 @@ function ManpowerDashboard({ records }: { records: HseManpower[] }) {
 
   /** The whole roster in one tally — the same reading, not split by contract. */
   const overall = records.reduce((acc, r) => {
-    acc[rosterStatus(r)]++;
+    acc[rosterStatus(r, today)]++;
     return acc;
   }, emptyTally());
 
@@ -812,6 +829,20 @@ export default function HseManpowerPage({
   const [statusFilter, setStatusFilter] = useState<RosterStatus | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [tab, setTab] = useState("dashboard");
+  const [malaysiaDay, setMalaysiaDay] = useState(malaysiaDateISO);
+  useEffect(() => {
+    if (!config.plantEntryRegister) return;
+    const refresh = () => setMalaysiaDay(malaysiaDateISO());
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [config.plantEntryRegister]);
+  const today = config.plantEntryRegister ? malaysiaDay : undefined;
+  const canManagePims = config.plantEntryRegister && !!user && user.id > 0 &&
+    user.status === "approved" && canImportHse(user.role);
   // Mirrors requireHseSuperAdmin on DELETE /hse/manpower/:id — the same two
   // roles that may import, and that canDeleteHseRecord names on the server.
   const canDeleteManpower = canImportHse(user?.role);
@@ -836,8 +867,17 @@ export default function HseManpowerPage({
   });
 
   const updateMutation = useMutation({
-    mutationFn: (values: FormValues) => config.api.update(editing!.id, values),
-    onSuccess: () => { invalidate(); setDialogOpen(false); toast({ title: "Record updated" }); },
+    mutationFn: ({ id, archived, values }: {
+      id: number; archived: boolean; values: Omit<FormValues, "pimsExpiryInput"> & { pimsExpiryDate?: string | null };
+    }) => config.api.update(id, values),
+    onSuccess: (saved, { archived }) => {
+      queryClient.setQueryData<HseManpower[]>([config.queryKey, archived ? "archived" : "active"],
+        rows => rows?.map(row => row.id === saved.id ? saved : row));
+      invalidate();
+      if (config.plantEntryRegister) queryClient.invalidateQueries({ queryKey: ["pims-reminders", "history"] });
+      setDialogOpen(false);
+      toast({ title: "Record updated" });
+    },
     onError: (err: unknown) => toast({ title: "Failed to update", description: String(err), variant: "destructive" }),
   });
 
@@ -872,19 +912,28 @@ export default function HseManpowerPage({
 
   function openEdit(record: HseManpower) {
     setEditing(record);
-    reset({ ...EMPTY_FORM, ...record });
+    reset({
+      ...EMPTY_FORM, ...record,
+      pimsExpiryInput: record.pimsExpiryDate ? displayDate(record.pimsExpiryDate) : "",
+    });
     setDialogOpen(true);
   }
 
-  function onSubmit(raw: FormValues) {
+  function onSubmit({ pimsExpiryInput, ...raw }: FormValues) {
     // Strip empty strings so optional date fields become null/undefined
     // (PostgreSQL date columns reject "", only accept null or a valid date)
     const values = Object.fromEntries(
       Object.entries(raw).map(([k, v]) => [k, v === "" ? null : v])
     ) as FormValues;
 
-    if (editing) updateMutation.mutate(values);
-    else createMutation.mutate(values);
+    if (!editing) {
+      createMutation.mutate(values);
+      return;
+    }
+    const manualExpiry = parsePimsDate(pimsExpiryInput ?? "");
+    const pimsChange = canManagePims && manualExpiry !== (editing.pimsExpiryDate ?? null)
+      ? { pimsExpiryDate: manualExpiry } : {};
+    updateMutation.mutate({ id: editing.id, archived: !!editing.archivedAt, values: { ...values, ...pimsChange } });
   }
 
   /**
@@ -918,7 +967,7 @@ export default function HseManpowerPage({
   /** Roster readiness, counted from the PIMS validity the server computes. */
   const counts = scoped.reduce(
     (acc, r) => {
-      acc[rosterStatus(r)]++;
+      acc[rosterStatus(r, today)]++;
       return acc;
     },
     { valid: 0, expiring_soon: 0, expired: 0, incomplete: 0 } as Record<RosterStatus, number>,
@@ -928,10 +977,10 @@ export default function HseManpowerPage({
   // everyone else. Within a rank the nearest date leads, so the row at the
   // top is always the most overdue one.
   const RANK: Record<RosterStatus, number> = { expired: 0, expiring_soon: 1, incomplete: 2, valid: 2 };
-  const visible = (statusFilter ? scoped.filter((r) => rosterStatus(r) === statusFilter) : scoped)
+  const visible = (statusFilter ? scoped.filter((r) => rosterStatus(r, today) === statusFilter) : scoped)
     .slice()
     .sort((a, b) => {
-      const d = RANK[rosterStatus(a)] - RANK[rosterStatus(b)];
+      const d = RANK[rosterStatus(a, today)] - RANK[rosterStatus(b, today)];
       if (d !== 0) return d;
       if (a.pimsValidity !== b.pimsValidity) {
         if (a.pimsValidity == null) return 1;
@@ -967,7 +1016,8 @@ export default function HseManpowerPage({
         </h1>
         {/* The import button lives outside the Dialog: inside a DialogTrigger
             asChild it would be a second child and blow up React.Children.only. */}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+        {canManagePims && <PimsRemindersDialog />}
         {canImportHse(user?.role) && (
           <Button variant="outline" onClick={() => setImportOpen(true)} className="gap-1.5">
             <Upload className="h-4 w-4" /> Import
@@ -983,6 +1033,30 @@ export default function HseManpowerPage({
             </DialogHeader>
             <form onSubmit={handleSubmit(onSubmit)}>
               <ManpowerFormFields register={register} control={control} errors={errors} />
+              {editing && canManagePims && (
+                <div className="mb-4 space-y-1.5">
+                  <Label htmlFor="pimsExpiryInput">PIMS Expiry Date</Label>
+                  <Controller
+                    name="pimsExpiryInput"
+                    control={control}
+                    render={({ field }) => (
+                      <div className="flex flex-wrap gap-2">
+                        <Input {...field} id="pimsExpiryInput" value={field.value ?? ""} placeholder="DD/MM/YYYY"
+                          aria-invalid={!!errors.pimsExpiryInput} aria-describedby="pims-expiry-help" className="w-40" />
+                        <Input type="date" aria-label="Pick PIMS expiry date" className="w-auto" min="0001-01-01" max="9999-12-31"
+                          value={parsePimsDate(field.value ?? "") ?? ""}
+                          onChange={event => field.onChange(event.target.value ? displayDate(event.target.value) : "")} />
+                      </div>
+                    )}
+                  />
+                  <p id="pims-expiry-help" className="text-xs text-muted-foreground">
+                    {errors.pimsExpiryInput?.message ?? (
+                      <>Leave blank to use the certificate dates.{!editing.pimsExpiryDate && editing.pimsValidity
+                        ? ` Current PIMS expiry: ${displayDate(editing.pimsValidity)}.` : ""}</>
+                    )}
+                  </p>
+                </div>
+              )}
               <DialogFooter>
                 <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
                   {editing ? "Save changes" : "Register"}
@@ -1036,7 +1110,7 @@ export default function HseManpowerPage({
         <KpiTile
           label="Incomplete"
           value={counts.incomplete}
-          sub="Missing a certificate"
+          sub={today ? "No PIMS expiry date" : "Missing a certificate"}
           accent="orange"
           icon={<FileText className="w-3.5 h-3.5" />}
           onClick={() => pickStatus("incomplete")}
@@ -1099,7 +1173,7 @@ export default function HseManpowerPage({
         </ReportTabsList>
 
         <TabsContent value="dashboard" className="mt-4">
-          <ManpowerDashboard records={visible} />
+          <ManpowerDashboard records={visible} today={today} />
         </TabsContent>
 
         <TabsContent value="register" className="mt-4">
@@ -1152,7 +1226,7 @@ export default function HseManpowerPage({
               </TableRow>
             )}
             {visible.map((r) => {
-              const rs = rosterStatus(r);
+              const rs = rosterStatus(r, today);
               const rowBg = tints.row(rs);
               // The sticky Name column paints its own background or the rows
               // would scroll through it, so it needs the row wash explicitly
@@ -1181,18 +1255,22 @@ export default function HseManpowerPage({
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-center">{SPECIFICATION_LABEL[r.specification]}</TableCell>
                   <TableCell className="text-center" style={{ background: tints.cell(rs) }}>
-                    <ValidityCell date={r.pimsValidity} />
+                    <ValidityCell date={r.pimsValidity} today={today} />
                   </TableCell>
                   {CERT_COLUMNS.map((c, i) => {
                     const optional = !!c.independent;
                     const applicable = !optional;
+                    const ogspStatus = today && c.key === "ogspValidity" ? getOgspExpiryStatus(r[c.key], today) : undefined;
+                    const state = ogspStatus === "not_applicable" ? "incomplete"
+                      : ogspStatus === "expiring_soon" ? "ogsp_warning"
+                      : ogspStatus ?? certState(r[c.key], applicable);
                     return (
                       <TableCell
                         key={c.key}
                         className={cn("text-center", (i === 0 || i === 5) && "border-l")}
-                        style={{ background: tints.cell(certState(r[c.key], applicable)) }}
+                        style={{ background: tints.cell(state) }}
                       >
-                        <CertCell date={r[c.key]} applicable={applicable} optional={optional} />
+                        <CertCell date={r[c.key]} applicable={applicable} optional={optional} ogspStatus={ogspStatus} />
                       </TableCell>
                     );
                   })}

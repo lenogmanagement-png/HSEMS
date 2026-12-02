@@ -5,23 +5,21 @@ import {
   requireOperationOrSuperAdmin,
   requireHseSuperAdmin,
 } from "../middlewares/auth";
+import { z } from "zod/v4";
+import { withPimsValidity } from "../lib/pims-validity";
+import { pimsReminderRouter, requirePimsAdmin, canManagePims } from "./hsePimsReminders";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
 router.use("/hse/manpower", requireOperationOrSuperAdmin);
 
-// PIMS validity is the earliest of these five specific dates only —
-// the other five certificate dates are independent and never roll in.
-const PIMS_FIELDS = ["ogspValidity", "cidbValidity", "medicalValidity", "eVettingValidity", "safetyBriefingValidity"] as const;
+router.use("/hse/manpower/pims-reminders", requirePimsAdmin, pimsReminderRouter);
 
-function withPimsValidity<T extends Record<string, unknown>>(row: T): T & { pimsValidity: string | null } {
-  const dates = PIMS_FIELDS.map((f) => row[f] as string | null).filter((d): d is string => Boolean(d));
-  const pimsValidity = dates.length === PIMS_FIELDS.length
-    ? dates.reduce((earliest, d) => (d < earliest ? d : earliest))
-    : null; // incomplete — one or more of the five required dates is missing
-  return { ...row, pimsValidity };
-}
+const updateSchema = insertHseManpowerSchema.partial().extend({
+  pimsExpiryDate: z.iso.date().refine(date => !date.startsWith("0000-"))
+    .nullable().optional(),
+});
 
 /** Verify the hse_manpower table exists; return a graceful 503 if not. */
 async function ensureTable(res: Response): Promise<boolean> {
@@ -92,16 +90,13 @@ router.patch("/hse/manpower/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  const [existing] = await db.select().from(hseManpowerTable).where(eq(hseManpowerTable.id, id));
-  if (!existing) {
-    res.status(404).json({ error: "Record not found" });
+  if (Object.hasOwn(req.body ?? {}, "pimsExpiryDate") && !canManagePims(req.user)) {
+    res.status(403).json({ error: "PIMS expiry editing requires HSE Admin access." });
     return;
   }
-
-  const merged = { ...existing, ...req.body };
-  const parsed = insertHseManpowerSchema.safeParse(merged);
+  const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
+    res.status(400).json({ error: z.prettifyError(parsed.error) });
     return;
   }
 
@@ -110,6 +105,10 @@ router.patch("/hse/manpower/:id", async (req, res): Promise<void> => {
     .set(parsed.data)
     .where(eq(hseManpowerTable.id, id))
     .returning();
+  if (!updated) {
+    res.status(404).json({ error: "Record not found" });
+    return;
+  }
   res.json(withPimsValidity(updated));
 });
 

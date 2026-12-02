@@ -5,9 +5,7 @@ import { z } from "zod/v4";
 // specification: "plant_entry" | "wah" | "confined_space" | "all"
 // Independent certificate dates are optional for every specification.
 //
-// PIMS validity is NOT stored — it is derived as the earliest of
-// ogspValidity, cidbValidity, medicalValidity, eVettingValidity,
-// safetyBriefingValidity, computed on read so it never goes stale.
+// A manual PIMS expiry takes precedence over the legacy earliest-of-five calculation.
 //
 // workLeaderValidity, receivingAuthorityValidity, confinedSpaceValidity,
 // wahValidity, shocValidity are independent certificates — each only
@@ -34,6 +32,8 @@ export const hseManpowerTable = pgTable("hse_manpower", {
   position: text("position").notNull(),
 
   specification: text("specification").notNull(), // plant_entry | wah | confined_space | all
+
+  pimsExpiryDate: date("pims_expiry_date"),
 
   ogspValidity: date("ogsp_validity"),
   cidbValidity: date("cidb_validity"),
@@ -77,7 +77,7 @@ export const independentCertificateValidityFields = {
 };
 
 export const insertHseManpowerSchema = createInsertSchema(hseManpowerTable)
-  .omit({ id: true, createdAt: true, updatedAt: true, archivedAt: true })
+  .omit({ id: true, createdAt: true, updatedAt: true, archivedAt: true, pimsExpiryDate: true })
   .extend({ specification: specificationEnum, ...independentCertificateValidityFields });
 
 export type InsertHseManpower = z.infer<typeof insertHseManpowerSchema>;
