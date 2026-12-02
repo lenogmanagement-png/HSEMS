@@ -1,3 +1,4 @@
+import { localDateKey } from "@/lib/local-date";
 import { useState, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -170,7 +171,7 @@ export default function HseScheduledWastePage() {
 
   function openNew() {
     setEditing(null);
-    setForm({ ...EMPTY, disposalDate: new Date().toISOString().slice(0, 10) });
+    setForm({ ...EMPTY, disposalDate: localDateKey() });
     setOpen(true);
   }
 

@@ -1,3 +1,4 @@
+import { localDateKey } from "@/lib/local-date";
 import { useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -171,7 +172,7 @@ export default function UaucPage() {
   });
 
   const closeMutation = useMutation({
-    mutationFn: (r: UaucReport) => updateUaucReport(r.id, { status: "closed", dateReportClosed: new Date().toISOString().slice(0, 10) }),
+    mutationFn: (r: UaucReport) => updateUaucReport(r.id, { status: "closed", dateReportClosed: localDateKey() }),
     onSuccess: () => { invalidate(); toast({ title: "Report closed" }); },
     onError: (err: unknown) => toast({ title: "Failed to close", description: String(err), variant: "destructive" }),
   });

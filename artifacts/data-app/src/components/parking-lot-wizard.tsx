@@ -1,3 +1,4 @@
+import { localDateKey } from "@/lib/local-date";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -91,7 +92,7 @@ export function ParkingLotWizard({
   const [step, setStep] = useState(0);
   const [meetingId, setMeetingId] = useState<number | null>(null);
   const [meetingDate, setMeetingDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
+    localDateKey(),
   );
   const [meetingTime, setMeetingTime] = useState("");
   const [title, setTitle] = useState("");
@@ -108,7 +109,7 @@ export function ParkingLotWizard({
   function reset() {
     setStep(0);
     setMeetingId(null);
-    setMeetingDate(new Date().toISOString().slice(0, 10));
+    setMeetingDate(localDateKey());
     setMeetingTime("");
     setTitle("");
     setLocation("");

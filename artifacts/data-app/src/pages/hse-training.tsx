@@ -1,3 +1,4 @@
+import { localDateKey } from "@/lib/local-date";
 import HseMatrix from "@/components/hse-matrix";
 import TrainingAnalyticsDashboard from "@/components/training-analytics-dashboard";
 import { TrainingAttendanceDialog } from "@/components/training-attendance-dialog";
@@ -59,7 +60,7 @@ const months = Array.from({ length: 12 }, (_, month) =>
 const selectStyle =
   "h-10 rounded-lg border border-input bg-background px-3 text-sm w-full";
 const greenButton = "bg-[#03715A] text-white hover:bg-[#025b48]";
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDateKey();
 const emptyInput = (date = today()): TrainingInput => ({
   title: "",
   category: "HSE Awareness",
