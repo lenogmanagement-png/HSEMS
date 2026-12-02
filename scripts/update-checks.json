@@ -1,0 +1,5 @@
+{
+  "checks": [
+    { "name": "Typecheck", "cmd": "pnpm run typecheck" }
+  ]
+}
