@@ -93,6 +93,8 @@ export const STATUS_COLORS = {
 export const ACCENTS = {
   teal: { light: "#0f766e", dark: "#2dd4bf" },
   blue: { light: "#1d4ed8", dark: "#60a5fa" },
+  yellow: { light: "#a16207", dark: "#facc15" },
+  neutral: { light: "#475569", dark: "#94a3b8" },
   amber: { light: "#b45309", dark: "#fbbf24" },
   purple: { light: "#6d28d9", dark: "#a78bfa" },
   orange: { light: "#c2410c", dark: "#fb923c" },

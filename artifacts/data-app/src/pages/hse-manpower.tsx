@@ -5,6 +5,7 @@ import { z } from "zod";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Pencil, Archive, ArchiveRestore, ShieldAlert, Users, UserCheck, Timer, AlertTriangle, FileText, Upload, Search, X, LayoutDashboard, Table2, CalendarClock, Trash2, ChevronDown, ChevronUp } from "lucide-react";
 import { displayDate, getOgspExpiryStatus, getPimsExpiryStatus, malaysiaDateISO, parsePimsDate } from "@/lib/manpower-validity";
+import { READINESS_CARDS, readinessStatus, nextCertificateSort, sortCertificates, type CertificateSort, type ReadinessStatus } from "@/lib/manpower-register";
 import { PimsRemindersDialog } from "@/components/pims-reminders-dialog";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-provider";
@@ -40,7 +41,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
-import { ACCENTS, STATUS_COLORS, useIsDark, tooltipStyle } from "@/lib/chart-palette";
+import { ACCENTS, STATUS_COLORS, useAccents, useIsDark, tooltipStyle } from "@/lib/chart-palette";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
@@ -242,10 +243,9 @@ const emptyTally = (): Record<RosterStatus, number> =>
   ({ valid: 0, expiring_soon: 0, expired: 0, incomplete: 0 });
 
 /**
- * The one reading of a record's readiness — used by the KPI counts, by the
- * tiles-as-filters, and by the table filter, so a tile's number can never
- * disagree with the rows it shows. No PIMS validity at all counts as
- * incomplete, same as a date the expiry check can't classify.
+ * Existing row-warning and default-order status. Entry Monitoring uses
+ * readinessStatus separately for its six dashboard buckets; certificate
+ * and row warning thresholds stay unchanged.
  */
 function rosterStatus(r: HseManpower, today?: string): RosterStatus {
   if (r.pimsValidity == null) return "incomplete";
@@ -433,10 +433,11 @@ function daysUntil(date: string): number {
  * exists and happens to be at zero.
  */
 function statusSlices(
-  tally: Record<RosterStatus, number>,
-  colors: Record<RosterStatus, string>,
+  tally: Record<string, number>,
+  colors: Record<string, string>,
+  stack: readonly { key: string; label: string }[] = STATUS_STACK,
 ) {
-  return STATUS_STACK.map((s) => ({
+  return stack.map((s) => ({
     name: s.label,
     value: tally[s.key],
     fill: colors[s.key],
@@ -464,12 +465,14 @@ function StatusPie({
   tally,
   colors,
   empty,
+  stack = STATUS_STACK,
 }: {
-  tally: Record<RosterStatus, number>;
-  colors: Record<RosterStatus, string>;
+  tally: Record<string, number>;
+  colors: Record<string, string>;
   empty: string;
+  stack?: readonly { key: string; label: string }[];
 }) {
-  const data = statusSlices(tally, colors);
+  const data = statusSlices(tally, colors, stack);
   if (data.length === 0) return emptyPlot(empty);
   return (
     <ResponsiveContainer>
@@ -496,13 +499,15 @@ function MiniStatusPie({
   sub,
   tally,
   colors,
+  stack = STATUS_STACK,
 }: {
   label: string;
   sub: string;
-  tally: Record<RosterStatus, number>;
-  colors: Record<RosterStatus, string>;
+  tally: Record<string, number>;
+  colors: Record<string, string>;
+  stack?: readonly { key: string; label: string }[];
 }) {
-  const data = statusSlices(tally, colors);
+  const data = statusSlices(tally, colors, stack);
   return (
     <div className="flex flex-col items-center gap-1 min-w-0">
       <div className="h-[96px] w-full">
@@ -534,11 +539,11 @@ function MiniStatusPie({
   );
 }
 
-/** Names the four colours once for a whole grid of legend-less mini pies. */
-function StatusKey({ colors }: { colors: Record<RosterStatus, string> }) {
+/** Names the status colours once for a whole grid of mini pies. */
+function StatusKey({ colors, stack = STATUS_STACK }: { colors: Record<string, string>; stack?: readonly { key: string; label: string }[] }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {STATUS_STACK.map((s) => (
+      {stack.map((s) => (
         <span key={s.key} className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
           <span
             className="w-2 h-2 rounded-full shrink-0"
@@ -585,15 +590,17 @@ function BreakdownPanel({
   items,
   colors,
   table,
+  stack = STATUS_STACK,
 }: {
   title: string;
-  items: { label: string; sub: string; tally: Record<RosterStatus, number> }[];
-  colors: Record<RosterStatus, string>;
+  items: { label: string; sub: string; tally: Record<string, number> }[];
+  colors: Record<string, string>;
   table: ReactNode;
+  stack?: readonly { key: string; label: string }[];
 }) {
   return (
     <ReportCard title={title}>
-      <StatusKey colors={colors} />
+      <StatusKey colors={colors} stack={stack} />
       {items.length === 0 ? (
         <p className="text-xs text-muted-foreground text-center py-8">
           No manpower in this scope.
@@ -608,6 +615,7 @@ function BreakdownPanel({
                 sub={it.sub}
                 tally={it.tally}
                 colors={colors}
+                stack={stack}
               />
             ))}
           </div>
@@ -625,6 +633,12 @@ function BreakdownPanel({
  */
 function ManpowerDashboard({ records, today }: { records: HseManpower[]; today?: string }) {
   const colors = useStatusStackColors();
+  const accents = useAccents();
+  const rosterStack = today ? READINESS_CARDS : STATUS_STACK;
+  const rosterColors: Record<string, string> = today
+    ? Object.fromEntries(READINESS_CARDS.map(card => [card.key, accents[card.accent]])) : colors;
+  const emptyRosterTally = (): Record<string, number> => Object.fromEntries(rosterStack.map(s => [s.key, 0]));
+  const classifyRoster = (r: HseManpower) => today ? readinessStatus(r.pimsValidity, today) : rosterStatus(r);
   const contractLabels = useContractLabels();
 
   // Both breakdowns start closed. The overall pie is the answer to the
@@ -637,16 +651,16 @@ function ManpowerDashboard({ records, today }: { records: HseManpower[]; today?:
   // Readiness per contract. Unassigned people are their own row rather than
   // dropped — an unattached person is exactly the kind of gap this is for.
   const byContract = (() => {
-    const map = new Map<string, Record<RosterStatus, number>>();
+    const map = new Map<string, Record<string, number>>();
     for (const r of records) {
       // Grouped by the description, not the CTR number — the axis is read by
       // people, and two rows of the same contract still land together because
       // the label is derived from one stored value.
       const key = contractLabels.label(r.contractAttachedTo) || "Unassigned";
-      if (!map.has(key)) map.set(key, emptyTally());
-      map.get(key)![rosterStatus(r, today)]++;
+      if (!map.has(key)) map.set(key, emptyRosterTally());
+      map.get(key)![classifyRoster(r)]++;
     }
-    return Array.from(map, ([label, t]) => ({ label, ...t, total: t.valid + t.expiring_soon + t.expired + t.incomplete }))
+    return Array.from(map, ([label, t]) => ({ label, tally: t, total: Object.values(t).reduce((sum, count) => sum + count, 0) }))
       .sort((a, b) => b.total - a.total);
   })();
 
@@ -668,9 +682,9 @@ function ManpowerDashboard({ records, today }: { records: HseManpower[]; today?:
 
   /** The whole roster in one tally — the same reading, not split by contract. */
   const overall = records.reduce((acc, r) => {
-    acc[rosterStatus(r, today)]++;
+    acc[classifyRoster(r)]++;
     return acc;
-  }, emptyTally());
+  }, emptyRosterTally());
 
   /**
    * Coverage across every certificate at once. Sum the same population as
@@ -706,12 +720,12 @@ function ManpowerDashboard({ records, today }: { records: HseManpower[]; today?:
             table={
               <DataTable
                 cols={["Status", "Personnel"]}
-                rows={STATUS_STACK.map((s) => [s.label, overall[s.key]])}
+                rows={rosterStack.map((s) => [s.label, overall[s.key]])}
                 empty="No manpower in this scope."
               />
             }
           >
-            <StatusPie tally={overall} colors={colors} empty="No manpower in this scope." />
+            <StatusPie tally={overall} colors={rosterColors} stack={rosterStack} empty="No manpower in this scope." />
           </ChartCard>
 
           <ExpandToggle
@@ -726,16 +740,17 @@ function ManpowerDashboard({ records, today }: { records: HseManpower[]; today?:
           {contractOpen && (
             <BreakdownPanel
               title="Readiness by contract"
-              colors={colors}
+              colors={rosterColors}
+              stack={rosterStack}
               items={byContract.map((c) => ({
                 label: c.label,
                 sub: `${c.total} ${c.total === 1 ? "person" : "people"}`,
-                tally: c,
+                tally: c.tally,
               }))}
               table={
                 <DataTable
-                  cols={["Contract", "Valid", "Expiring", "Expired", "Incomplete"]}
-                  rows={byContract.map((c) => [c.label, c.valid, c.expiring_soon, c.expired, c.incomplete])}
+                  cols={["Contract", ...rosterStack.map(s => s.label)]}
+                  rows={byContract.map((c) => [c.label, ...rosterStack.map(s => c.tally[s.key])])}
                   empty="No manpower in this scope."
                 />
               }
@@ -775,7 +790,7 @@ function ManpowerDashboard({ records, today }: { records: HseManpower[]; today?:
               items={byCert.map((c) => ({
                 label: c.label,
                 sub: `${c.required} people`,
-                tally: c,
+                tally: Object.fromEntries(STATUS_STACK.map(s => [s.key, c[s.key]])),
               }))}
               table={
                 <DataTable
@@ -826,7 +841,8 @@ export default function HseManpowerPage({
   const [editing, setEditing] = useState<HseManpower | null>(null);
   const [search, setSearch] = useState("");
   const [contractFilter, setContractFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<RosterStatus | null>(null);
+  const [statusFilter, setStatusFilter] = useState<RosterStatus | ReadinessStatus | null>(null);
+  const [certificateSort, setCertificateSort] = useState<CertificateSort<CertKey>>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [tab, setTab] = useState("dashboard");
   const [malaysiaDay, setMalaysiaDay] = useState(malaysiaDateISO);
@@ -973,11 +989,17 @@ export default function HseManpowerPage({
     { valid: 0, expiring_soon: 0, expired: 0, incomplete: 0 } as Record<RosterStatus, number>,
   );
 
+  const readinessCounts = scoped.reduce((acc, r) => {
+    acc[readinessStatus(r.pimsValidity, malaysiaDay)]++;
+    return acc;
+  }, { valid: 0, expiring_30: 0, expiring_60: 0, expiring_90: 0, expired: 0, incomplete: 0 });
+
   // Whatever needs attention floats: expired first, then expiring soon, then
   // everyone else. Within a rank the nearest date leads, so the row at the
   // top is always the most overdue one.
   const RANK: Record<RosterStatus, number> = { expired: 0, expiring_soon: 1, incomplete: 2, valid: 2 };
-  const visible = (statusFilter ? scoped.filter((r) => rosterStatus(r, today) === statusFilter) : scoped)
+  const defaultVisible = (statusFilter ? scoped.filter((r) =>
+    (config.plantEntryRegister ? readinessStatus(r.pimsValidity, malaysiaDay) : rosterStatus(r, today)) === statusFilter) : scoped)
     .slice()
     .sort((a, b) => {
       const d = RANK[rosterStatus(a, today)] - RANK[rosterStatus(b, today)];
@@ -989,6 +1011,7 @@ export default function HseManpowerPage({
       }
       return a.name.localeCompare(b.name);
     });
+  const visible = sortCertificates(defaultVisible, config.plantEntryRegister ? certificateSort : null);
   const filtersActive = search.trim() !== "" || contractFilter !== "all" || statusFilter !== null;
 
   function clearFilters() {
@@ -1002,9 +1025,23 @@ export default function HseManpowerPage({
    * takes you to the rows it counted rather than silently filtering a table
    * you can't see.
    */
-  function pickStatus(next: RosterStatus | null) {
+  function pickStatus(next: RosterStatus | ReadinessStatus | null) {
     setStatusFilter((cur) => (next !== null && cur === next ? null : next));
     if (next !== null) setTab("register");
+  }
+
+  function sortHeader(key: CertKey, label: string) {
+    if (!config.plantEntryRegister) return label;
+    const direction = certificateSort?.key === key ? certificateSort.direction : null;
+    return (
+      <button type="button" className="inline-flex items-center justify-center gap-1 w-full rounded px-1 py-2 hover:bg-muted/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => setCertificateSort(current => nextCertificateSort(current, key))}
+        title={direction === "descending" ? "Restore default order" : direction === "ascending" ? "Sort latest to earliest" : "Sort earliest to latest"}>
+        {label}
+        {direction === "ascending" && <ChevronUp className="w-3 h-3 shrink-0" aria-hidden="true" />}
+        {direction === "descending" && <ChevronDown className="w-3 h-3 shrink-0" aria-hidden="true" />}
+      </button>
+    );
   }
 
   return (
@@ -1070,7 +1107,7 @@ export default function HseManpowerPage({
 
       <SectionHeader>Roster Readiness</SectionHeader>
 
-      <KpiRow cols={5}>
+      <KpiRow cols={config.plantEntryRegister ? 7 : 5}>
         <KpiTile
           label="Total Personnel"
           value={scoped.length}
@@ -1080,6 +1117,12 @@ export default function HseManpowerPage({
           onClick={() => pickStatus(null)}
           active={statusFilter === null}
         />
+        {config.plantEntryRegister ? READINESS_CARDS.map(card => (
+          <KpiTile key={card.key} label={card.label} value={readinessCounts[card.key]}
+            sub={card.sub} accent={card.accent}
+            icon={card.key === "valid" ? <UserCheck className="w-3.5 h-3.5" /> : card.key === "expired" ? <AlertTriangle className="w-3.5 h-3.5" /> : card.key === "incomplete" ? <FileText className="w-3.5 h-3.5" /> : <Timer className="w-3.5 h-3.5" />}
+            onClick={() => pickStatus(card.key)} active={statusFilter === card.key} />
+        )) : <>
         <KpiTile
           label="Valid"
           value={counts.valid}
@@ -1116,6 +1159,7 @@ export default function HseManpowerPage({
           onClick={() => pickStatus("incomplete")}
           active={statusFilter === "incomplete"}
         />
+        </>}
       </KpiRow>
 
       <div className="flex items-center gap-2 flex-wrap">
@@ -1193,7 +1237,7 @@ export default function HseManpowerPage({
               <TableHead rowSpan={2} className="sticky top-0 bg-card z-20 shadow-[inset_0_-1px_0_hsl(var(--border))] text-center">Position</TableHead>
               <TableHead rowSpan={2} className="sticky top-0 bg-card z-20 shadow-[inset_0_-1px_0_hsl(var(--border))] text-center">Contract</TableHead>
               <TableHead rowSpan={2} className="sticky top-0 bg-card z-20 shadow-[inset_0_-1px_0_hsl(var(--border))] text-center">Specification</TableHead>
-              <TableHead rowSpan={2} className="sticky top-0 bg-card z-20 shadow-[inset_0_-1px_0_hsl(var(--border))] text-center">PIMS validity</TableHead>
+              <TableHead rowSpan={2} aria-sort={config.plantEntryRegister && certificateSort?.key === "pimsValidity" ? certificateSort.direction : undefined} className="sticky top-0 bg-card z-20 shadow-[inset_0_-1px_0_hsl(var(--border))] text-center">{sortHeader("pimsValidity", "PIMS validity")}</TableHead>
               <TableHead colSpan={5} className="sticky top-0 bg-card z-20 shadow-[inset_0_-1px_0_hsl(var(--border))] text-center border-l text-[9px] uppercase tracking-wide">
                 PIMS inputs
               </TableHead>
@@ -1206,12 +1250,13 @@ export default function HseManpowerPage({
               {CERT_COLUMNS.map((c, i) => (
                 <TableHead
                   key={c.key}
+                  aria-sort={config.plantEntryRegister && certificateSort?.key === c.key ? certificateSort.direction : undefined}
                   className={cn(
                     "sticky top-10 bg-card z-20 shadow-[inset_0_-1px_0_hsl(var(--border))] text-[9px] text-center whitespace-nowrap",
                     (i === 0 || i === 5) && "border-l",
                   )}
                 >
-                  {c.label}
+                  {sortHeader(c.key, c.label)}
                 </TableHead>
               ))}
             </TableRow>
