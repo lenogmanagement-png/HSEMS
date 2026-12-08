@@ -1,3 +1,4 @@
+import { localDateKey } from "@/lib/local-date";
 import HseTrainingPerformance from "@/components/hse-training-performance";
 import TrainingConductedChart from "@/components/training-conducted-chart";
 import { useMemo, useState, type ReactNode } from "react";
@@ -1228,7 +1229,7 @@ export default function HseDashboardPage() {
           <SheetLogo />
           <DashboardPdfButton
             kind="hse-dashboard"
-            fileName={`HSE MS Dashboard ${new Date().toISOString().slice(0, 10)}`}
+            fileName={`HSE MS Dashboard ${localDateKey()}`}
             onPrepare={setPdfPreparing}
           />
         </div>

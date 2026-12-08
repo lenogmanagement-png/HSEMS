@@ -778,6 +778,8 @@ test(
           ]);
           const staff = await admin.newPage();
           await staff.goto(`${ui}/hse/ppe`);
+          // Pages load on demand, so wait for the page to render its tabs.
+          await staff.getByRole("tab").first().waitFor();
           assert.deepEqual(await staff.getByRole("tab").allTextContents(), [
             "Stock",
             "QR PPE Collection",

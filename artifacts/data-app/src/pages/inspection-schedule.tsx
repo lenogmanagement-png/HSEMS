@@ -1,3 +1,4 @@
+import { localDateKey } from "@/lib/local-date";
 import { useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -305,7 +306,7 @@ export default function InspectionSchedulePage() {
     setCaseFilter([]);
   }
 
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = localDateKey();
   const counts = {
     total: filtered.length,
     pass: filtered.filter((r) => r.result === "pass").length,
