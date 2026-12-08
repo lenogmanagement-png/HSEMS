@@ -1,3 +1,4 @@
+import { localDateKey } from "@/lib/local-date";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -72,7 +73,7 @@ import {
 const MAX_PHOTOS = 3;
 
 const EMPTY = {
-  meetingDate: new Date().toISOString().slice(0, 10),
+  meetingDate: localDateKey(),
   meetingTime: "",
   location: "",
   subLocation: "",
@@ -959,7 +960,7 @@ export default function HseToolboxPage() {
                   d.setDate(d.getDate() - 1);
                   setBackfill({
                     ...EMPTY,
-                    meetingDate: d.toISOString().slice(0, 10),
+                    meetingDate: localDateKey(d),
                   });
                   setParticipants([{ ...EMPTY_PARTICIPANT }]);
                   setBackfillOpen(true);

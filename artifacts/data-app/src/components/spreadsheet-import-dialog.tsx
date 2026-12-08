@@ -1,3 +1,4 @@
+import { localDateKey } from "@/lib/local-date";
 import { useState } from "react";
 import * as XLSX from "xlsx";
 import {
@@ -88,7 +89,7 @@ export const parseDate = (v: string): string => {
     }
   }
   const d = new Date(raw);
-  return isNaN(d.getTime()) ? raw : d.toISOString().slice(0, 10);
+  return isNaN(d.getTime()) ? raw : localDateKey(d);
 };
 
 type ParsedRow = { _row: number; _error?: string } & Record<string, string>;

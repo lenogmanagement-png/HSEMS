@@ -1,3 +1,4 @@
+import { localDateKey } from "@/lib/local-date";
 import { PpeQrManagement } from "@/components/ppe-qr-management";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -705,7 +706,7 @@ function IssueDialog({
     nric: "",
     phone: "",
     contractAttachedTo: "",
-    issuedDate: new Date().toISOString().slice(0, 10),
+    issuedDate: localDateKey(),
     issuedBy: "",
   };
   const [form, setForm] = useState(EMPTY);
@@ -1154,7 +1155,7 @@ function DelegateDialog({
     phone: "",
     contractAttachedTo: "",
     issuedBy: "",
-    issuedDate: new Date().toISOString().slice(0, 10),
+    issuedDate: localDateKey(),
     quantity: "1",
     size: "",
     brand: "",
@@ -1359,7 +1360,7 @@ function ReturnDialog({
   const qc = useQueryClient();
   const { toast } = useToast();
   const [form, setForm] = useState({
-    returnedDate: new Date().toISOString().slice(0, 10),
+    returnedDate: localDateKey(),
     returnCondition: "Good",
     returnRemark: "",
   });
