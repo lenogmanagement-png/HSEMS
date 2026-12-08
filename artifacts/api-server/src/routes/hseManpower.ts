@@ -99,6 +99,12 @@ router.patch("/hse/manpower/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: z.prettifyError(parsed.error) });
     return;
   }
+  // An empty update made Drizzle throw "No values to set", which surfaced as
+  // a 500 instead of a validation error.
+  if (Object.keys(parsed.data).length === 0) {
+    res.status(400).json({ error: "No fields to update." });
+    return;
+  }
 
   const [updated] = await db
     .update(hseManpowerTable)
