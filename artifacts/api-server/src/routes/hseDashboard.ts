@@ -151,48 +151,6 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
       ? sql``
       : sql` AND EXTRACT(YEAR FROM ${sql.raw(alias)}.${sql.raw(column)}) IN ${inList(years)}`;
 
-  // ── Safe manhours ────────────────────────────────────────────────────
-  const [manhourTotals] = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(SUM(m.manhours), 0)::numeric AS total,
-             count(*)::int                         AS entries
-      FROM safe_manhours m
-      WHERE true
-        ${yrCol("m")}
-        ${loc("m")}
-    `),
-  );
-
-  const manhoursByMonth = rowsOf(
-    await db.execute(sql`
-      SELECT m.year, m.month,
-             COALESCE(SUM(m.manhours), 0)::numeric AS manhours
-      FROM safe_manhours m
-      WHERE true
-        ${yrCol("m")}
-        ${loc("m")}
-      GROUP BY m.year, m.month
-      ORDER BY m.year, m.month
-    `),
-  );
-
-  /**
-   * Manhours per site.
-   *
-   * The site comes off the annotation row on `safe_manhours_projects` — the
-   * row that hangs off either an external project (`m.project_id`) or a
-   * Contract Management contract (`m.contract_id`, unique on that table so
-   * this join cannot multiply the sum). In preference order: the Location
-   * Site from the register, then the free-text State beside it, then the
-   * contract's own Plant, which is the fallback the grid itself shows.
-   *
-   * It deliberately does NOT read `safe_manhours.location_id`. That column
-   * is an additive link nothing has ever written to — no route sets it and
-   * the grid does not send it — so joining on it put every row in one
-   * "Unassigned" bucket and reported exactly one active site however many
-   * had been keyed in. The register link that replaced it lives one level
-   * up, on the project/contract, not on each month's figure.
-   */
   // Split out of the query below because the two stacked breakdowns that
   // follow have to bucket by exactly the same site, and a second transcription
   // of this COALESCE is a second thing to keep in step.
@@ -211,18 +169,559 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
     LEFT JOIN hse_locations lc ON lc.id = pc.location_id
     LEFT JOIN contracts c ON c.id = m.contract_id`;
 
-  const manhoursByLocation = rowsOf(
-    await db.execute(sql`
-      SELECT ${manhourSite} AS name,
-             COALESCE(SUM(m.manhours), 0)::numeric AS manhours
-      FROM safe_manhours m
-      ${manhourSiteJoins}
-      WHERE true
-        ${yrCol("m")}
-        ${loc("m")}
-      GROUP BY 1 ORDER BY manhours DESC
-    `),
-  );
+  /**
+   * Every query below is independent of the others: each reads only the
+   * filters and the SQL fragments above, never another query's result. So all
+   * of them start here at once and the page waits for the slowest one, not the
+   * sum of 42 round trips one after another. The pool queues any beyond its
+   * connection limit.
+   *
+   * `start` marks each promise handled straight away so a failure in one that
+   * has not been awaited yet cannot crash the process as an unhandled
+   * rejection; awaiting it below still throws into the error handler exactly as
+   * the sequential version did.
+   */
+  const start = (query: ReturnType<typeof sql>) => {
+    // db.execute() is lazy: it runs when first awaited, and again on every
+    // later await. Promise.resolve runs it exactly once, now.
+    const pending = Promise.resolve(db.execute(query));
+    pending.catch(() => {});
+    return pending;
+  };
+  const queries = {
+    manhourTotals: start(
+      sql`
+        SELECT COALESCE(SUM(m.manhours), 0)::numeric AS total,
+               count(*)::int                         AS entries
+        FROM safe_manhours m
+        WHERE true
+          ${yrCol("m")}
+          ${loc("m")}
+      `,
+    ),
+    manhoursByMonth: start(
+      sql`
+        SELECT m.year, m.month,
+               COALESCE(SUM(m.manhours), 0)::numeric AS manhours
+        FROM safe_manhours m
+        WHERE true
+          ${yrCol("m")}
+          ${loc("m")}
+        GROUP BY m.year, m.month
+        ORDER BY m.year, m.month
+      `,
+    ),
+    manhoursByLocation: start(
+      sql`
+        SELECT ${manhourSite} AS name,
+               COALESCE(SUM(m.manhours), 0)::numeric AS manhours
+        FROM safe_manhours m
+        ${manhourSiteJoins}
+        WHERE true
+          ${yrCol("m")}
+          ${loc("m")}
+        GROUP BY 1 ORDER BY manhours DESC
+      `,
+    ),
+    manhoursByMonthLocation: start(
+      sql`
+        SELECT m.year, m.month,
+               ${manhourSite} AS location,
+               COALESCE(SUM(m.manhours), 0)::numeric AS manhours
+        FROM safe_manhours m
+        ${manhourSiteJoins}
+        WHERE true
+          ${yrCol("m")}
+          ${loc("m")}
+        GROUP BY 1, 2, 3
+        ORDER BY 1, 2
+      `,
+    ),
+    manhoursByLocationWorkforce: start(
+      sql`
+        SELECT ${manhourSite} AS name,
+               m.workforce_type AS workforce,
+               COALESCE(SUM(m.manhours), 0)::numeric AS manhours
+        FROM safe_manhours m
+        ${manhourSiteJoins}
+        WHERE true
+          ${yrCol("m")}
+          ${loc("m")}
+        GROUP BY 1, 2
+        ORDER BY 1, 2
+      `,
+    ),
+    activeSites: start(
+      sql`
+        SELECT COUNT(DISTINCT p.location_id)::int AS n
+        FROM safe_manhours_projects p
+        LEFT JOIN contracts c ON c.id = p.contract_id
+        WHERE p.location_id IS NOT NULL
+          AND p.hidden = false
+          ${loc("p")}
+          AND (
+            (p.contract_id IS NOT NULL
+              AND COALESCE(c.cancelled, false) = false
+              AND (NULLIF(c.contract_end_date, '')::date IS NULL
+                   OR NULLIF(c.contract_end_date, '')::date >= CURRENT_DATE))
+            OR
+            (p.contract_id IS NULL
+              AND p.project_status NOT IN ('cancelled', 'completed')
+              AND (NULLIF(p.contract_end_date, '')::date IS NULL
+                   OR NULLIF(p.contract_end_date, '')::date >= CURRENT_DATE))
+          )
+      `,
+    ),
+    manhoursByWorkforce: start(
+      sql`
+        SELECT m.workforce_type AS name,
+               COALESCE(SUM(m.manhours), 0)::numeric AS manhours
+        FROM safe_manhours m
+        WHERE true
+          ${yrCol("m")}
+          ${loc("m")}
+        GROUP BY m.workforce_type ORDER BY manhours DESC
+      `,
+    ),
+    manhoursByYear: start(
+      sql`
+        SELECT m.year, COALESCE(SUM(m.manhours), 0)::numeric AS manhours
+        FROM safe_manhours m
+        WHERE true ${loc("m")}
+        GROUP BY m.year ORDER BY m.year
+      `,
+    ),
+    incidentRows: start(
+      sql`
+        SELECT i.id, i.incident_type, i.severity, i.severity_score, i.status,
+               i.incident_date, i.location_id,
+               COALESCE(l.name, i.location, 'Unassigned') AS location_label,
+               EXTRACT(YEAR FROM i.incident_date)::int    AS year,
+               EXTRACT(MONTH FROM i.incident_date)::int   AS month
+        FROM incident_register i
+        LEFT JOIN hse_locations l ON l.id = i.location_id
+        WHERE i.deleted_at IS NULL ${yr("i", "incident_date")} ${loc("i")}
+      `,
+    ),
+    incidentsByYear: start(
+      sql`
+        SELECT EXTRACT(YEAR FROM i.incident_date)::int AS year, count(*)::int AS value
+        FROM incident_register i
+        WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${loc("i")}
+        GROUP BY 1 ORDER BY 1
+      `,
+    ),
+    uaucByClassification: start(
+      sql`
+        SELECT COALESCE(NULLIF(TRIM(u.classification), ''), 'Unclassified') AS name,
+               count(*)::int AS value
+        FROM uauc_reports u
+        WHERE true ${yr("u", "observation_date")} ${loc("u")}
+        GROUP BY 1 ORDER BY value DESC
+      `,
+    ),
+    uaucTotals: start(
+      sql`
+        SELECT count(*)::int                                                       AS total,
+               count(*) FILTER (WHERE lower(COALESCE(u.status,'')) = 'closed')::int AS closed,
+               -- stop_work is a real boolean column, not text like the status
+               -- fields beside it.
+               count(*) FILTER (WHERE u.stop_work IS TRUE)::int AS stop_work
+        FROM uauc_reports u
+        WHERE true ${yr("u", "observation_date")} ${loc("u")}
+      `,
+    ),
+    uaucByLocation: start(
+      sql`
+        SELECT COALESCE(l.name, NULLIF(TRIM(u.location), ''), 'Unassigned') AS name,
+               count(*)::int AS value
+        FROM uauc_reports u
+        LEFT JOIN hse_locations l ON l.id = u.location_id
+        WHERE true ${yr("u", "observation_date")} ${loc("u")}
+        GROUP BY 1 ORDER BY value DESC
+      `,
+    ),
+    uaucTopGaps: start(
+      sql`
+        -- Folded to upper case before grouping: the picker's options are all
+        -- upper case, but imported rows are not, and "General"/"GENERAL" are
+        -- one gap counted twice if they are not folded together.
+        SELECT UPPER(TRIM(u.gaps)) AS name, count(*)::int AS value
+        FROM uauc_reports u
+        WHERE NULLIF(TRIM(COALESCE(u.gaps, '')), '') IS NOT NULL
+          ${yr("u", "observation_date")} ${loc("u")}
+        GROUP BY 1
+        ORDER BY value DESC, name ASC
+        LIMIT 8
+      `,
+    ),
+    uaucTopCaseSpecifics: start(
+      sql`
+        SELECT UPPER(TRIM(u.case_specific)) AS name, count(*)::int AS value
+        FROM uauc_reports u
+        WHERE NULLIF(TRIM(COALESCE(u.case_specific, '')), '') IS NOT NULL
+          ${yr("u", "observation_date")} ${loc("u")}
+        GROUP BY 1
+        ORDER BY value DESC, name ASC
+        LIMIT 8
+      `,
+    ),
+    uaucByLocationSub: start(
+      sql`
+        SELECT COALESCE(l.name, NULLIF(TRIM(u.location), ''), 'Unassigned') AS name,
+               NULLIF(TRIM(COALESCE(u.sub_location, '')), '')               AS sub,
+               count(*)::int AS value
+        FROM uauc_reports u
+        LEFT JOIN hse_locations l ON l.id = u.location_id
+        WHERE true ${yr("u", "observation_date")} ${loc("u")}
+        GROUP BY 1, 2 ORDER BY value DESC
+      `,
+    ),
+    uaucByMonth: start(
+      sql`
+        SELECT to_char(date_trunc('month', u.observation_date), 'Mon YY') AS month,
+               date_trunc('month', u.observation_date)                    AS sort_key,
+               count(*)::int AS value
+        FROM uauc_reports u
+        WHERE u.observation_date IS NOT NULL ${yr("u", "observation_date")} ${loc("u")}
+        GROUP BY 1, 2 ORDER BY 2
+      `,
+    ),
+    inspectionTotals: start(
+      sql`
+        SELECT count(*)::int                                                          AS total,
+               count(*) FILTER (WHERE lower(COALESCE(s.result,'')) = 'pass')::int      AS passed,
+               count(*) FILTER (WHERE lower(COALESCE(s.result,'')) = 'fail')::int      AS failed,
+               count(*) FILTER (WHERE s.case_status = 'open')::int                     AS open_cases,
+               count(*) FILTER (WHERE s.case_status = 'closed')::int                   AS closed_cases,
+               count(*) FILTER (WHERE NULLIF(TRIM(COALESCE(s.finding,'')), '') IS NOT NULL)::int AS findings
+        FROM inspection_schedule s
+        WHERE true ${yr("s", "inspection_date")} ${loc("s")}
+      `,
+    ),
+    inspectionsByType: start(
+      sql`
+        SELECT COALESCE(NULLIF(TRIM(s.type), ''), 'Unspecified') AS name, count(*)::int AS value
+        FROM inspection_schedule s
+        WHERE true ${yr("s", "inspection_date")} ${loc("s")}
+        GROUP BY 1 ORDER BY value DESC
+      `,
+    ),
+    inspectionsByLocationSub: start(
+      sql`
+        SELECT COALESCE(l.name, NULLIF(TRIM(s.location), ''), 'Unassigned') AS name,
+               NULLIF(TRIM(COALESCE(s.sub_location, '')), '')               AS sub,
+               count(*)::int AS value
+        FROM inspection_schedule s
+        LEFT JOIN hse_locations l ON l.id = s.location_id
+        WHERE true ${yr("s", "inspection_date")} ${loc("s")}
+        GROUP BY 1, 2 ORDER BY value DESC
+      `,
+    ),
+    inspectionsByInspectionType: start(
+      sql`
+        SELECT COALESCE(NULLIF(TRIM(s.inspection_type), ''), 'Unspecified') AS name,
+               count(*)::int AS value
+        FROM inspection_schedule s
+        WHERE true ${yr("s", "inspection_date")} ${loc("s")}
+        GROUP BY 1 ORDER BY value DESC
+      `,
+    ),
+    inspectionsByMonth: start(
+      sql`
+        SELECT to_char(date_trunc('month', s.inspection_date), 'Mon YY') AS month,
+               date_trunc('month', s.inspection_date)                    AS sort_key,
+               count(*)::int AS value,
+               count(*) FILTER (WHERE lower(COALESCE(s.result,'')) = 'fail')::int AS failed
+        FROM inspection_schedule s
+        WHERE s.inspection_date IS NOT NULL ${yr("s", "inspection_date")} ${loc("s")}
+        GROUP BY 1, 2 ORDER BY 2
+      `,
+    ),
+    actionTotals: start(
+      sql`
+        SELECT count(*)::int                                             AS total,
+               count(*) FILTER (WHERE o.status = 'open')::int             AS open,
+               count(*) FILTER (
+                 WHERE o.status = 'open'
+                   AND (o.corrective_action_due_date < CURRENT_DATE
+                     OR o.preventive_action_due_date < CURRENT_DATE)
+               )::int                                                     AS overdue
+        FROM open_action_items o
+      `,
+    ),
+    auditClosureFlow: start(
+      sql`
+        WITH flow AS (
+          SELECT date_trunc('month', i.inspection_date) AS m,
+                 'casesOpened' AS series, count(*)::int AS value
+          FROM inspection_schedule i
+          WHERE i.case_status IS NOT NULL AND i.inspection_date IS NOT NULL
+            ${yr("i", "inspection_date")} ${loc("i")}
+          GROUP BY 1
+          UNION ALL
+          SELECT date_trunc('month', i.case_closed_at),
+                 'casesClosed', count(*)::int
+          FROM inspection_schedule i
+          WHERE i.case_closed_at IS NOT NULL
+            ${yr("i", "case_closed_at")} ${loc("i")}
+          GROUP BY 1
+          UNION ALL
+          SELECT date_trunc('month', o.created_at),
+                 'actionsOpened', count(*)::int
+          FROM open_action_items o
+          WHERE o.created_at IS NOT NULL ${yr("o", "created_at")}
+          GROUP BY 1
+          UNION ALL
+          SELECT date_trunc('month', o.closed_at),
+                 'actionsClosed', count(*)::int
+          FROM open_action_items o
+          WHERE o.closed_at IS NOT NULL ${yr("o", "closed_at")}
+          GROUP BY 1
+        )
+        SELECT to_char(m, 'Mon YY') AS month, m AS sort_key, series, value
+        FROM flow ORDER BY m
+      `,
+    ),
+    bocTotals: start(
+      sql`
+        SELECT count(*)::int AS total,
+               count(*) FILTER (WHERE lower(COALESCE(b.behaviour,'')) LIKE '%undesired%')::int AS undesired
+        FROM boc_reports b
+        WHERE true ${yr("b", "boc_date")} ${loc("b")}
+      `,
+    ),
+    toolboxTotals: start(
+      sql`
+        SELECT count(*)::int AS total
+        FROM hse_toolbox_meetings t
+        WHERE true ${yr("t", "meeting_date")}
+      `,
+    ),
+    entryTotals: start(
+      sql`
+        WITH v AS (
+          SELECT ${effectivePimsExpiry} AS pims, ${malaysiaToday} AS today
+          FROM hse_manpower
+          WHERE archived_at IS NULL
+        )
+        SELECT count(*)::int                                                        AS total,
+               count(*) FILTER (WHERE pims IS NULL)::int                            AS incomplete,
+               count(*) FILTER (WHERE pims < today)::int                            AS expired,
+               count(*) FILTER (WHERE pims >= today
+                                  AND pims <= today + 30)::int                      AS expiring,
+               count(*) FILTER (WHERE pims > today + 30)::int                       AS valid
+        FROM v
+      `,
+    ),
+    allIncidentDates: start(
+      sql`
+        SELECT i.incident_type, i.incident_date
+        FROM incident_register i
+        WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${loc("i")}
+      `,
+    ),
+    firstManhour: start(
+      sql`
+        SELECT MIN(make_date(m.year, m.month, 1)) AS started
+        FROM safe_manhours m
+        WHERE true ${loc("m")}
+      `,
+    ),
+    cumulative: start(
+      sql`
+        SELECT COALESCE(SUM(m.manhours), 0)::numeric AS total,
+               MIN(m.year)::int                      AS first_year
+        FROM safe_manhours m
+      `,
+    ),
+    uaucByQuarter: start(
+      sql`
+        SELECT to_char(date_trunc('quarter', u.observation_date), 'YYYY "Q"Q') AS quarter,
+               date_trunc('quarter', u.observation_date)                       AS sort_key,
+               COALESCE(NULLIF(TRIM(u.classification), ''), 'Unclassified')     AS name,
+               count(*)::int AS value
+        FROM uauc_reports u
+        WHERE u.observation_date IS NOT NULL ${yr("u", "observation_date")} ${loc("u")}
+        GROUP BY 1, 2, 3 ORDER BY 2
+      `,
+    ),
+    uaucByMonthClass: start(
+      sql`
+        SELECT to_char(date_trunc('month', u.observation_date), 'Mon YY') AS month,
+               date_trunc('month', u.observation_date)                    AS sort_key,
+               COALESCE(NULLIF(TRIM(u.classification), ''), 'Unclassified') AS name,
+               count(*)::int AS value
+        FROM uauc_reports u
+        WHERE u.observation_date IS NOT NULL ${yr("u", "observation_date")} ${loc("u")}
+        GROUP BY 1, 2, 3 ORDER BY 2
+      `,
+    ),
+    incidentsByMonth: start(
+      sql`
+        SELECT to_char(date_trunc('month', i.incident_date), 'Mon YY') AS month,
+               date_trunc('month', i.incident_date)                    AS sort_key,
+               count(*)::int AS value
+        FROM incident_register i
+        WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${yr("i", "incident_date")} ${loc("i")}
+        GROUP BY 1, 2 ORDER BY 2
+      `,
+    ),
+    incidentsByYearMonth: start(
+      sql`
+        SELECT EXTRACT(YEAR FROM i.incident_date)::int  AS year,
+               EXTRACT(MONTH FROM i.incident_date)::int AS month,
+               count(*)::int AS value
+        FROM incident_register i
+        WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${yr("i", "incident_date")} ${loc("i")}
+        GROUP BY 1, 2 ORDER BY 1, 2
+      `,
+    ),
+    incidentRegister: start(
+      sql`
+        SELECT i.id, i.reference_no, i.incident_type, i.severity, i.severity_score,
+               i.status, i.incident_date, i.description, i.investigator,
+               i.location_id,
+               COALESCE(l.name, i.location, 'Unassigned') AS location_label
+        FROM incident_register i
+        LEFT JOIN hse_locations l ON l.id = i.location_id
+        WHERE i.deleted_at IS NULL ${yr("i", "incident_date")} ${loc("i")}
+        ORDER BY i.incident_date DESC NULLS LAST, i.id DESC
+        LIMIT 100
+      `,
+    ),
+    inspectionRegister: start(
+      sql`
+        SELECT s.id, s.inspection_date, s.type, s.work_activity, s.result,
+               s.case_status, s.finding, s.inspected_by,
+               COALESCE(l.name, NULLIF(TRIM(s.location), ''), 'Unassigned') AS location_label
+        FROM inspection_schedule s
+        LEFT JOIN hse_locations l ON l.id = s.location_id
+        WHERE true ${yr("s", "inspection_date")} ${loc("s")}
+        ORDER BY s.inspection_date DESC NULLS LAST, s.id DESC
+        LIMIT 100
+      `,
+    ),
+    toolboxByMonth: start(
+      sql`
+        SELECT to_char(date_trunc('month', t.meeting_date), 'Mon YY') AS month,
+               date_trunc('month', t.meeting_date)                    AS sort_key,
+               count(*)::int AS value
+        FROM hse_toolbox_meetings t
+        WHERE t.meeting_date IS NOT NULL ${yr("t", "meeting_date")}
+        GROUP BY 1, 2 ORDER BY 2
+      `,
+    ),
+    bocByMonth: start(
+      sql`
+        SELECT to_char(date_trunc('month', b.boc_date), 'Mon YY') AS month,
+               date_trunc('month', b.boc_date)                    AS sort_key,
+               count(*)::int AS value
+        FROM boc_reports b
+        WHERE b.boc_date IS NOT NULL ${yr("b", "boc_date")} ${loc("b")}
+        GROUP BY 1, 2 ORDER BY 2
+      `,
+    ),
+    riskMatrix: start(
+      sql`
+        SELECT likelihood, severity, count(*)::int AS count
+        FROM hse_risk_register
+        WHERE status = 'active' ${loc("hse_risk_register")}
+        GROUP BY 1, 2
+      `,
+    ),
+    riskByBand: start(
+      sql`
+        SELECT CASE
+                 WHEN likelihood * severity >= 20 THEN 'Critical'
+                 WHEN likelihood * severity >= 10 THEN 'High'
+                 WHEN likelihood * severity >= 5  THEN 'Medium'
+                 ELSE 'Low'
+               END AS name,
+               count(*)::int AS value
+        FROM hse_risk_register
+        WHERE status = 'active' ${loc("hse_risk_register")}
+        GROUP BY 1
+      `,
+    ),
+    ppeStock: start(
+      sql`
+        SELECT it.name, it.unit, it.min_stock, it.reorder_level,
+               (COALESCE(rec.qty, 0) - COALESCE(iss.qty, 0) + COALESCE(adj.qty, 0))::int AS on_hand
+        FROM hse_ppe_items it
+        LEFT JOIN (
+          SELECT r.item_id, SUM(r.quantity)::int AS qty FROM hse_ppe_receipts r
+          WHERE true ${loc("r")}
+          GROUP BY r.item_id
+        ) rec ON rec.item_id = it.id
+        LEFT JOIN (
+          SELECT i.item_id, SUM(i.quantity)::int AS qty FROM hse_ppe_issuance i
+          WHERE i.delegated_from_id IS NULL ${loc("i")}
+          GROUP BY i.item_id
+        ) iss ON iss.item_id = it.id
+        LEFT JOIN (
+          SELECT a.item_id, SUM(a.difference)::int AS qty FROM hse_ppe_adjustments a
+          WHERE true ${loc("a")}
+          GROUP BY a.item_id
+        ) adj ON adj.item_id = it.id
+        WHERE it.active = 1
+        ORDER BY it.sort_order, it.name
+      `,
+    ),
+    ppeByMonth: start(
+      sql`
+        WITH issued AS (
+          SELECT date_trunc('month', i.issued_date) AS sort_key,
+                 SUM(i.quantity)::int               AS issued
+          FROM hse_ppe_issuance i
+          WHERE i.issued_date IS NOT NULL ${yr("i", "issued_date")} ${loc("i")}
+          GROUP BY 1
+        ),
+        received AS (
+          SELECT date_trunc('month', r.received_date) AS sort_key,
+                 SUM(r.quantity)::int                 AS received,
+                 SUM(COALESCE(r.total_cost, r.quantity * COALESCE(it.unit_cost, 0)))::numeric AS spend
+          FROM hse_ppe_receipts r
+          LEFT JOIN hse_ppe_items it ON it.id = r.item_id
+          WHERE r.received_date IS NOT NULL ${yr("r", "received_date")} ${loc("r")}
+          GROUP BY 1
+        )
+        SELECT to_char(COALESCE(issued.sort_key, received.sort_key), 'Mon YY') AS month,
+               COALESCE(issued.sort_key, received.sort_key)                    AS sort_key,
+               COALESCE(issued.issued, 0)                                      AS issued,
+               COALESCE(received.received, 0)                                  AS received,
+               COALESCE(received.spend, 0)                                     AS spend
+        FROM issued
+        FULL OUTER JOIN received ON received.sort_key = issued.sort_key
+        ORDER BY 2
+      `,
+    ),
+  };
+
+  // ── Safe manhours ────────────────────────────────────────────────────
+  const [manhourTotals] = rowsOf(await queries.manhourTotals);
+
+  const manhoursByMonth = rowsOf(await queries.manhoursByMonth);
+
+  /**
+   * Manhours per site.
+   *
+   * The site comes off the annotation row on `safe_manhours_projects` — the
+   * row that hangs off either an external project (`m.project_id`) or a
+   * Contract Management contract (`m.contract_id`, unique on that table so
+   * this join cannot multiply the sum). In preference order: the Location
+   * Site from the register, then the free-text State beside it, then the
+   * contract's own Plant, which is the fallback the grid itself shows.
+   *
+   * It deliberately does NOT read `safe_manhours.location_id`. That column
+   * is an additive link nothing has ever written to — no route sets it and
+   * the grid does not send it — so joining on it put every row in one
+   * "Unassigned" bucket and reported exactly one active site however many
+   * had been keyed in. The register link that replaced it lives one level
+   * up, on the project/contract, not on each month's figure.
+   */
+
+  const manhoursByLocation = rowsOf(await queries.manhoursByLocation);
 
   /**
    * The same two totals again, each split one level further, so the dashboard
@@ -233,35 +732,9 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * fixed set of columns cannot be declared here, and the chart has to walk
    * the rows to discover its own series either way.
    */
-  const manhoursByMonthLocation = rowsOf(
-    await db.execute(sql`
-      SELECT m.year, m.month,
-             ${manhourSite} AS location,
-             COALESCE(SUM(m.manhours), 0)::numeric AS manhours
-      FROM safe_manhours m
-      ${manhourSiteJoins}
-      WHERE true
-        ${yrCol("m")}
-        ${loc("m")}
-      GROUP BY 1, 2, 3
-      ORDER BY 1, 2
-    `),
-  );
+  const manhoursByMonthLocation = rowsOf(await queries.manhoursByMonthLocation);
 
-  const manhoursByLocationWorkforce = rowsOf(
-    await db.execute(sql`
-      SELECT ${manhourSite} AS name,
-             m.workforce_type AS workforce,
-             COALESCE(SUM(m.manhours), 0)::numeric AS manhours
-      FROM safe_manhours m
-      ${manhourSiteJoins}
-      WHERE true
-        ${yrCol("m")}
-        ${loc("m")}
-      GROUP BY 1, 2
-      ORDER BY 1, 2
-    `),
-  );
+  const manhoursByLocationWorkforce = rowsOf(await queries.manhoursByLocationWorkforce);
 
   /**
    * Active sites: distinct locations from the HSE Location Register across
@@ -279,63 +752,15 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * nothing. Dates are text columns, hence the NULLIF/cast: an empty string
    * is "no end date", not a date of zero.
    */
-  const [activeSites] = rowsOf(
-    await db.execute(sql`
-      SELECT COUNT(DISTINCT p.location_id)::int AS n
-      FROM safe_manhours_projects p
-      LEFT JOIN contracts c ON c.id = p.contract_id
-      WHERE p.location_id IS NOT NULL
-        AND p.hidden = false
-        ${loc("p")}
-        AND (
-          (p.contract_id IS NOT NULL
-            AND COALESCE(c.cancelled, false) = false
-            AND (NULLIF(c.contract_end_date, '')::date IS NULL
-                 OR NULLIF(c.contract_end_date, '')::date >= CURRENT_DATE))
-          OR
-          (p.contract_id IS NULL
-            AND p.project_status NOT IN ('cancelled', 'completed')
-            AND (NULLIF(p.contract_end_date, '')::date IS NULL
-                 OR NULLIF(p.contract_end_date, '')::date >= CURRENT_DATE))
-        )
-    `),
-  );
+  const [activeSites] = rowsOf(await queries.activeSites);
   const activeLocations = Number(activeSites?.n ?? 0);
 
-  const manhoursByWorkforce = rowsOf(
-    await db.execute(sql`
-      SELECT m.workforce_type AS name,
-             COALESCE(SUM(m.manhours), 0)::numeric AS manhours
-      FROM safe_manhours m
-      WHERE true
-        ${yrCol("m")}
-        ${loc("m")}
-      GROUP BY m.workforce_type ORDER BY manhours DESC
-    `),
-  );
+  const manhoursByWorkforce = rowsOf(await queries.manhoursByWorkforce);
 
-  const manhoursByYear = rowsOf(
-    await db.execute(sql`
-      SELECT m.year, COALESCE(SUM(m.manhours), 0)::numeric AS manhours
-      FROM safe_manhours m
-      WHERE true ${loc("m")}
-      GROUP BY m.year ORDER BY m.year
-    `),
-  );
+  const manhoursByYear = rowsOf(await queries.manhoursByYear);
 
   // ── Incidents ────────────────────────────────────────────────────────
-  const incidentRows = rowsOf(
-    await db.execute(sql`
-      SELECT i.id, i.incident_type, i.severity, i.severity_score, i.status,
-             i.incident_date, i.location_id,
-             COALESCE(l.name, i.location, 'Unassigned') AS location_label,
-             EXTRACT(YEAR FROM i.incident_date)::int    AS year,
-             EXTRACT(MONTH FROM i.incident_date)::int   AS month
-      FROM incident_register i
-      LEFT JOIN hse_locations l ON l.id = i.location_id
-      WHERE i.deleted_at IS NULL ${yr("i", "incident_date")} ${loc("i")}
-    `),
-  );
+  const incidentRows = rowsOf(await queries.incidentRows);
 
   const byCategory: Record<string, number> = { other: 0 };
   for (const c of INCIDENT_CATEGORIES) byCategory[c.key] = 0;
@@ -408,52 +833,18 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
     (a, b) => a.year - b.year || a.month - b.month,
   );
 
-  const incidentsByYear = rowsOf(
-    await db.execute(sql`
-      SELECT EXTRACT(YEAR FROM i.incident_date)::int AS year, count(*)::int AS value
-      FROM incident_register i
-      WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${loc("i")}
-      GROUP BY 1 ORDER BY 1
-    `),
-  );
+  const incidentsByYear = rowsOf(await queries.incidentsByYear);
 
   const openIncidents = incidentRows.filter(
     (r: any) => (r.status ?? "").toLowerCase() !== "closed",
   ).length;
 
   // ── UAUC ─────────────────────────────────────────────────────────────
-  const uaucByClassification = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(NULLIF(TRIM(u.classification), ''), 'Unclassified') AS name,
-             count(*)::int AS value
-      FROM uauc_reports u
-      WHERE true ${yr("u", "observation_date")} ${loc("u")}
-      GROUP BY 1 ORDER BY value DESC
-    `),
-  );
+  const uaucByClassification = rowsOf(await queries.uaucByClassification);
 
-  const [uaucTotals] = rowsOf(
-    await db.execute(sql`
-      SELECT count(*)::int                                                       AS total,
-             count(*) FILTER (WHERE lower(COALESCE(u.status,'')) = 'closed')::int AS closed,
-             -- stop_work is a real boolean column, not text like the status
-             -- fields beside it.
-             count(*) FILTER (WHERE u.stop_work IS TRUE)::int AS stop_work
-      FROM uauc_reports u
-      WHERE true ${yr("u", "observation_date")} ${loc("u")}
-    `),
-  );
+  const [uaucTotals] = rowsOf(await queries.uaucTotals);
 
-  const uaucByLocation = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(l.name, NULLIF(TRIM(u.location), ''), 'Unassigned') AS name,
-             count(*)::int AS value
-      FROM uauc_reports u
-      LEFT JOIN hse_locations l ON l.id = u.location_id
-      WHERE true ${yr("u", "observation_date")} ${loc("u")}
-      GROUP BY 1 ORDER BY value DESC
-    `),
-  );
+  const uaucByLocation = rowsOf(await queries.uaucByLocation);
 
   /**
    * The controls found missing most often. `gaps` is the specific control
@@ -466,37 +857,14 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * `uaucTotals.total` — every observation in scope, including those with no
    * gap recorded — so "covers 20% of observations" means what it says.
    */
-  const uaucTopGaps = rowsOf(
-    await db.execute(sql`
-      -- Folded to upper case before grouping: the picker's options are all
-      -- upper case, but imported rows are not, and "General"/"GENERAL" are
-      -- one gap counted twice if they are not folded together.
-      SELECT UPPER(TRIM(u.gaps)) AS name, count(*)::int AS value
-      FROM uauc_reports u
-      WHERE NULLIF(TRIM(COALESCE(u.gaps, '')), '') IS NOT NULL
-        ${yr("u", "observation_date")} ${loc("u")}
-      GROUP BY 1
-      ORDER BY value DESC, name ASC
-      LIMIT 8
-    `),
-  );
+  const uaucTopGaps = rowsOf(await queries.uaucTopGaps);
 
   /**
    * The work categories the observations sit in (Scaffolding, Working at
    * Height, Permit to Work, …), ranked and capped the same way as the gaps
    * above and read against the same denominator.
    */
-  const uaucTopCaseSpecifics = rowsOf(
-    await db.execute(sql`
-      SELECT UPPER(TRIM(u.case_specific)) AS name, count(*)::int AS value
-      FROM uauc_reports u
-      WHERE NULLIF(TRIM(COALESCE(u.case_specific, '')), '') IS NOT NULL
-        ${yr("u", "observation_date")} ${loc("u")}
-      GROUP BY 1
-      ORDER BY value DESC, name ASC
-      LIMIT 8
-    `),
-  );
+  const uaucTopCaseSpecifics = rowsOf(await queries.uaucTopCaseSpecifics);
 
   /**
    * The same observations one level deeper: registered site, then the spot
@@ -504,51 +872,14 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * name only the site — so a null is a real answer here, not missing data,
    * and the page shows it as its own share of the site rather than dropping it.
    */
-  const uaucByLocationSub = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(l.name, NULLIF(TRIM(u.location), ''), 'Unassigned') AS name,
-             NULLIF(TRIM(COALESCE(u.sub_location, '')), '')               AS sub,
-             count(*)::int AS value
-      FROM uauc_reports u
-      LEFT JOIN hse_locations l ON l.id = u.location_id
-      WHERE true ${yr("u", "observation_date")} ${loc("u")}
-      GROUP BY 1, 2 ORDER BY value DESC
-    `),
-  );
+  const uaucByLocationSub = rowsOf(await queries.uaucByLocationSub);
 
-  const uaucByMonth = rowsOf(
-    await db.execute(sql`
-      SELECT to_char(date_trunc('month', u.observation_date), 'Mon YY') AS month,
-             date_trunc('month', u.observation_date)                    AS sort_key,
-             count(*)::int AS value
-      FROM uauc_reports u
-      WHERE u.observation_date IS NOT NULL ${yr("u", "observation_date")} ${loc("u")}
-      GROUP BY 1, 2 ORDER BY 2
-    `),
-  );
+  const uaucByMonth = rowsOf(await queries.uaucByMonth);
 
   // ── Audit and inspection ─────────────────────────────────────────────
-  const [inspectionTotals] = rowsOf(
-    await db.execute(sql`
-      SELECT count(*)::int                                                          AS total,
-             count(*) FILTER (WHERE lower(COALESCE(s.result,'')) = 'pass')::int      AS passed,
-             count(*) FILTER (WHERE lower(COALESCE(s.result,'')) = 'fail')::int      AS failed,
-             count(*) FILTER (WHERE s.case_status = 'open')::int                     AS open_cases,
-             count(*) FILTER (WHERE s.case_status = 'closed')::int                   AS closed_cases,
-             count(*) FILTER (WHERE NULLIF(TRIM(COALESCE(s.finding,'')), '') IS NOT NULL)::int AS findings
-      FROM inspection_schedule s
-      WHERE true ${yr("s", "inspection_date")} ${loc("s")}
-    `),
-  );
+  const [inspectionTotals] = rowsOf(await queries.inspectionTotals);
 
-  const inspectionsByType = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(NULLIF(TRIM(s.type), ''), 'Unspecified') AS name, count(*)::int AS value
-      FROM inspection_schedule s
-      WHERE true ${yr("s", "inspection_date")} ${loc("s")}
-      GROUP BY 1 ORDER BY value DESC
-    `),
-  );
+  const inspectionsByType = rowsOf(await queries.inspectionsByType);
 
   /**
    * Inspections by registered site, then by the spot within it — the same
@@ -556,58 +887,19 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * component. `sub_location` is free text and often empty; a null is a real
    * answer, not missing data.
    */
-  const inspectionsByLocationSub = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(l.name, NULLIF(TRIM(s.location), ''), 'Unassigned') AS name,
-             NULLIF(TRIM(COALESCE(s.sub_location, '')), '')               AS sub,
-             count(*)::int AS value
-      FROM inspection_schedule s
-      LEFT JOIN hse_locations l ON l.id = s.location_id
-      WHERE true ${yr("s", "inspection_date")} ${loc("s")}
-      GROUP BY 1, 2 ORDER BY value DESC
-    `),
-  );
+  const inspectionsByLocationSub = rowsOf(await queries.inspectionsByLocationSub);
 
   /**
    * What was inspected — PPE Inspection, Site Inspection, Toolbox Talk. A
    * different axis from `type` above, which says whether the visit was an
    * audit or a routine round.
    */
-  const inspectionsByInspectionType = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(NULLIF(TRIM(s.inspection_type), ''), 'Unspecified') AS name,
-             count(*)::int AS value
-      FROM inspection_schedule s
-      WHERE true ${yr("s", "inspection_date")} ${loc("s")}
-      GROUP BY 1 ORDER BY value DESC
-    `),
-  );
+  const inspectionsByInspectionType = rowsOf(await queries.inspectionsByInspectionType);
 
-  const inspectionsByMonth = rowsOf(
-    await db.execute(sql`
-      SELECT to_char(date_trunc('month', s.inspection_date), 'Mon YY') AS month,
-             date_trunc('month', s.inspection_date)                    AS sort_key,
-             count(*)::int AS value,
-             count(*) FILTER (WHERE lower(COALESCE(s.result,'')) = 'fail')::int AS failed
-      FROM inspection_schedule s
-      WHERE s.inspection_date IS NOT NULL ${yr("s", "inspection_date")} ${loc("s")}
-      GROUP BY 1, 2 ORDER BY 2
-    `),
-  );
+  const inspectionsByMonth = rowsOf(await queries.inspectionsByMonth);
 
   // ── Open action items, BOC, toolbox (leading indicators) ─────────────
-  const [actionTotals] = rowsOf(
-    await db.execute(sql`
-      SELECT count(*)::int                                             AS total,
-             count(*) FILTER (WHERE o.status = 'open')::int             AS open,
-             count(*) FILTER (
-               WHERE o.status = 'open'
-                 AND (o.corrective_action_due_date < CURRENT_DATE
-                   OR o.preventive_action_due_date < CURRENT_DATE)
-             )::int                                                     AS overdue
-      FROM open_action_items o
-    `),
-  );
+  const [actionTotals] = rowsOf(await queries.actionTotals);
 
   /**
    * Raised against settled, month by month, for the two things that carry a
@@ -622,48 +914,9 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * Action items carry no location, so the location filter cannot narrow
    * them; the same is already true of the action totals beside this.
    */
-  const auditClosureFlow = rowsOf(
-    await db.execute(sql`
-      WITH flow AS (
-        SELECT date_trunc('month', i.inspection_date) AS m,
-               'casesOpened' AS series, count(*)::int AS value
-        FROM inspection_schedule i
-        WHERE i.case_status IS NOT NULL AND i.inspection_date IS NOT NULL
-          ${yr("i", "inspection_date")} ${loc("i")}
-        GROUP BY 1
-        UNION ALL
-        SELECT date_trunc('month', i.case_closed_at),
-               'casesClosed', count(*)::int
-        FROM inspection_schedule i
-        WHERE i.case_closed_at IS NOT NULL
-          ${yr("i", "case_closed_at")} ${loc("i")}
-        GROUP BY 1
-        UNION ALL
-        SELECT date_trunc('month', o.created_at),
-               'actionsOpened', count(*)::int
-        FROM open_action_items o
-        WHERE o.created_at IS NOT NULL ${yr("o", "created_at")}
-        GROUP BY 1
-        UNION ALL
-        SELECT date_trunc('month', o.closed_at),
-               'actionsClosed', count(*)::int
-        FROM open_action_items o
-        WHERE o.closed_at IS NOT NULL ${yr("o", "closed_at")}
-        GROUP BY 1
-      )
-      SELECT to_char(m, 'Mon YY') AS month, m AS sort_key, series, value
-      FROM flow ORDER BY m
-    `),
-  );
+  const auditClosureFlow = rowsOf(await queries.auditClosureFlow);
 
-  const [bocTotals] = rowsOf(
-    await db.execute(sql`
-      SELECT count(*)::int AS total,
-             count(*) FILTER (WHERE lower(COALESCE(b.behaviour,'')) LIKE '%undesired%')::int AS undesired
-      FROM boc_reports b
-      WHERE true ${yr("b", "boc_date")} ${loc("b")}
-    `),
-  );
+  const [bocTotals] = rowsOf(await queries.bocTotals);
 
   /**
    * Toolbox meetings come from `hse_toolbox_meetings` — the table the Toolbox
@@ -676,32 +929,11 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * link into the Location Register, so there is nothing to match `loc()`
    * against.
    */
-  const [toolboxTotals] = rowsOf(
-    await db.execute(sql`
-      SELECT count(*)::int AS total
-      FROM hse_toolbox_meetings t
-      WHERE true ${yr("t", "meeting_date")}
-    `),
-  );
+  const [toolboxTotals] = rowsOf(await queries.toolboxTotals);
 
   // ── Plant entry validity ─────────────────────────────────────────────
   // Match the register’s effective PIMS date and 30-day readiness window.
-  const [entryTotals] = rowsOf(
-    await db.execute(sql`
-      WITH v AS (
-        SELECT ${effectivePimsExpiry} AS pims, ${malaysiaToday} AS today
-        FROM hse_manpower
-        WHERE archived_at IS NULL
-      )
-      SELECT count(*)::int                                                        AS total,
-             count(*) FILTER (WHERE pims IS NULL)::int                            AS incomplete,
-             count(*) FILTER (WHERE pims < today)::int                            AS expired,
-             count(*) FILTER (WHERE pims >= today
-                                AND pims <= today + 30)::int                      AS expiring,
-             count(*) FILTER (WHERE pims > today + 30)::int                       AS valid
-      FROM v
-    `),
-  );
+  const [entryTotals] = rowsOf(await queries.entryTotals);
 
   // ── Safe days ────────────────────────────────────────────────────────
   /**
@@ -717,26 +949,14 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * page must be able to caption it honestly rather than implying an incident
    * happened that day.
    */
-  const allIncidentDates = rowsOf(
-    await db.execute(sql`
-      SELECT i.incident_type, i.incident_date
-      FROM incident_register i
-      WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${loc("i")}
-    `),
-  );
+  const allIncidentDates = rowsOf(await queries.allIncidentDates);
   const recordableSet = new Set([...recordableKeys, "fatality"]);
   const lastRecordable = allIncidentDates
     .filter((r: any) => recordableSet.has(categorise(r.incident_type)))
     .map((r: any) => new Date(r.incident_date))
     .sort((a: Date, b: Date) => b.getTime() - a.getTime())[0];
 
-  const [firstManhour] = rowsOf(
-    await db.execute(sql`
-      SELECT MIN(make_date(m.year, m.month, 1)) AS started
-      FROM safe_manhours m
-      WHERE true ${loc("m")}
-    `),
-  );
+  const [firstManhour] = rowsOf(await queries.firstManhour);
 
   const dayCount = (from: Date | null | undefined) =>
     from == null
@@ -756,55 +976,20 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * "Total Safe Hours" headline, which is cumulative by definition and would
    * be meaningless if a filter could shrink it.
    */
-  const [cumulative] = rowsOf(
-    await db.execute(sql`
-      SELECT COALESCE(SUM(m.manhours), 0)::numeric AS total,
-             MIN(m.year)::int                      AS first_year
-      FROM safe_manhours m
-    `),
-  );
+  const [cumulative] = rowsOf(await queries.cumulative);
 
   // ── UAUC by quarter ──────────────────────────────────────────────────
-  const uaucByQuarter = rowsOf(
-    await db.execute(sql`
-      SELECT to_char(date_trunc('quarter', u.observation_date), 'YYYY "Q"Q') AS quarter,
-             date_trunc('quarter', u.observation_date)                       AS sort_key,
-             COALESCE(NULLIF(TRIM(u.classification), ''), 'Unclassified')     AS name,
-             count(*)::int AS value
-      FROM uauc_reports u
-      WHERE u.observation_date IS NOT NULL ${yr("u", "observation_date")} ${loc("u")}
-      GROUP BY 1, 2, 3 ORDER BY 2
-    `),
-  );
+  const uaucByQuarter = rowsOf(await queries.uaucByQuarter);
 
   /**
    * The same split as `uaucByQuarter`, a month at a time — the observation
    * trend is read monthly. Kept as its own query rather than derived from the
    * quarterly rows, which cannot be un-summed back into months.
    */
-  const uaucByMonthClass = rowsOf(
-    await db.execute(sql`
-      SELECT to_char(date_trunc('month', u.observation_date), 'Mon YY') AS month,
-             date_trunc('month', u.observation_date)                    AS sort_key,
-             COALESCE(NULLIF(TRIM(u.classification), ''), 'Unclassified') AS name,
-             count(*)::int AS value
-      FROM uauc_reports u
-      WHERE u.observation_date IS NOT NULL ${yr("u", "observation_date")} ${loc("u")}
-      GROUP BY 1, 2, 3 ORDER BY 2
-    `),
-  );
+  const uaucByMonthClass = rowsOf(await queries.uaucByMonthClass);
 
   // ── Incidents by month ───────────────────────────────────────────────
-  const incidentsByMonth = rowsOf(
-    await db.execute(sql`
-      SELECT to_char(date_trunc('month', i.incident_date), 'Mon YY') AS month,
-             date_trunc('month', i.incident_date)                    AS sort_key,
-             count(*)::int AS value
-      FROM incident_register i
-      WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${yr("i", "incident_date")} ${loc("i")}
-      GROUP BY 1, 2 ORDER BY 2
-    `),
-  );
+  const incidentsByMonth = rowsOf(await queries.incidentsByMonth);
 
   /**
    * The same incidents keyed by calendar month rather than by a month label,
@@ -817,16 +1002,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * the month apart. Both honour the year filter, so picking a year leaves
    * one line — the comparison is what the default "all years" is for.
    */
-  const incidentsByYearMonth = rowsOf(
-    await db.execute(sql`
-      SELECT EXTRACT(YEAR FROM i.incident_date)::int  AS year,
-             EXTRACT(MONTH FROM i.incident_date)::int AS month,
-             count(*)::int AS value
-      FROM incident_register i
-      WHERE i.deleted_at IS NULL AND i.incident_date IS NOT NULL ${yr("i", "incident_date")} ${loc("i")}
-      GROUP BY 1, 2 ORDER BY 1, 2
-    `),
-  );
+  const incidentsByYearMonth = rowsOf(await queries.incidentsByYearMonth);
 
   /**
    * The register itself, most recent first. The source report showed the rows
@@ -834,19 +1010,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * counted is what makes a safety dashboard untrustworthy. Capped so one
    * busy site cannot make the response unbounded.
    */
-  const incidentRegister = rowsOf(
-    await db.execute(sql`
-      SELECT i.id, i.reference_no, i.incident_type, i.severity, i.severity_score,
-             i.status, i.incident_date, i.description, i.investigator,
-             i.location_id,
-             COALESCE(l.name, i.location, 'Unassigned') AS location_label
-      FROM incident_register i
-      LEFT JOIN hse_locations l ON l.id = i.location_id
-      WHERE i.deleted_at IS NULL ${yr("i", "incident_date")} ${loc("i")}
-      ORDER BY i.incident_date DESC NULLS LAST, i.id DESC
-      LIMIT 100
-    `),
-  );
+  const incidentRegister = rowsOf(await queries.incidentRegister);
 
   /**
    * The incident risk matrix: severity as entered (1-5) against occurrence
@@ -898,93 +1062,21 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
     };
   });
 
-  const inspectionRegister = rowsOf(
-    await db.execute(sql`
-      SELECT s.id, s.inspection_date, s.type, s.work_activity, s.result,
-             s.case_status, s.finding, s.inspected_by,
-             COALESCE(l.name, NULLIF(TRIM(s.location), ''), 'Unassigned') AS location_label
-      FROM inspection_schedule s
-      LEFT JOIN hse_locations l ON l.id = s.location_id
-      WHERE true ${yr("s", "inspection_date")} ${loc("s")}
-      ORDER BY s.inspection_date DESC NULLS LAST, s.id DESC
-      LIMIT 100
-    `),
-  );
+  const inspectionRegister = rowsOf(await queries.inspectionRegister);
 
   // ── Toolbox and BOC by month (leading-indicator trend) ────────────────
-  const toolboxByMonth = rowsOf(
-    await db.execute(sql`
-      SELECT to_char(date_trunc('month', t.meeting_date), 'Mon YY') AS month,
-             date_trunc('month', t.meeting_date)                    AS sort_key,
-             count(*)::int AS value
-      FROM hse_toolbox_meetings t
-      WHERE t.meeting_date IS NOT NULL ${yr("t", "meeting_date")}
-      GROUP BY 1, 2 ORDER BY 2
-    `),
-  );
+  const toolboxByMonth = rowsOf(await queries.toolboxByMonth);
 
-  const bocByMonth = rowsOf(
-    await db.execute(sql`
-      SELECT to_char(date_trunc('month', b.boc_date), 'Mon YY') AS month,
-             date_trunc('month', b.boc_date)                    AS sort_key,
-             count(*)::int AS value
-      FROM boc_reports b
-      WHERE b.boc_date IS NOT NULL ${yr("b", "boc_date")} ${loc("b")}
-      GROUP BY 1, 2 ORDER BY 2
-    `),
-  );
+  const bocByMonth = rowsOf(await queries.bocByMonth);
 
   // ── Risk register ────────────────────────────────────────────────────
   /** Occupied cells of the 5×5 matrix, for the grid the report leads with. */
-  const riskMatrix = rowsOf(
-    await db.execute(sql`
-      SELECT likelihood, severity, count(*)::int AS count
-      FROM hse_risk_register
-      WHERE status = 'active' ${loc("hse_risk_register")}
-      GROUP BY 1, 2
-    `),
-  );
+  const riskMatrix = rowsOf(await queries.riskMatrix);
 
-  const riskByBand = rowsOf(
-    await db.execute(sql`
-      SELECT CASE
-               WHEN likelihood * severity >= 20 THEN 'Critical'
-               WHEN likelihood * severity >= 10 THEN 'High'
-               WHEN likelihood * severity >= 5  THEN 'Medium'
-               ELSE 'Low'
-             END AS name,
-             count(*)::int AS value
-      FROM hse_risk_register
-      WHERE status = 'active' ${loc("hse_risk_register")}
-      GROUP BY 1
-    `),
-  );
+  const riskByBand = rowsOf(await queries.riskByBand);
 
   // ── PPE ──────────────────────────────────────────────────────────────
-  const ppeStock = rowsOf(
-    await db.execute(sql`
-      SELECT it.name, it.unit, it.min_stock, it.reorder_level,
-             (COALESCE(rec.qty, 0) - COALESCE(iss.qty, 0) + COALESCE(adj.qty, 0))::int AS on_hand
-      FROM hse_ppe_items it
-      LEFT JOIN (
-        SELECT r.item_id, SUM(r.quantity)::int AS qty FROM hse_ppe_receipts r
-        WHERE true ${loc("r")}
-        GROUP BY r.item_id
-      ) rec ON rec.item_id = it.id
-      LEFT JOIN (
-        SELECT i.item_id, SUM(i.quantity)::int AS qty FROM hse_ppe_issuance i
-        WHERE i.delegated_from_id IS NULL ${loc("i")}
-        GROUP BY i.item_id
-      ) iss ON iss.item_id = it.id
-      LEFT JOIN (
-        SELECT a.item_id, SUM(a.difference)::int AS qty FROM hse_ppe_adjustments a
-        WHERE true ${loc("a")}
-        GROUP BY a.item_id
-      ) adj ON adj.item_id = it.id
-      WHERE it.active = 1
-      ORDER BY it.sort_order, it.name
-    `),
-  );
+  const ppeStock = rowsOf(await queries.ppeStock);
 
   /**
    * PPE movement by month: issued out against received in, plus what the
@@ -996,34 +1088,7 @@ router.get("/hse/dashboard", async (req, res): Promise<void> => {
    * forward from a hardcoded burn rate; nothing in these tables supports that
    * without inventing a trend, so the panel is left out rather than faked.
    */
-  const ppeByMonth = rowsOf(
-    await db.execute(sql`
-      WITH issued AS (
-        SELECT date_trunc('month', i.issued_date) AS sort_key,
-               SUM(i.quantity)::int               AS issued
-        FROM hse_ppe_issuance i
-        WHERE i.issued_date IS NOT NULL ${yr("i", "issued_date")} ${loc("i")}
-        GROUP BY 1
-      ),
-      received AS (
-        SELECT date_trunc('month', r.received_date) AS sort_key,
-               SUM(r.quantity)::int                 AS received,
-               SUM(COALESCE(r.total_cost, r.quantity * COALESCE(it.unit_cost, 0)))::numeric AS spend
-        FROM hse_ppe_receipts r
-        LEFT JOIN hse_ppe_items it ON it.id = r.item_id
-        WHERE r.received_date IS NOT NULL ${yr("r", "received_date")} ${loc("r")}
-        GROUP BY 1
-      )
-      SELECT to_char(COALESCE(issued.sort_key, received.sort_key), 'Mon YY') AS month,
-             COALESCE(issued.sort_key, received.sort_key)                    AS sort_key,
-             COALESCE(issued.issued, 0)                                      AS issued,
-             COALESCE(received.received, 0)                                  AS received,
-             COALESCE(received.spend, 0)                                     AS spend
-      FROM issued
-      FULL OUTER JOIN received ON received.sort_key = issued.sort_key
-      ORDER BY 2
-    `),
-  );
+  const ppeByMonth = rowsOf(await queries.ppeByMonth);
 
   // ── Health score ─────────────────────────────────────────────────────
   /**
