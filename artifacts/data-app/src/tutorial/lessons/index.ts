@@ -1,4 +1,5 @@
 import type { Lesson, PlannedLesson } from "../types";
+import { t } from "./helpers";
 import { basicsLesson } from "./basics";
 import { uaucIncidentsLesson } from "./uauc-incidents";
 import { toolboxLesson } from "./toolbox";
@@ -32,7 +33,10 @@ export const LESSONS: Lesson[] = [
  * Lessons still to build. Only super admins see them in the picker, marked
  * "Coming soon", so nobody else is offered a lesson they cannot start.
  */
-export const PLANNED_LESSONS: PlannedLesson[] = [];
+export const PLANNED_LESSONS: PlannedLesson[] = [
+  { id: "training", module: "training", title: t("HSE Training: plan, attend, matrix", "HSE Training: rancang, hadir, matriks"), phase: 2 },
+  { id: "release-letters", module: "hse_admin", title: t("Release letters and approval", "Surat pelepasan dan kelulusan"), phase: 2 },
+];
 
 export function findLesson(id: string): Lesson | undefined {
   return LESSONS.find((l) => l.id === id);
