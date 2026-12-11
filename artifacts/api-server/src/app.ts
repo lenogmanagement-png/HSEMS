@@ -6,6 +6,7 @@ import router from "./routes";
 import healthRouter from "./routes/health";
 import { logger } from "./lib/logger";
 import { attachUser } from "./middlewares/auth";
+import { tutorialWriteGuard } from "./middlewares/tutorial";
 
 const app: Express = express();
 
@@ -56,6 +57,9 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(attachUser);
+// Ahead of every API route, public ones included: while the tutorial cookie
+// is set, no write can reach a route (see middlewares/tutorial.ts).
+app.use(tutorialWriteGuard);
 
 app.use("/api", router);
 

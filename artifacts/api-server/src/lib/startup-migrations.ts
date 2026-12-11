@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title", "011_hse_training", "012_hse_training_qr_attendance", "013_hse_training_attendance_import", "014_hse_training_import_previews", "015_hse_training_participant_types", "016_hse_ppe_stock_adjustments", "017_hse_ppe_qr_collection", "018_hse_ppe_adjustment_constraints", "020_hse_matrix_phase1", "021_hse_matrix_frequency_validation", "022_hse_training_vendor_participant", "023_hse_toolbox_photo_files", "024_hse_pims_reminders", "025_hse_pims_reminder_history_index"] as const;
+export const startupMigrations = ["005_ppe_evaluation_version", "006_ppe_submission_retries", "007_release_letter_signed_revisions", "008_release_letter_account_linking", "009_incident_soft_deletion", "010_site_inspection_project_title", "011_hse_training", "012_hse_training_qr_attendance", "013_hse_training_attendance_import", "014_hse_training_import_previews", "015_hse_training_participant_types", "016_hse_ppe_stock_adjustments", "017_hse_ppe_qr_collection", "018_hse_ppe_adjustment_constraints", "020_hse_matrix_phase1", "021_hse_matrix_frequency_validation", "022_hse_training_vendor_participant", "023_hse_toolbox_photo_files", "024_hse_pims_reminders", "025_hse_pims_reminder_history_index", "026_tutorial_progress"] as const;
 const migrationsDirectory = existsSync(new URL("./migrations/",import.meta.url))
   ? new URL("./migrations/",import.meta.url) : new URL("../../../../lib/db/migrations/",import.meta.url);
 
@@ -65,6 +65,7 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       ppe_inspection_submissions: { actor_id: "integer",submission_id: "uuid",payload_hash: "text",inspection_id: "integer",created_at: "timestamp with time zone" },
       hse_release_letter_signed_revisions: { id: "integer",letter_id: "integer",revision: "integer",pdf: "bytea",sha256: "text",original_sha256: "text",authorization_reference: "text",reason: "text",signature_sha256: "text",signatory_name: "text",signatory_position: "text",created_by: "integer",created_at: "timestamp with time zone" },
       hse_release_letter_account_links: { token_hash: "text",approver_id: "integer",approver_version: "integer",requested_by: "integer",claimed_by: "integer",expires_at: "timestamp with time zone",completed_at: "timestamp with time zone",created_at: "timestamp with time zone" },
+      tutorial_progress: { user_id: "integer", lesson_id: "text", completed_at: "timestamp with time zone" },
       hse_release_letter_account_link_audit: { id: "bigint",approver_id: "integer",actor_id: "integer",previous_user_id: "integer",linked_user_id: "integer",action: "text",created_at: "timestamp with time zone" },
     };
     for (const [table,columns] of Object.entries(expectedTables)) {
@@ -95,6 +96,7 @@ export async function applyStartupMigrations(pool: Pick<Pool, "connect">) {
       ["hse_release_letter_signed_revisions","u",["letter_id","revision"]],
       ["hse_release_letter_account_links","p",["token_hash"]],
       ["hse_release_letter_account_link_audit","p",["id"]],
+      ["tutorial_progress","p",["user_id","lesson_id"]],
     ];
     for (const [table,type,columns] of keys) {
       const constraints = await client.query(`SELECT ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(n,i)

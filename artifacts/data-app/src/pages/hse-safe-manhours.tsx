@@ -438,6 +438,7 @@ function EditableCell({
       type="number"
       min={0}
       className="h-7 w-20 text-xs px-1.5"
+      data-tour={`manhour-cell:${month}:${workforceType}`}
       value={local}
       onChange={(e) => setLocal(e.target.value)}
       onBlur={() => {
@@ -549,7 +550,7 @@ function LocationSiteCell({
       value={current == null ? "none" : String(current)}
       onValueChange={(v) => save.mutate(v === "none" ? null : Number(v))}
     >
-      <SelectTrigger className="h-7 text-xs px-1.5">
+      <SelectTrigger className="h-7 text-xs px-1.5" data-tour="manhour-location-site">
         <SelectValue placeholder={legacy || "Not set"} />
       </SelectTrigger>
       <SelectContent>
@@ -1508,6 +1509,7 @@ export default function SafeManhoursPage() {
                 return (
                   <tr
                     key={`${row.key}-${workforce}`}
+                    data-tour={`manhour-row:${row.key}:${workforce}`}
                     className={`${wIndex === WORKFORCE_TYPES.length - 1 ? "border-b-2" : "border-b border-dashed"} ${!row.active ? "opacity-50" : ""}`}
                   >
                     {/* The row-level cells span all three workforce lines, so

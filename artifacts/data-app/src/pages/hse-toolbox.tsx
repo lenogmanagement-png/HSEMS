@@ -575,6 +575,7 @@ function MeetingDetail({
                 size="sm"
                 variant={meeting.attendanceOpen ? "outline" : "default"}
                 className="flex-1 gap-1.5"
+                data-tour="toolbox-attendance-toggle"
                 disabled={toggleAttendance.isPending}
                 onClick={() => toggleAttendance.mutate()}
               >
