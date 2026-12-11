@@ -221,6 +221,39 @@ const PLAYS = {
     "read-sites": (p) => card(p).getByTestId("tutorial-choice-0").click(),
     export: next,
   },
+  "risk-actions": {
+    intro: next,
+    "open-hirarc": (p) => nav(p, "/hse/hirarc", "Risk Assessment"),
+    "new-hirarc": (p) => p.getByRole("button", { name: "Add HIRARC" }).click(),
+    "save-hirarc": async (p) => {
+      const d = formDialog(p, "Hazard");
+      const field = (label) => d.locator("div.space-y-1").filter({ has: p.locator("label", { hasText: label }) });
+      await d.getByPlaceholder("HR-008").fill("HIRARC-TUT-001");
+      await field("Location").getByRole("combobox").click();
+      await p.getByRole("option", { name: "DEMO Muara Terminal" }).click();
+      await d.getByPlaceholder("Working at Height").fill("Hot work on jetty");
+      await d.getByPlaceholder("Fall from elevation").fill("Fire");
+      await field("Likelihood").getByRole("combobox").click();
+      await p.getByRole("option", { name: "3", exact: true }).click();
+      await field("Severity").getByRole("combobox").click();
+      await p.getByRole("option", { name: "4", exact: true }).click();
+      await field("Existing controls").locator("textarea").fill("Fire watch and extinguisher");
+      await field("Owner").locator("input").fill("Tutorial Tester");
+      await d.getByRole("button", { name: "Add", exact: true }).click();
+    },
+    "read-band": async (p) => {
+      // A wrong answer first: the card explains the scoring.
+      await card(p).getByTestId("tutorial-choice-3").click();
+      await card(p).getByTestId("tutorial-errors").waitFor();
+      await card(p).getByTestId("tutorial-choice-2").click();
+    },
+    "open-actions": (p) => p.locator('[data-tour="nav:/hse/open-action-items"]').click(),
+    "update-status": async (p) => {
+      await p.locator("tr").filter({ hasText: "Replace damaged grating" }).getByRole("combobox").filter({ hasText: "Delayed" }).click();
+      await p.getByRole("option", { name: "In Progress", exact: true }).click();
+    },
+    "wrap-up": next,
+  },
   toolbox: {
     intro: next,
     "open-toolbox": (p) => nav(p, "/hse/toolbox", "Site Reporting"),

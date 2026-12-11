@@ -3,9 +3,10 @@ import { basicsLesson } from "./basics";
 import { uaucIncidentsLesson } from "./uauc-incidents";
 import { toolboxLesson } from "./toolbox";
 import { dashboardLesson } from "./dashboard";
+import { riskActionsLesson } from "./risk-actions";
 
 /** Built lessons, in the order the picker suggests them. */
-export const LESSONS: Lesson[] = [basicsLesson, dashboardLesson, uaucIncidentsLesson, toolboxLesson];
+export const LESSONS: Lesson[] = [basicsLesson, dashboardLesson, uaucIncidentsLesson, toolboxLesson, riskActionsLesson];
 
 /**
  * Lessons still to build. Only super admins see them in the picker, marked

@@ -49,6 +49,34 @@ const LIST_FILTERS: Record<string, (rows: Row[], req: SandboxRequest) => Row[]> 
   },
 };
 
+function riskBand(l: unknown, s: unknown): { score: number; band: string } | null {
+  if (l == null || s == null) return null;
+  const score = Number(l) * Number(s);
+  // Same cut as riskBand in the schema (and riskBandOf in the web app).
+  return { score, band: score >= 20 ? "Critical" : score >= 10 ? "High" : score >= 5 ? "Medium" : "Low" };
+}
+
+function locationName(id: unknown): string | null {
+  const sites = (CAPTURED["/api/hse/locations"] as Row[] | undefined) ?? [];
+  return (sites.find((l) => String(l.id) === String(id))?.name as string | undefined) ?? null;
+}
+
+/** Fields the real server works out on every save, worked out the same way here. */
+const DERIVE: Record<string, (row: Row) => Json> = {
+  "/api/hse/risks": (r) => {
+    const initial = riskBand(r.likelihood, r.severity);
+    const residual = riskBand(r.residualLikelihood, r.residualSeverity);
+    return {
+      status: r.status ?? "active",
+      locationName: locationName(r.locationId),
+      riskScore: initial?.score ?? 0,
+      riskLevel: initial?.band ?? "Low",
+      residualScore: residual?.score ?? null,
+      residualLevel: residual?.band ?? null,
+    };
+  },
+};
+
 function registerCaptured(routes: Routes): Stores {
   const stores: Stores = new Map();
   const byPath = new Map<string, { query: string; body: unknown }[]>();
@@ -65,6 +93,7 @@ function registerCaptured(routes: Routes): Stores {
         path,
         routes.collection<Row>(path, plain.body, {
           list: (rows, req) => (filter ? filter(rows, req) : rows),
+          derive: DERIVE[path],
         }),
       );
       continue;

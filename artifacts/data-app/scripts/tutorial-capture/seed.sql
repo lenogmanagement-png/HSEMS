@@ -145,9 +145,9 @@ FROM inspection_schedule i WHERE i.finding LIKE 'Fire watch%';
 INSERT INTO open_action_items (source_type, source_meeting_id, title, description, item_action, pic, due_date, priority, current_status, status)
 SELECT 'manual', m.id, a.title, a.d, a.act, a.pic, a.due::date, a.p, a.cs, a.st FROM hse_meetings m
 CROSS JOIN (VALUES
-  ('Replace damaged grating at Tank Farm', 'Raised from UAUC on 22 Jul', 'Order and fit new grating panels', 'Demo Maintenance Lead', '2026-12-05', 'high', 'delayed', 'open'),
-  ('Refresh first aid boxes', 'Monthly check found two boxes short', 'Restock and log', 'Demo Storekeeper', '2026-12-20', 'low', 'yet_to_start', 'open'),
-  ('Banksman briefing for forklift drivers', 'From near miss INC-DEMO-005', 'Brief all drivers', 'Demo Safety Officer', '2026-10-30', 'medium', 'complete', 'closed')
+  ('Replace damaged grating at Tank Farm', 'Replace damaged grating at Tank Farm (UAUC 22 Jul)', 'Order and fit new grating panels', 'Demo Maintenance Lead', '2026-12-05', 'high', 'delayed', 'open'),
+  ('Refresh first aid boxes', 'Restock the two first aid boxes found short', 'Restock and log', 'Demo Storekeeper', '2026-12-20', 'low', 'yet_to_start', 'open'),
+  ('Banksman briefing for forklift drivers', 'Banksman briefing for all forklift drivers (INC-DEMO-005)', 'Brief all drivers', 'Demo Safety Officer', '2026-10-30', 'medium', 'complete', 'closed')
 ) a(title, d, act, pic, due, p, cs, st);
 
 INSERT INTO hse_scheduled_waste (disposal_date, applicant_name, description, amount, amount_unit, receiving_pic, status, remark, ref_no) VALUES
