@@ -123,6 +123,23 @@ async function nav(p, href, ...groups) {
   await link.click();
 }
 
+/** The app's own dialog with this title (the tutorial card is a dialog too). */
+const formDialog = (page, title) =>
+  page.locator('[role="dialog"]:not([data-testid="tutorial-card"])').filter({ hasText: title }).first();
+
+/** A SearchableSelect: open it by its current text, type, pick the option. */
+async function searchPick(page, scope, buttonText, option) {
+  await scope.locator("button").filter({ hasText: buttonText }).first().click();
+  await page.locator("[cmdk-input]").last().fill(option);
+  await page.locator("[cmdk-item]").filter({ hasText: option }).first().click();
+}
+
+/** A shadcn Select inside the field labelled `label`. */
+async function selectIn(page, scope, label, option) {
+  await scope.locator("div.space-y-1\\.5").filter({ has: page.locator("label", { hasText: label }) }).getByRole("combobox").click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 const PLAYS = {
   basics: {
     welcome: next,
@@ -145,6 +162,48 @@ const PLAYS = {
       await p.keyboard.press("Escape");
       await next(p);
     },
+  },
+  "uauc-incidents": {
+    intro: next,
+    "open-uauc": (p) => nav(p, "/hse/uauc", "Site Reporting"),
+    "new-uauc": (p) => p.getByRole("button", { name: "Record submission" }).first().click(),
+    "save-uauc": async (p) => {
+      const d = formDialog(p, "Record UAUC submission");
+      await d.locator("#observationDate").fill(localDate(0));
+      await d.locator("#company").fill("Lenog");
+      await d.locator("#reporter").fill("Tutorial Tester");
+      await searchPick(p, d, "Select a location", "DEMO Teluk Plant");
+      await d.locator("#subLocation").fill("Unit 100");
+      await d.locator("#activityDuringObservation").fill("Scaffold dismantling");
+      await d.locator("#observation").fill("Scaffold platform with missing planks");
+      // A deliberate mistake first: UA instead of UC.
+      await selectIn(p, d, "Type of observation", "UA — Unsafe Act");
+      await searchPick(p, d, "Select case", "Scaffolding");
+      await searchPick(p, d, "Select gap", "PLANKS");
+      await selectIn(p, d, "Stop work", "Yes");
+      await d.getByRole("button", { name: "Record submission" }).click();
+      await card(p).getByTestId("tutorial-errors").waitFor({ timeout: 10000 });
+      const text = await card(p).getByTestId("tutorial-errors").innerText();
+      if (!text.includes("Unsafe Condition")) throw new Error(`Wrong type was not explained: ${text}`);
+      await shot(p, "uauc-incidents", "save-uauc-wrong-attempt");
+      await selectIn(p, d, "Type of observation", "UC — Unsafe Condition");
+      await d.getByRole("button", { name: "Record submission" }).click();
+    },
+    "close-grating": (p) => p.locator("tr").filter({ hasText: "Damaged grating" }).locator('button[title="Close report"]').click(),
+    "open-incidents": (p) => nav(p, "/hse/incidents", "Site Reporting"),
+    "new-incident": (p) => p.getByRole("button", { name: "Record incident" }).first().click(),
+    "save-incident": async (p) => {
+      const d = formDialog(p, "Record incident");
+      await d.locator("#incidentDate").fill(localDate(0));
+      await searchPick(p, d, "Select a location", "DEMO Bukit Refinery");
+      await searchPick(p, d, "Select a project", "Tank Cleaning");
+      await selectIn(p, d, "Incident type", "Near Miss");
+      await selectIn(p, d, "Severity (1-5)", "2 — Minor (First aid only)");
+      await d.locator("#description").fill("Scaffold tube rolled off the platform into the barricaded zone");
+      await d.getByRole("button", { name: "Record incident" }).click();
+    },
+    "count-open": (p) => card(p).getByTestId("tutorial-choice-2").click(),
+    "wrap-up": next,
   },
 };
 

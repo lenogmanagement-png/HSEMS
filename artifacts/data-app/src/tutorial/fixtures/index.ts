@@ -39,6 +39,10 @@ const LIST_FILTERS: Record<string, (rows: Row[], req: SandboxRequest) => Row[]> 
     const type = req.query.get("type");
     return type ? rows.filter((r) => r.assessmentType === type) : rows;
   },
+  "/api/hse/projects": (rows, req) => {
+    const site = req.query.get("locationId");
+    return site ? rows.filter((r) => String(r.locationId) === site) : rows;
+  },
 };
 
 function registerCaptured(routes: Routes): void {
