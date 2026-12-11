@@ -377,6 +377,44 @@ const PLAYS = {
     },
     "wrap-up": next,
   },
+  "activity-awareness": {
+    intro: next,
+    "open-schedule": (p) => nav(p, "/hse/weekly-activity", "Site Reporting"),
+    "read-rule": (p) => card(p).getByTestId("tutorial-choice-1").click(),
+    "new-activity": (p) => p.getByRole("button", { name: "Add activity" }).first().click(),
+    "save-activity": async (p) => {
+      const d = formDialog(p, "What activity?");
+      await d.locator("#activityDate").fill(localDate(0));
+      await d.locator("#activityTime").fill("1000");
+      await d.locator("#personInCharge").fill("Tutorial Tester");
+      await d.locator("#location").fill("DEMO Muara Terminal");
+      await d.getByRole("button", { name: "HSE Awareness Program" }).click();
+      await d.getByRole("button", { name: "Add", exact: true }).click();
+    },
+    "open-awareness": (p) => nav(p, "/hse/awareness", "Site Reporting"),
+    "new-program": (p) => p.getByRole("button", { name: "Add program" }).first().click(),
+    "save-program": async (p) => {
+      const d = formDialog(p, "Program title");
+      await d.locator("#programDate").fill(localDate(0));
+      await d.locator("#programTime").fill("1000");
+      await d.locator("#location").fill("DEMO Muara Terminal");
+      await d.locator("#programTitle").fill("DEMO Heat stress talk");
+      await d.locator("#budgetValue").fill("300");
+      await d.locator("#targetParticipants").fill("30");
+      await d.locator("#pic").fill("Tutorial Tester");
+      await selectIn(p, d, "Proposal status", "Approved");
+      await selectIn(p, d, "Closure report status", "Approved");
+      await selectIn(p, d, "Program status", "Completed");
+      await d.getByRole("button", { name: "Add program" }).click();
+    },
+    "read-closed": async (p) => {
+      await nav(p, "/hse/weekly-activity", "Site Reporting");
+      // The plan must really read as done: the talk's calendar chip says so.
+      await p.locator('[title*="Tutorial Tester · DEMO Muara Terminal — done and closed"]').first().waitFor({ timeout: 10000 });
+      await card(p).getByTestId("tutorial-choice-1").click();
+    },
+    "wrap-up": next,
+  },
   toolbox: {
     intro: next,
     "open-toolbox": (p) => nav(p, "/hse/toolbox", "Site Reporting"),
