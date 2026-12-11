@@ -8,6 +8,7 @@ Lenog's HSE MS (safety reporting, manpower, PPE, inspections, toolbox meetings, 
 - `pnpm run typecheck` — full typecheck
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/db run push` — create/update tables (needs user approval first)
+- `pnpm --filter @workspace/data-app run test:tutorial` — plays every tutorial lesson in a headless browser (needs Chromium; see "HSEMS tutorial" below)
 - DB env: `APP_DATABASE_URL` if set, otherwise Replit's `DATABASE_URL`
 - Sign-in secrets: `SSO_ISSUER`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_REDIRECT_URI`, optional `SSO_PORTAL_URL` — nobody can sign in until set
 - Lenog data connection (server to server) reuses those same secrets — no extra env vars. Outgoing check: Users page → Settings → Lenog Data Connection. Incoming endpoint: `GET /api/lenog-integration/v1/status`
@@ -26,6 +27,8 @@ Lenog's HSE MS (safety reporting, manpower, PPE, inspections, toolbox meetings, 
 - Public `/toolbox-attendance/:token` page is mounted before sign-in on web and API
 - Public `/training-attendance/:token` and `/api/public/training/:token` routes are also mounted before staff authentication; published QR links require `HSE_PUBLIC_APP_URL` and the Training release. See `docs/hse-training-qr-configuration.md`.
 
+- HSEMS tutorial (`artifacts/data-app/src/tutorial/`): the real screens on dummy data held in the browser. While a lesson runs, every `/api` call is answered in the browser, the `hsems_tutorial` cookie is set, and the API refuses any write from that browser (`middlewares/tutorial.ts`). The only thing saved is `tutorial_progress` (which lessons a person finished), created by startup migration 026. Lessons are in `src/tutorial/lessons/`, one file per lesson, English and Bahasa Melayu
+
 ## User preferences
 
 - Ask the user before: db push, setting secrets, data import, adding Object Storage, publishing
@@ -38,4 +41,5 @@ Lenog's HSE MS (safety reporting, manpower, PPE, inspections, toolbox meetings, 
 - Uploads are on-disk files under `artifacts/api-server/uploads-*`, lost on autoscale redeploy until moved to App Storage
 - QR codes printed from ODOS still record attendance in ODOS
 - The Lenog data connection stays `400 unauthorized_client` until a Lenog superadmin ticks it for HSEMS in Lenog → Systems → Edit → Data connection; that error means the credentials were *accepted*
+- Tutorial dummy data is captured, not hand written: `artifacts/data-app/scripts/tutorial-capture/seed.sql` (all names DEMO, invented NRICs) is loaded into a throwaway database and `capture.mjs` saves the API's answers to `src/tutorial/fixtures/captured.ts`. Never point it at the real database. When a screen changes, rerun `test:tutorial`; a lesson that fails names the step that no longer fits
 - `PREVIEW_OPEN_ACCESS=true` gives a no-login guest in development only; never active when `NODE_ENV=production`
