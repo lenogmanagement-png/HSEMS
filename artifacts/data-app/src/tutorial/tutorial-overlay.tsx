@@ -151,9 +151,11 @@ export function TutorialOverlay() {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
   const vh = typeof window !== "undefined" ? window.innerHeight : 900;
   // Move the card to the left when the highlighted control sits under it.
-  // An open app dialog counts too: its Save button sits at its bottom right.
+  // Without a highlight, an open app dialog counts: its Save button usually
+  // sits at its bottom right. A highlight wins, since a wide dialog can reach
+  // both corners and the highlight says which control the learner needs.
   const under = (r: Rect | null) => !!r && r.left + r.width > vw - CARD_W - 32 && r.top + r.height > vh - 380;
-  const overlapsRight = under(rect) || under(dialogRect);
+  const overlapsRight = rect ? under(rect) : under(dialogRect);
   const nextLesson = LESSONS.find(
     (l) => l.id !== run.lesson.id && !progress.some((p) => p.lessonId === l.id),
   );

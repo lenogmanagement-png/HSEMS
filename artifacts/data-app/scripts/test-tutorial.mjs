@@ -532,6 +532,51 @@ const PLAYS = {
     },
     "wrap-up": next,
   },
+  "release-letters": {
+    intro: next,
+    "open-release": (p) => nav(p, "/hse/release-letters", "HSE Admin"),
+    "new-letter": (p) => p.getByRole("button", { name: "New Release Letter" }).click(),
+    "pick-person": async (p) => {
+      await p.getByRole("button", { name: "Select manpower" }).first().click();
+      const d = formDialog(p, "Select from Manpower Database");
+      await d.getByLabel("Find manpower by name").fill("Ali");
+      await d.getByRole("button", { name: /DEMO Worker Ali/ }).click();
+    },
+    "save-draft": async (p) => {
+      const d = formDialog(p, "Document Signatory Name");
+      await d.locator("#release-letter-date").fill(localDate(0));
+      await d.locator("#release-effective-date").fill(localDate(0));
+      await d.locator("#release-period").fill("14");
+      await d.locator("#release-approver-name").selectOption({ label: "DEMO Approver Aisyah" });
+      await d.getByRole("button", { name: "Save Draft" }).click();
+    },
+    "read-expiry": async (p) => {
+      await card(p).getByTestId("tutorial-choice-1").click();
+      await card(p).getByTestId("tutorial-errors").waitFor();
+      await card(p).getByTestId("tutorial-choice-0").click();
+    },
+    submit: async (p) => {
+      await p.getByRole("button", { name: "Submit saved draft" }).click();
+      await formDialog(p, "Submit Letter").getByRole("button", { name: "Confirm" }).click();
+    },
+    approve: async (p) => {
+      await p.getByRole("button", { name: "Approve", exact: true }).click();
+      await formDialog(p, "Approve Letter").getByRole("button", { name: "Confirm" }).click();
+    },
+    "who-approves": (p) => card(p).getByTestId("tutorial-choice-2").click(),
+    issue: async (p) => {
+      await p.getByRole("button", { name: "Issue Letter" }).click();
+      const d = formDialog(p, "Documented signatory authorization reference");
+      await d.locator("#signature-authorization-reference").fill("DEMO-AUTH-001");
+      await d.getByRole("checkbox").check();
+      await d.getByRole("button", { name: "Confirm" }).click();
+    },
+    "read-reference": async (p) => {
+      await p.getByText(/DEMO\/HSE\/RL-\d{4}_001/).first().waitFor();
+      await card(p).getByTestId("tutorial-choice-2").click();
+    },
+    "wrap-up": next,
+  },
   "scheduled-waste": {
     intro: next,
     "open-dashboard": (p) => nav(p, "/hse/sw/dashboard", "Scheduled Waste"),

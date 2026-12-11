@@ -99,6 +99,17 @@ for (const endpoint of ENDPOINTS) {
   console.log(`  ✓ ${endpoint}`);
 }
 
+// The Release Letter config reports the real signature image files and the
+// capture machine's converter state. The tutorial ships to every browser, so
+// keep only the workflow flags; fixtures/release-letters.ts supplies the rest.
+const releaseConfig = captured["/api/hse/release-letters/config"];
+if (releaseConfig) {
+  delete releaseConfig.signatures;
+  delete releaseConfig.blockers;
+  delete releaseConfig.revisionConverterError;
+  releaseConfig.approvers = [];
+}
+
 const today = new Date().toISOString().slice(0, 10);
 writeFileSync(
   out,
