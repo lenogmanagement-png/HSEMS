@@ -205,6 +205,22 @@ const PLAYS = {
     "count-open": (p) => card(p).getByTestId("tutorial-choice-2").click(),
     "wrap-up": next,
   },
+  dashboard: {
+    intro: next,
+    "read-headline": (p) => card(p).getByTestId("tutorial-choice-1").click(),
+    "filter-site": async (p) => {
+      await p.getByRole("button").filter({ hasText: "Location:" }).click();
+      await p.getByRole("dialog").locator("button").filter({ hasText: "DEMO Bukit Refinery" }).click();
+    },
+    "read-filtered": async (p) => {
+      await p.keyboard.press("Escape");
+      await card(p).getByTestId("tutorial-choice-2").click();
+    },
+    reset: (p) => p.getByRole("button", { name: "Reset" }).click(),
+    "tab-manhour": (p) => p.getByRole("tab", { name: "Safe Manhour" }).click(),
+    "read-sites": (p) => card(p).getByTestId("tutorial-choice-0").click(),
+    export: next,
+  },
   toolbox: {
     intro: next,
     "open-toolbox": (p) => nav(p, "/hse/toolbox", "Site Reporting"),

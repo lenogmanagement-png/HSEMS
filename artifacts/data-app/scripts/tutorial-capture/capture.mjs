@@ -31,6 +31,10 @@ const ENDPOINTS = [
   "/api/hse/locations",
   "/api/hse/projects",
   "/api/hse/dashboard",
+  // One site at a time, so filtering the dashboard in a lesson changes the numbers.
+  "/api/hse/dashboard?locationId=900001",
+  "/api/hse/dashboard?locationId=900002",
+  "/api/hse/dashboard?locationId=900003",
   "/api/hse/weekly-activities",
   "/api/hse/toolbox",
   "/api/hse/inspections",

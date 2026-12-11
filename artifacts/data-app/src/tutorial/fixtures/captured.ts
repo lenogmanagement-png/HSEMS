@@ -1301,6 +1301,2074 @@ export const CAPTURED: Record<string, unknown> = {
    ]
   }
  },
+ "/api/hse/dashboard?locationId=900001": {
+  "filters": {
+   "year": [],
+   "locationId": [
+    900001
+   ],
+   "projectId": [],
+   "active": true,
+   "unfiltered": []
+  },
+  "headline": {
+   "manhours": 255112,
+   "manhourEntries": 66,
+   "recordableCases": 0,
+   "trcf": 0,
+   "totalIncidents": 2,
+   "openIncidents": 1,
+   "uauc": 3,
+   "inspections": 2,
+   "auditClosure": 50,
+   "healthScore": 85,
+   "healthLabel": "Good",
+   "cumulativeManhours": 473073,
+   "cumulativeSince": 2026,
+   "activeLocations": 1
+  },
+  "safety": {
+   "safeDays": 344,
+   "since": "2026-01-01",
+   "basis": "first-record"
+  },
+  "manhours": {
+   "byMonth": [
+    {
+     "year": 2026,
+     "month": 1,
+     "manhours": "22082.00"
+    },
+    {
+     "year": 2026,
+     "month": 2,
+     "manhours": "22304.00"
+    },
+    {
+     "year": 2026,
+     "month": 3,
+     "manhours": "22526.00"
+    },
+    {
+     "year": 2026,
+     "month": 4,
+     "manhours": "22748.00"
+    },
+    {
+     "year": 2026,
+     "month": 5,
+     "manhours": "22970.00"
+    },
+    {
+     "year": 2026,
+     "month": 6,
+     "manhours": "23192.00"
+    },
+    {
+     "year": 2026,
+     "month": 7,
+     "manhours": "23414.00"
+    },
+    {
+     "year": 2026,
+     "month": 8,
+     "manhours": "23636.00"
+    },
+    {
+     "year": 2026,
+     "month": 9,
+     "manhours": "23858.00"
+    },
+    {
+     "year": 2026,
+     "month": 10,
+     "manhours": "24080.00"
+    },
+    {
+     "year": 2026,
+     "month": 11,
+     "manhours": "24302.00"
+    }
+   ],
+   "byMonthLocation": [
+    {
+     "year": 2026,
+     "month": 1,
+     "location": "DEMO Teluk Plant",
+     "manhours": "22082.00"
+    },
+    {
+     "year": 2026,
+     "month": 2,
+     "location": "DEMO Teluk Plant",
+     "manhours": "22304.00"
+    },
+    {
+     "year": 2026,
+     "month": 3,
+     "location": "DEMO Teluk Plant",
+     "manhours": "22526.00"
+    },
+    {
+     "year": 2026,
+     "month": 4,
+     "location": "DEMO Teluk Plant",
+     "manhours": "22748.00"
+    },
+    {
+     "year": 2026,
+     "month": 5,
+     "location": "DEMO Teluk Plant",
+     "manhours": "22970.00"
+    },
+    {
+     "year": 2026,
+     "month": 6,
+     "location": "DEMO Teluk Plant",
+     "manhours": "23192.00"
+    },
+    {
+     "year": 2026,
+     "month": 7,
+     "location": "DEMO Teluk Plant",
+     "manhours": "23414.00"
+    },
+    {
+     "year": 2026,
+     "month": 8,
+     "location": "DEMO Teluk Plant",
+     "manhours": "23636.00"
+    },
+    {
+     "year": 2026,
+     "month": 9,
+     "location": "DEMO Teluk Plant",
+     "manhours": "23858.00"
+    },
+    {
+     "year": 2026,
+     "month": 10,
+     "location": "DEMO Teluk Plant",
+     "manhours": "24080.00"
+    },
+    {
+     "year": 2026,
+     "month": 11,
+     "location": "DEMO Teluk Plant",
+     "manhours": "24302.00"
+    }
+   ],
+   "byLocation": [
+    {
+     "name": "DEMO Teluk Plant",
+     "manhours": "255112.00"
+    }
+   ],
+   "byLocationWorkforce": [
+    {
+     "name": "DEMO Teluk Plant",
+     "workforce": "contract",
+     "manhours": "137104.00"
+    },
+    {
+     "name": "DEMO Teluk Plant",
+     "workforce": "freelance",
+     "manhours": "42504.00"
+    },
+    {
+     "name": "DEMO Teluk Plant",
+     "workforce": "full_time",
+     "manhours": "75504.00"
+    }
+   ],
+   "byWorkforce": [
+    {
+     "name": "contract",
+     "manhours": "137104.00"
+    },
+    {
+     "name": "full_time",
+     "manhours": "75504.00"
+    },
+    {
+     "name": "freelance",
+     "manhours": "42504.00"
+    }
+   ],
+   "byYear": [
+    {
+     "year": 2026,
+     "manhours": "255112.00"
+    }
+   ]
+  },
+  "incidents": {
+   "categories": [
+    {
+     "key": "fatality",
+     "label": "Fatality",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "lti",
+     "label": "Lost Time Injury",
+     "value": 0,
+     "recordable": true
+    },
+    {
+     "key": "mtc",
+     "label": "Medical Treatment Case",
+     "value": 0,
+     "recordable": true
+    },
+    {
+     "key": "fac",
+     "label": "First Aid Case",
+     "value": 0,
+     "recordable": true
+    },
+    {
+     "key": "nearMiss",
+     "label": "Near Miss",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "fire",
+     "label": "Fire / Explosion",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "spill",
+     "label": "Spill / Release",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "assetDamage",
+     "label": "Asset Damage",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "zeto",
+     "label": "ZeTo Rule Breach",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "nonConformance",
+     "label": "Non-Conformance",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "occupational",
+     "label": "Occupational Illness",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "infringement",
+     "label": "Infringement",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "rwc",
+     "label": "Restricted Workday Case",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "lopc",
+     "label": "Loss of Primary Containment",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "loc",
+     "label": "Loss of Containment",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "other",
+     "label": "Uncategorised",
+     "value": 2,
+     "recordable": false
+    }
+   ],
+   "byLocation": [
+    {
+     "name": "DEMO Teluk Plant",
+     "value": 2
+    }
+   ],
+   "byMonthLocation": [
+    {
+     "year": 2026,
+     "month": 2,
+     "location": "DEMO Teluk Plant",
+     "value": 1
+    },
+    {
+     "year": 2026,
+     "month": 8,
+     "location": "DEMO Teluk Plant",
+     "value": 1
+    }
+   ],
+   "riskMatrix": [
+    {
+     "likelihood": 3,
+     "severity": 2,
+     "count": 1
+    },
+    {
+     "likelihood": 3,
+     "severity": 3,
+     "count": 1
+    }
+   ],
+   "riskUnscored": 0,
+   "safetyIndex": {
+    "manhours": 255112,
+    "trcf": 0,
+    "ltif": 0,
+    "far": 0
+   },
+   "byYear": [
+    {
+     "year": 2026,
+     "value": 2
+    }
+   ],
+   "byMonth": [
+    {
+     "month": "Feb 26",
+     "sort_key": "2026-02-01 00:00:00+00",
+     "value": 1
+    },
+    {
+     "month": "Aug 26",
+     "sort_key": "2026-08-01 00:00:00+00",
+     "value": 1
+    }
+   ],
+   "byYearMonth": [
+    {
+     "year": 2026,
+     "month": 2,
+     "value": 1
+    },
+    {
+     "year": 2026,
+     "month": 8,
+     "value": 1
+    }
+   ],
+   "register": [
+    {
+     "id": 900004,
+     "reference_no": "INC-DEMO-004",
+     "incident_type": "medical_treatment_case",
+     "severity": "medium",
+     "severity_score": 3,
+     "status": "open",
+     "incident_date": "2026-08-14",
+     "description": "Worker twisted ankle stepping off a platform ladder.",
+     "investigator": "Demo HSE Lead",
+     "location_id": 900001,
+     "location_label": "DEMO Teluk Plant",
+     "occurrence_score": 3,
+     "occurrence_rate": 4.23,
+     "risk_score": 9
+    },
+    {
+     "id": 900001,
+     "reference_no": "INC-DEMO-001",
+     "incident_type": "near_miss",
+     "severity": "low",
+     "severity_score": 2,
+     "status": "closed",
+     "incident_date": "2026-02-12",
+     "description": "Spanner dropped from scaffold level 2, landed inside barricaded zone.",
+     "investigator": "Demo Safety Officer",
+     "location_id": 900001,
+     "location_label": "DEMO Teluk Plant",
+     "occurrence_score": 3,
+     "occurrence_rate": 4.48,
+     "risk_score": 6
+    }
+   ]
+  },
+  "uauc": {
+   "byClassification": [
+    {
+     "name": "unsafe_act",
+     "value": 2
+    },
+    {
+     "name": "unsafe_condition",
+     "value": 1
+    }
+   ],
+   "byLocation": [
+    {
+     "name": "DEMO Teluk Plant",
+     "value": 3
+    }
+   ],
+   "byLocationSub": [
+    {
+     "name": "DEMO Teluk Plant",
+     "sub": "Unit 100",
+     "value": 2
+    },
+    {
+     "name": "DEMO Teluk Plant",
+     "sub": "Utilities",
+     "value": 1
+    }
+   ],
+   "byMonth": [
+    {
+     "month": "Jan 26",
+     "sort_key": "2026-01-01 00:00:00+00",
+     "value": 1
+    },
+    {
+     "month": "May 26",
+     "sort_key": "2026-05-01 00:00:00+00",
+     "value": 1
+    },
+    {
+     "month": "Sep 26",
+     "sort_key": "2026-09-01 00:00:00+00",
+     "value": 1
+    }
+   ],
+   "byQuarter": [
+    {
+     "quarter": "2026 Q1",
+     "sort_key": "2026-01-01 00:00:00+00",
+     "name": "unsafe_act",
+     "value": 1
+    },
+    {
+     "quarter": "2026 Q2",
+     "sort_key": "2026-04-01 00:00:00+00",
+     "name": "unsafe_condition",
+     "value": 1
+    },
+    {
+     "quarter": "2026 Q3",
+     "sort_key": "2026-07-01 00:00:00+00",
+     "name": "unsafe_act",
+     "value": 1
+    }
+   ],
+   "byMonthClass": [
+    {
+     "month": "Jan 26",
+     "sort_key": "2026-01-01 00:00:00+00",
+     "name": "unsafe_act",
+     "value": 1
+    },
+    {
+     "month": "May 26",
+     "sort_key": "2026-05-01 00:00:00+00",
+     "name": "unsafe_condition",
+     "value": 1
+    },
+    {
+     "month": "Sep 26",
+     "sort_key": "2026-09-01 00:00:00+00",
+     "name": "unsafe_act",
+     "value": 1
+    }
+   ],
+   "topGaps": [
+    {
+     "name": "FACE SHIELD",
+     "value": 1
+    },
+    {
+     "name": "FIRE EXTINGUISHER",
+     "value": 1
+    },
+    {
+     "name": "HARNESS",
+     "value": 1
+    }
+   ],
+   "topCaseSpecifics": [
+    {
+     "name": "PPE",
+     "value": 1
+    },
+    {
+     "name": "WELDING",
+     "value": 1
+    },
+    {
+     "name": "WORKING AT HEIGHT",
+     "value": 1
+    }
+   ],
+   "totals": {
+    "total": 3,
+    "closed": 3,
+    "stop_work": 2
+   }
+  },
+  "audit": {
+   "totals": {
+    "total": 2,
+    "passed": 1,
+    "failed": 1,
+    "open_cases": 1,
+    "closed_cases": 1,
+    "findings": 2
+   },
+   "byType": [
+    {
+     "name": "Site Inspection",
+     "value": 2
+    }
+   ],
+   "byInspectionType": [
+    {
+     "name": "Site Inspection",
+     "value": 2
+    }
+   ],
+   "byLocationSub": [
+    {
+     "name": "DEMO Teluk Plant",
+     "sub": "Unit 100",
+     "value": 1
+    },
+    {
+     "name": "DEMO Teluk Plant",
+     "sub": "Utilities",
+     "value": 1
+    }
+   ],
+   "byMonth": [
+    {
+     "month": "Mar 26",
+     "sort_key": "2026-03-01 00:00:00+00",
+     "value": 1,
+     "failed": 0
+    },
+    {
+     "month": "Nov 26",
+     "sort_key": "2026-11-01 00:00:00+00",
+     "value": 1,
+     "failed": 1
+    }
+   ],
+   "closureFlow": [
+    {
+     "month": "Mar 26",
+     "sort_key": "2026-03-01 00:00:00+00",
+     "series": "casesOpened",
+     "value": 1
+    },
+    {
+     "month": "Nov 26",
+     "sort_key": "2026-11-01 00:00:00+00",
+     "series": "casesOpened",
+     "value": 1
+    },
+    {
+     "month": "Dec 26",
+     "sort_key": "2026-12-01 00:00:00+00",
+     "series": "actionsOpened",
+     "value": 4
+    }
+   ],
+   "register": [
+    {
+     "id": 900001,
+     "inspection_date": "2026-11-20",
+     "type": "Site Inspection",
+     "work_activity": "Hot work",
+     "result": "fail",
+     "case_status": "open",
+     "finding": "Fire watch absent for 20 minutes",
+     "inspected_by": "Demo Safety Officer",
+     "location_label": "DEMO Teluk Plant"
+    },
+    {
+     "id": 900002,
+     "inspection_date": "2026-03-04",
+     "type": "Site Inspection",
+     "work_activity": "Scaffolding works",
+     "result": "pass",
+     "case_status": "closed",
+     "finding": "All scaffold tags valid",
+     "inspected_by": "Demo Safety Officer",
+     "location_label": "DEMO Teluk Plant"
+    }
+   ]
+  },
+  "actions": {
+   "total": 4,
+   "open": 3,
+   "overdue": 0
+  },
+  "boc": {
+   "total": 0,
+   "undesired": 0,
+   "byMonth": []
+  },
+  "toolbox": {
+   "total": 3,
+   "byMonth": [
+    {
+     "month": "Dec 26",
+     "sort_key": "2026-12-01 00:00:00+00",
+     "value": 3
+    }
+   ]
+  },
+  "entry": {
+   "total": 4,
+   "incomplete": 0,
+   "expired": 0,
+   "expiring": 1,
+   "valid": 3
+  },
+  "risk": {
+   "byBand": [
+    {
+     "name": "Critical",
+     "value": 1
+    },
+    {
+     "name": "High",
+     "value": 1
+    }
+   ],
+   "matrix": [
+    {
+     "likelihood": 4,
+     "severity": 3,
+     "count": 1
+    },
+    {
+     "likelihood": 4,
+     "severity": 5,
+     "count": 1
+    }
+   ]
+  },
+  "ppe": {
+   "byMonth": [
+    {
+     "month": "Nov 26",
+     "sort_key": "2026-11-01 00:00:00+00",
+     "issued": 6,
+     "received": 240,
+     "spend": "4580.00"
+    }
+   ],
+   "stock": [
+    {
+     "name": "Safety Helmet White",
+     "unit": "pcs",
+     "min_stock": 10,
+     "reorder_level": 20,
+     "on_hand": 38,
+     "status": "ok"
+    },
+    {
+     "name": "Coverall Dark Green L",
+     "unit": "pcs",
+     "min_stock": 10,
+     "reorder_level": 15,
+     "on_hand": 28,
+     "status": "ok"
+    },
+    {
+     "name": "Safety Spec",
+     "unit": "pcs",
+     "min_stock": 30,
+     "reorder_level": 50,
+     "on_hand": 100,
+     "status": "ok"
+    },
+    {
+     "name": "Ear Plug",
+     "unit": "box",
+     "min_stock": 5,
+     "reorder_level": 8,
+     "on_hand": 10,
+     "status": "ok"
+    },
+    {
+     "name": "Hand Glove Anti Cut Resistance L",
+     "unit": "pair",
+     "min_stock": 20,
+     "reorder_level": 40,
+     "on_hand": 58,
+     "status": "ok"
+    }
+   ]
+  },
+  "kpi": {
+   "leading": [
+    {
+     "name": "UAUC observations",
+     "value": 3
+    },
+    {
+     "name": "Inspections",
+     "value": 2
+    },
+    {
+     "name": "Toolbox meetings",
+     "value": 3
+    },
+    {
+     "name": "BOC observations",
+     "value": 0
+    }
+   ],
+   "lagging": [
+    {
+     "name": "Recordable cases",
+     "value": 0
+    },
+    {
+     "name": "Lost time injuries",
+     "value": 0
+    },
+    {
+     "name": "Near misses",
+     "value": 0
+    },
+    {
+     "name": "Open action items",
+     "value": 3
+    }
+   ]
+  }
+ },
+ "/api/hse/dashboard?locationId=900002": {
+  "filters": {
+   "year": [],
+   "locationId": [
+    900002
+   ],
+   "projectId": [],
+   "active": true,
+   "unfiltered": []
+  },
+  "headline": {
+   "manhours": 136466,
+   "manhourEntries": 33,
+   "recordableCases": 0,
+   "trcf": 0,
+   "totalIncidents": 2,
+   "openIncidents": 1,
+   "uauc": 2,
+   "inspections": 1,
+   "auditClosure": 100,
+   "healthScore": 100,
+   "healthLabel": "Excellent",
+   "cumulativeManhours": 473073,
+   "cumulativeSince": 2026,
+   "activeLocations": 1
+  },
+  "safety": {
+   "safeDays": 344,
+   "since": "2026-01-01",
+   "basis": "first-record"
+  },
+  "manhours": {
+   "byMonth": [
+    {
+     "year": 2026,
+     "month": 1,
+     "manhours": "11851.00"
+    },
+    {
+     "year": 2026,
+     "month": 2,
+     "manhours": "11962.00"
+    },
+    {
+     "year": 2026,
+     "month": 3,
+     "manhours": "12073.00"
+    },
+    {
+     "year": 2026,
+     "month": 4,
+     "manhours": "12184.00"
+    },
+    {
+     "year": 2026,
+     "month": 5,
+     "manhours": "12295.00"
+    },
+    {
+     "year": 2026,
+     "month": 6,
+     "manhours": "12406.00"
+    },
+    {
+     "year": 2026,
+     "month": 7,
+     "manhours": "12517.00"
+    },
+    {
+     "year": 2026,
+     "month": 8,
+     "manhours": "12628.00"
+    },
+    {
+     "year": 2026,
+     "month": 9,
+     "manhours": "12739.00"
+    },
+    {
+     "year": 2026,
+     "month": 10,
+     "manhours": "12850.00"
+    },
+    {
+     "year": 2026,
+     "month": 11,
+     "manhours": "12961.00"
+    }
+   ],
+   "byMonthLocation": [
+    {
+     "year": 2026,
+     "month": 1,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "11851.00"
+    },
+    {
+     "year": 2026,
+     "month": 2,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "11962.00"
+    },
+    {
+     "year": 2026,
+     "month": 3,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "12073.00"
+    },
+    {
+     "year": 2026,
+     "month": 4,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "12184.00"
+    },
+    {
+     "year": 2026,
+     "month": 5,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "12295.00"
+    },
+    {
+     "year": 2026,
+     "month": 6,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "12406.00"
+    },
+    {
+     "year": 2026,
+     "month": 7,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "12517.00"
+    },
+    {
+     "year": 2026,
+     "month": 8,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "12628.00"
+    },
+    {
+     "year": 2026,
+     "month": 9,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "12739.00"
+    },
+    {
+     "year": 2026,
+     "month": 10,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "12850.00"
+    },
+    {
+     "year": 2026,
+     "month": 11,
+     "location": "DEMO Bukit Refinery",
+     "manhours": "12961.00"
+    }
+   ],
+   "byLocation": [
+    {
+     "name": "DEMO Bukit Refinery",
+     "manhours": "136466.00"
+    }
+   ],
+   "byLocationWorkforce": [
+    {
+     "name": "DEMO Bukit Refinery",
+     "workforce": "contract",
+     "manhours": "71522.00"
+    },
+    {
+     "name": "DEMO Bukit Refinery",
+     "workforce": "freelance",
+     "manhours": "24222.00"
+    },
+    {
+     "name": "DEMO Bukit Refinery",
+     "workforce": "full_time",
+     "manhours": "40722.00"
+    }
+   ],
+   "byWorkforce": [
+    {
+     "name": "contract",
+     "manhours": "71522.00"
+    },
+    {
+     "name": "full_time",
+     "manhours": "40722.00"
+    },
+    {
+     "name": "freelance",
+     "manhours": "24222.00"
+    }
+   ],
+   "byYear": [
+    {
+     "year": 2026,
+     "manhours": "136466.00"
+    }
+   ]
+  },
+  "incidents": {
+   "categories": [
+    {
+     "key": "fatality",
+     "label": "Fatality",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "lti",
+     "label": "Lost Time Injury",
+     "value": 0,
+     "recordable": true
+    },
+    {
+     "key": "mtc",
+     "label": "Medical Treatment Case",
+     "value": 0,
+     "recordable": true
+    },
+    {
+     "key": "fac",
+     "label": "First Aid Case",
+     "value": 0,
+     "recordable": true
+    },
+    {
+     "key": "nearMiss",
+     "label": "Near Miss",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "fire",
+     "label": "Fire / Explosion",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "spill",
+     "label": "Spill / Release",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "assetDamage",
+     "label": "Asset Damage",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "zeto",
+     "label": "ZeTo Rule Breach",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "nonConformance",
+     "label": "Non-Conformance",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "occupational",
+     "label": "Occupational Illness",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "infringement",
+     "label": "Infringement",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "rwc",
+     "label": "Restricted Workday Case",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "lopc",
+     "label": "Loss of Primary Containment",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "loc",
+     "label": "Loss of Containment",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "other",
+     "label": "Uncategorised",
+     "value": 2,
+     "recordable": false
+    }
+   ],
+   "byLocation": [
+    {
+     "name": "DEMO Bukit Refinery",
+     "value": 2
+    }
+   ],
+   "byMonthLocation": [
+    {
+     "year": 2026,
+     "month": 4,
+     "location": "DEMO Bukit Refinery",
+     "value": 1
+    },
+    {
+     "year": 2026,
+     "month": 10,
+     "location": "DEMO Bukit Refinery",
+     "value": 1
+    }
+   ],
+   "riskMatrix": [
+    {
+     "likelihood": 4,
+     "severity": 2,
+     "count": 2
+    }
+   ],
+   "riskUnscored": 0,
+   "safetyIndex": {
+    "manhours": 136466,
+    "trcf": 0,
+    "ltif": 0,
+    "far": 0
+   },
+   "byYear": [
+    {
+     "year": 2026,
+     "value": 2
+    }
+   ],
+   "byMonth": [
+    {
+     "month": "Apr 26",
+     "sort_key": "2026-04-01 00:00:00+00",
+     "value": 1
+    },
+    {
+     "month": "Oct 26",
+     "sort_key": "2026-10-01 00:00:00+00",
+     "value": 1
+    }
+   ],
+   "byYearMonth": [
+    {
+     "year": 2026,
+     "month": 4,
+     "value": 1
+    },
+    {
+     "year": 2026,
+     "month": 10,
+     "value": 1
+    }
+   ],
+   "register": [
+    {
+     "id": 900005,
+     "reference_no": "INC-DEMO-005",
+     "incident_type": "near_miss",
+     "severity": "low",
+     "severity_score": 2,
+     "status": "open",
+     "incident_date": "2026-10-02",
+     "description": "Forklift reversed without banksman near pedestrian walkway.",
+     "investigator": "Demo Safety Officer",
+     "location_id": 900002,
+     "location_label": "DEMO Bukit Refinery",
+     "occurrence_score": 4,
+     "occurrence_rate": 7.78,
+     "risk_score": 8
+    },
+    {
+     "id": 900002,
+     "reference_no": "INC-DEMO-002",
+     "incident_type": "first_aid_case",
+     "severity": "low",
+     "severity_score": 2,
+     "status": "closed",
+     "incident_date": "2026-04-03",
+     "description": "Minor cut on left hand while handling tank manway bolts.",
+     "investigator": "Demo Safety Officer",
+     "location_id": 900002,
+     "location_label": "DEMO Bukit Refinery",
+     "occurrence_score": 4,
+     "occurrence_rate": 8.21,
+     "risk_score": 8
+    }
+   ]
+  },
+  "uauc": {
+   "byClassification": [
+    {
+     "name": "unsafe_condition",
+     "value": 2
+    }
+   ],
+   "byLocation": [
+    {
+     "name": "DEMO Bukit Refinery",
+     "value": 2
+    }
+   ],
+   "byLocationSub": [
+    {
+     "name": "DEMO Bukit Refinery",
+     "sub": "Tank Farm",
+     "value": 2
+    }
+   ],
+   "byMonth": [
+    {
+     "month": "Feb 26",
+     "sort_key": "2026-02-01 00:00:00+00",
+     "value": 1
+    },
+    {
+     "month": "Jul 26",
+     "sort_key": "2026-07-01 00:00:00+00",
+     "value": 1
+    }
+   ],
+   "byQuarter": [
+    {
+     "quarter": "2026 Q1",
+     "sort_key": "2026-01-01 00:00:00+00",
+     "name": "unsafe_condition",
+     "value": 1
+    },
+    {
+     "quarter": "2026 Q3",
+     "sort_key": "2026-07-01 00:00:00+00",
+     "name": "unsafe_condition",
+     "value": 1
+    }
+   ],
+   "byMonthClass": [
+    {
+     "month": "Feb 26",
+     "sort_key": "2026-02-01 00:00:00+00",
+     "name": "unsafe_condition",
+     "value": 1
+    },
+    {
+     "month": "Jul 26",
+     "sort_key": "2026-07-01 00:00:00+00",
+     "name": "unsafe_condition",
+     "value": 1
+    }
+   ],
+   "topGaps": [
+    {
+     "name": "DAMAGED GRATING",
+     "value": 1
+    },
+    {
+     "name": "GAS DETECTOR",
+     "value": 1
+    }
+   ],
+   "topCaseSpecifics": [
+    {
+     "name": "CONFINED SPACE",
+     "value": 1
+    },
+    {
+     "name": "GRATING",
+     "value": 1
+    }
+   ],
+   "totals": {
+    "total": 2,
+    "closed": 1,
+    "stop_work": 0
+   }
+  },
+  "audit": {
+   "totals": {
+    "total": 1,
+    "passed": 0,
+    "failed": 1,
+    "open_cases": 0,
+    "closed_cases": 1,
+    "findings": 1
+   },
+   "byType": [
+    {
+     "name": "Site Inspection",
+     "value": 1
+    }
+   ],
+   "byInspectionType": [
+    {
+     "name": "Site Inspection",
+     "value": 1
+    }
+   ],
+   "byLocationSub": [
+    {
+     "name": "DEMO Bukit Refinery",
+     "sub": "Tank Farm",
+     "value": 1
+    }
+   ],
+   "byMonth": [
+    {
+     "month": "Jun 26",
+     "sort_key": "2026-06-01 00:00:00+00",
+     "value": 1,
+     "failed": 1
+    }
+   ],
+   "closureFlow": [
+    {
+     "month": "Jun 26",
+     "sort_key": "2026-06-01 00:00:00+00",
+     "series": "casesOpened",
+     "value": 1
+    },
+    {
+     "month": "Dec 26",
+     "sort_key": "2026-12-01 00:00:00+00",
+     "series": "actionsOpened",
+     "value": 4
+    }
+   ],
+   "register": [
+    {
+     "id": 900003,
+     "inspection_date": "2026-06-11",
+     "type": "Site Inspection",
+     "work_activity": "Tank cleaning",
+     "result": "fail",
+     "case_status": "closed",
+     "finding": "Two expired gas detectors in use",
+     "inspected_by": "Demo Safety Officer",
+     "location_label": "DEMO Bukit Refinery"
+    }
+   ]
+  },
+  "actions": {
+   "total": 4,
+   "open": 3,
+   "overdue": 0
+  },
+  "boc": {
+   "total": 0,
+   "undesired": 0,
+   "byMonth": []
+  },
+  "toolbox": {
+   "total": 3,
+   "byMonth": [
+    {
+     "month": "Dec 26",
+     "sort_key": "2026-12-01 00:00:00+00",
+     "value": 3
+    }
+   ]
+  },
+  "entry": {
+   "total": 4,
+   "incomplete": 0,
+   "expired": 0,
+   "expiring": 1,
+   "valid": 3
+  },
+  "risk": {
+   "byBand": [
+    {
+     "name": "High",
+     "value": 1
+    },
+    {
+     "name": "Medium",
+     "value": 1
+    }
+   ],
+   "matrix": [
+    {
+     "likelihood": 3,
+     "severity": 2,
+     "count": 1
+    },
+    {
+     "likelihood": 3,
+     "severity": 5,
+     "count": 1
+    }
+   ]
+  },
+  "ppe": {
+   "byMonth": [],
+   "stock": [
+    {
+     "name": "Safety Helmet White",
+     "unit": "pcs",
+     "min_stock": 10,
+     "reorder_level": 20,
+     "on_hand": 0,
+     "status": "critical"
+    },
+    {
+     "name": "Coverall Dark Green L",
+     "unit": "pcs",
+     "min_stock": 10,
+     "reorder_level": 15,
+     "on_hand": 0,
+     "status": "critical"
+    },
+    {
+     "name": "Safety Spec",
+     "unit": "pcs",
+     "min_stock": 30,
+     "reorder_level": 50,
+     "on_hand": 0,
+     "status": "critical"
+    },
+    {
+     "name": "Ear Plug",
+     "unit": "box",
+     "min_stock": 5,
+     "reorder_level": 8,
+     "on_hand": 0,
+     "status": "critical"
+    },
+    {
+     "name": "Hand Glove Anti Cut Resistance L",
+     "unit": "pair",
+     "min_stock": 20,
+     "reorder_level": 40,
+     "on_hand": 0,
+     "status": "critical"
+    }
+   ]
+  },
+  "kpi": {
+   "leading": [
+    {
+     "name": "UAUC observations",
+     "value": 2
+    },
+    {
+     "name": "Inspections",
+     "value": 1
+    },
+    {
+     "name": "Toolbox meetings",
+     "value": 3
+    },
+    {
+     "name": "BOC observations",
+     "value": 0
+    }
+   ],
+   "lagging": [
+    {
+     "name": "Recordable cases",
+     "value": 0
+    },
+    {
+     "name": "Lost time injuries",
+     "value": 0
+    },
+    {
+     "name": "Near misses",
+     "value": 0
+    },
+    {
+     "name": "Open action items",
+     "value": 3
+    }
+   ]
+  }
+ },
+ "/api/hse/dashboard?locationId=900003": {
+  "filters": {
+   "year": [],
+   "locationId": [
+    900003
+   ],
+   "projectId": [],
+   "active": true,
+   "unfiltered": []
+  },
+  "headline": {
+   "manhours": 81495,
+   "manhourEntries": 27,
+   "recordableCases": 0,
+   "trcf": 0,
+   "totalIncidents": 1,
+   "openIncidents": 0,
+   "uauc": 2,
+   "inspections": 1,
+   "auditClosure": 100,
+   "healthScore": 85,
+   "healthLabel": "Good",
+   "cumulativeManhours": 473073,
+   "cumulativeSince": 2026,
+   "activeLocations": 0
+  },
+  "safety": {
+   "safeDays": 344,
+   "since": "2026-01-01",
+   "basis": "first-record"
+  },
+  "manhours": {
+   "byMonth": [
+    {
+     "year": 2026,
+     "month": 1,
+     "manhours": "8611.00"
+    },
+    {
+     "year": 2026,
+     "month": 2,
+     "manhours": "8722.00"
+    },
+    {
+     "year": 2026,
+     "month": 3,
+     "manhours": "8833.00"
+    },
+    {
+     "year": 2026,
+     "month": 4,
+     "manhours": "8944.00"
+    },
+    {
+     "year": 2026,
+     "month": 5,
+     "manhours": "9055.00"
+    },
+    {
+     "year": 2026,
+     "month": 6,
+     "manhours": "9166.00"
+    },
+    {
+     "year": 2026,
+     "month": 7,
+     "manhours": "9277.00"
+    },
+    {
+     "year": 2026,
+     "month": 8,
+     "manhours": "9388.00"
+    },
+    {
+     "year": 2026,
+     "month": 9,
+     "manhours": "9499.00"
+    }
+   ],
+   "byMonthLocation": [
+    {
+     "year": 2026,
+     "month": 1,
+     "location": "DEMO Muara Terminal",
+     "manhours": "8611.00"
+    },
+    {
+     "year": 2026,
+     "month": 2,
+     "location": "DEMO Muara Terminal",
+     "manhours": "8722.00"
+    },
+    {
+     "year": 2026,
+     "month": 3,
+     "location": "DEMO Muara Terminal",
+     "manhours": "8833.00"
+    },
+    {
+     "year": 2026,
+     "month": 4,
+     "location": "DEMO Muara Terminal",
+     "manhours": "8944.00"
+    },
+    {
+     "year": 2026,
+     "month": 5,
+     "location": "DEMO Muara Terminal",
+     "manhours": "9055.00"
+    },
+    {
+     "year": 2026,
+     "month": 6,
+     "location": "DEMO Muara Terminal",
+     "manhours": "9166.00"
+    },
+    {
+     "year": 2026,
+     "month": 7,
+     "location": "DEMO Muara Terminal",
+     "manhours": "9277.00"
+    },
+    {
+     "year": 2026,
+     "month": 8,
+     "location": "DEMO Muara Terminal",
+     "manhours": "9388.00"
+    },
+    {
+     "year": 2026,
+     "month": 9,
+     "location": "DEMO Muara Terminal",
+     "manhours": "9499.00"
+    }
+   ],
+   "byLocation": [
+    {
+     "name": "DEMO Muara Terminal",
+     "manhours": "81495.00"
+    }
+   ],
+   "byLocationWorkforce": [
+    {
+     "name": "DEMO Muara Terminal",
+     "workforce": "contract",
+     "manhours": "48465.00"
+    },
+    {
+     "name": "DEMO Muara Terminal",
+     "workforce": "freelance",
+     "manhours": "9765.00"
+    },
+    {
+     "name": "DEMO Muara Terminal",
+     "workforce": "full_time",
+     "manhours": "23265.00"
+    }
+   ],
+   "byWorkforce": [
+    {
+     "name": "contract",
+     "manhours": "48465.00"
+    },
+    {
+     "name": "full_time",
+     "manhours": "23265.00"
+    },
+    {
+     "name": "freelance",
+     "manhours": "9765.00"
+    }
+   ],
+   "byYear": [
+    {
+     "year": 2026,
+     "manhours": "81495.00"
+    }
+   ]
+  },
+  "incidents": {
+   "categories": [
+    {
+     "key": "fatality",
+     "label": "Fatality",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "lti",
+     "label": "Lost Time Injury",
+     "value": 0,
+     "recordable": true
+    },
+    {
+     "key": "mtc",
+     "label": "Medical Treatment Case",
+     "value": 0,
+     "recordable": true
+    },
+    {
+     "key": "fac",
+     "label": "First Aid Case",
+     "value": 0,
+     "recordable": true
+    },
+    {
+     "key": "nearMiss",
+     "label": "Near Miss",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "fire",
+     "label": "Fire / Explosion",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "spill",
+     "label": "Spill / Release",
+     "value": 1,
+     "recordable": false
+    },
+    {
+     "key": "assetDamage",
+     "label": "Asset Damage",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "zeto",
+     "label": "ZeTo Rule Breach",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "nonConformance",
+     "label": "Non-Conformance",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "occupational",
+     "label": "Occupational Illness",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "infringement",
+     "label": "Infringement",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "rwc",
+     "label": "Restricted Workday Case",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "lopc",
+     "label": "Loss of Primary Containment",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "loc",
+     "label": "Loss of Containment",
+     "value": 0,
+     "recordable": false
+    },
+    {
+     "key": "other",
+     "label": "Uncategorised",
+     "value": 0,
+     "recordable": false
+    }
+   ],
+   "byLocation": [
+    {
+     "name": "DEMO Muara Terminal",
+     "value": 1
+    }
+   ],
+   "byMonthLocation": [
+    {
+     "year": 2026,
+     "month": 6,
+     "location": "DEMO Muara Terminal",
+     "value": 1
+    }
+   ],
+   "riskMatrix": [
+    {
+     "likelihood": 5,
+     "severity": 3,
+     "count": 1
+    }
+   ],
+   "riskUnscored": 0,
+   "safetyIndex": {
+    "manhours": 81495,
+    "trcf": 0,
+    "ltif": 0,
+    "far": 0
+   },
+   "byYear": [
+    {
+     "year": 2026,
+     "value": 1
+    }
+   ],
+   "byMonth": [
+    {
+     "month": "Jun 26",
+     "sort_key": "2026-06-01 00:00:00+00",
+     "value": 1
+    }
+   ],
+   "byYearMonth": [
+    {
+     "year": 2026,
+     "month": 6,
+     "value": 1
+    }
+   ],
+   "register": [
+    {
+     "id": 900003,
+     "reference_no": "INC-DEMO-003",
+     "incident_type": "spill",
+     "severity": "medium",
+     "severity_score": 3,
+     "status": "closed",
+     "incident_date": "2026-06-21",
+     "description": "Hydraulic oil leak from crane hose, about 5 litres on jetty deck.",
+     "investigator": "Demo HSE Lead",
+     "location_id": 900003,
+     "location_label": "DEMO Muara Terminal",
+     "occurrence_score": 5,
+     "occurrence_rate": 10.91,
+     "risk_score": 15
+    }
+   ]
+  },
+  "uauc": {
+   "byClassification": [
+    {
+     "name": "unsafe_act",
+     "value": 1
+    },
+    {
+     "name": "unsafe_condition",
+     "value": 1
+    }
+   ],
+   "byLocation": [
+    {
+     "name": "DEMO Muara Terminal",
+     "value": 2
+    }
+   ],
+   "byLocationSub": [
+    {
+     "name": "DEMO Muara Terminal",
+     "sub": "Jetty 2",
+     "value": 2
+    }
+   ],
+   "byMonth": [
+    {
+     "month": "Mar 26",
+     "sort_key": "2026-03-01 00:00:00+00",
+     "value": 1
+    },
+    {
+     "month": "Nov 26",
+     "sort_key": "2026-11-01 00:00:00+00",
+     "value": 1
+    }
+   ],
+   "byQuarter": [
+    {
+     "quarter": "2026 Q1",
+     "sort_key": "2026-01-01 00:00:00+00",
+     "name": "unsafe_act",
+     "value": 1
+    },
+    {
+     "quarter": "2026 Q4",
+     "sort_key": "2026-10-01 00:00:00+00",
+     "name": "unsafe_condition",
+     "value": 1
+    }
+   ],
+   "byMonthClass": [
+    {
+     "month": "Mar 26",
+     "sort_key": "2026-03-01 00:00:00+00",
+     "name": "unsafe_act",
+     "value": 1
+    },
+    {
+     "month": "Nov 26",
+     "sort_key": "2026-11-01 00:00:00+00",
+     "name": "unsafe_condition",
+     "value": 1
+    }
+   ],
+   "topGaps": [
+    {
+     "name": "BARRICADE",
+     "value": 1
+    },
+    {
+     "name": "GENERAL",
+     "value": 1
+    }
+   ],
+   "topCaseSpecifics": [
+    {
+     "name": "EXCAVATION",
+     "value": 1
+    },
+    {
+     "name": "LIFTING",
+     "value": 1
+    }
+   ],
+   "totals": {
+    "total": 2,
+    "closed": 1,
+    "stop_work": 1
+   }
+  },
+  "audit": {
+   "totals": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0,
+    "open_cases": 0,
+    "closed_cases": 1,
+    "findings": 1
+   },
+   "byType": [
+    {
+     "name": "Site Inspection",
+     "value": 1
+    }
+   ],
+   "byInspectionType": [
+    {
+     "name": "Site Inspection",
+     "value": 1
+    }
+   ],
+   "byLocationSub": [
+    {
+     "name": "DEMO Muara Terminal",
+     "sub": "Jetty 2",
+     "value": 1
+    }
+   ],
+   "byMonth": [
+    {
+     "month": "Sep 26",
+     "sort_key": "2026-09-01 00:00:00+00",
+     "value": 1,
+     "failed": 0
+    }
+   ],
+   "closureFlow": [
+    {
+     "month": "Sep 26",
+     "sort_key": "2026-09-01 00:00:00+00",
+     "series": "casesOpened",
+     "value": 1
+    },
+    {
+     "month": "Dec 26",
+     "sort_key": "2026-12-01 00:00:00+00",
+     "series": "actionsOpened",
+     "value": 4
+    }
+   ],
+   "register": [
+    {
+     "id": 900004,
+     "inspection_date": "2026-09-17",
+     "type": "Site Inspection",
+     "work_activity": "Lifting operations",
+     "result": "pass",
+     "case_status": "closed",
+     "finding": "Lifting plan complete and briefed",
+     "inspected_by": "Demo Safety Officer",
+     "location_label": "DEMO Muara Terminal"
+    }
+   ]
+  },
+  "actions": {
+   "total": 4,
+   "open": 3,
+   "overdue": 0
+  },
+  "boc": {
+   "total": 0,
+   "undesired": 0,
+   "byMonth": []
+  },
+  "toolbox": {
+   "total": 3,
+   "byMonth": [
+    {
+     "month": "Dec 26",
+     "sort_key": "2026-12-01 00:00:00+00",
+     "value": 3
+    }
+   ]
+  },
+  "entry": {
+   "total": 4,
+   "incomplete": 0,
+   "expired": 0,
+   "expiring": 1,
+   "valid": 3
+  },
+  "risk": {
+   "byBand": [
+    {
+     "name": "High",
+     "value": 1
+    }
+   ],
+   "matrix": [
+    {
+     "likelihood": 3,
+     "severity": 4,
+     "count": 1
+    }
+   ]
+  },
+  "ppe": {
+   "byMonth": [],
+   "stock": [
+    {
+     "name": "Safety Helmet White",
+     "unit": "pcs",
+     "min_stock": 10,
+     "reorder_level": 20,
+     "on_hand": 0,
+     "status": "critical"
+    },
+    {
+     "name": "Coverall Dark Green L",
+     "unit": "pcs",
+     "min_stock": 10,
+     "reorder_level": 15,
+     "on_hand": 0,
+     "status": "critical"
+    },
+    {
+     "name": "Safety Spec",
+     "unit": "pcs",
+     "min_stock": 30,
+     "reorder_level": 50,
+     "on_hand": 0,
+     "status": "critical"
+    },
+    {
+     "name": "Ear Plug",
+     "unit": "box",
+     "min_stock": 5,
+     "reorder_level": 8,
+     "on_hand": 0,
+     "status": "critical"
+    },
+    {
+     "name": "Hand Glove Anti Cut Resistance L",
+     "unit": "pair",
+     "min_stock": 20,
+     "reorder_level": 40,
+     "on_hand": 0,
+     "status": "critical"
+    }
+   ]
+  },
+  "kpi": {
+   "leading": [
+    {
+     "name": "UAUC observations",
+     "value": 2
+    },
+    {
+     "name": "Inspections",
+     "value": 1
+    },
+    {
+     "name": "Toolbox meetings",
+     "value": 3
+    },
+    {
+     "name": "BOC observations",
+     "value": 0
+    }
+   ],
+   "lagging": [
+    {
+     "name": "Recordable cases",
+     "value": 0
+    },
+    {
+     "name": "Lost time injuries",
+     "value": 0
+    },
+    {
+     "name": "Near misses",
+     "value": 0
+    },
+    {
+     "name": "Open action items",
+     "value": 3
+    }
+   ]
+  }
+ },
  "/api/hse/weekly-activities": [
   {
    "id": 900001,
