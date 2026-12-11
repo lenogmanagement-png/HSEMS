@@ -477,6 +477,37 @@ const PLAYS = {
     "read-incomplete": (p) => card(p).getByTestId("tutorial-choice-1").click(),
     "wrap-up": next,
   },
+  "scheduled-waste": {
+    intro: next,
+    "open-dashboard": (p) => nav(p, "/hse/sw/dashboard", "Scheduled Waste"),
+    "read-over": (p) => card(p).getByTestId("tutorial-choice-1").click(),
+    "open-inventory": (p) => nav(p, "/hse/sw/inventory", "Scheduled Waste"),
+    "new-batch": (p) => p.getByRole("button", { name: "Add batch" }).first().click(),
+    "save-batch": async (p) => {
+      const d = formDialog(p, "SW code");
+      const field = (label) => d.locator("div.space-y-1\\.5").filter({ has: p.locator("label", { hasText: label }) });
+      await field(/^SW code/).locator("input").fill("SW306");
+      await field(/^Waste description/).locator("input").fill("Spent hydraulic oil");
+      await field(/^Container \/ batch ref/).locator("input").fill("DRM-DEMO-03");
+      await field(/^Container type/).locator("input").fill("200 L steel drum");
+      await field(/^No\. of containers/).locator("input").fill("1");
+      await field(/^Quantity \(kg\)/).locator("input").fill("180");
+      await field(/^First generation date/).locator("input").fill(localDate(0));
+      await d.getByRole("button", { name: "Add batch" }).click();
+    },
+    "read-eswis": (p) => card(p).getByTestId("tutorial-choice-1").click(),
+    notify: async (p) => {
+      await p.locator("tr").filter({ hasText: "SW306" }).locator('button[aria-label="Edit"]').click();
+      const d = formDialog(p, "Edit batch");
+      const field = (label) => d.locator("div.space-y-1\\.5").filter({ has: p.locator("label", { hasText: label }) });
+      await field(/^eSWIS notified on/).locator("input").fill(localDate(0));
+      await d.getByRole("button", { name: "Save changes" }).click();
+    },
+    "wrap-up": async (p) => {
+      await p.locator("tr").filter({ hasText: "SW306" }).getByText("Updated").waitFor();
+      await next(p);
+    },
+  },
   toolbox: {
     intro: next,
     "open-toolbox": (p) => nav(p, "/hse/toolbox", "Site Reporting"),
