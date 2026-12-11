@@ -452,6 +452,31 @@ const PLAYS = {
     },
     "wrap-up": next,
   },
+  manpower: {
+    intro: next,
+    "open-manpower": (p) => nav(p, "/hse/manpower", "HSE Admin"),
+    "new-person": (p) => p.getByRole("button", { name: "Register manpower" }).first().click(),
+    "save-person": async (p) => {
+      const d = formDialog(p, "Register manpower");
+      const end = `${new Date().getFullYear() + 1}-12-31`;
+      await d.locator("#name").fill("DEMO Worker Dinesh");
+      await d.locator("#nric").fill("900101-01-0004");
+      await d.locator("#phone").fill("010-0000004");
+      await d.locator("#position").fill("Rigger");
+      for (const f of ["ogspValidity", "cidbValidity", "eVettingValidity", "safetyBriefingValidity"]) {
+        await d.locator(`#${f}`).fill(end);
+      }
+      await d.locator("#medicalValidity").fill(localDate(14));
+      await d.getByRole("button", { name: "Register", exact: true }).click();
+    },
+    "read-card": async (p) => {
+      await card(p).getByTestId("tutorial-choice-0").click();
+      await card(p).getByTestId("tutorial-errors").waitFor();
+      await card(p).getByTestId("tutorial-choice-1").click();
+    },
+    "read-incomplete": (p) => card(p).getByTestId("tutorial-choice-1").click(),
+    "wrap-up": next,
+  },
   toolbox: {
     intro: next,
     "open-toolbox": (p) => nav(p, "/hse/toolbox", "Site Reporting"),

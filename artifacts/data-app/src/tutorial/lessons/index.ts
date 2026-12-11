@@ -9,6 +9,7 @@ import { bocLesson } from "./boc";
 import { safeManhoursLesson } from "./safe-manhours";
 import { activityAwarenessLesson } from "./activity-awareness";
 import { ppeLesson } from "./ppe";
+import { manpowerLesson } from "./manpower";
 
 /** Built lessons, in the order the picker suggests them. */
 export const LESSONS: Lesson[] = [
@@ -16,6 +17,7 @@ export const LESSONS: Lesson[] = [
   dashboardLesson,
   safeManhoursLesson,
   ppeLesson,
+  manpowerLesson,
   activityAwarenessLesson,
   uaucIncidentsLesson,
   toolboxLesson,

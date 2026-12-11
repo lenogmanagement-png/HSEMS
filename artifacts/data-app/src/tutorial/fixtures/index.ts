@@ -65,7 +65,18 @@ function locationName(id: unknown): string | null {
 }
 
 /** Fields the real server works out on every save, worked out the same way here. */
+/** PIMS validity: the earliest of the five PIMS dates, or none while any is blank (see pims-validity.ts). */
+function pimsValidity(r: Row): Json {
+  const dates = ["ogspValidity", "cidbValidity", "medicalValidity", "eVettingValidity", "safetyBriefingValidity"].map(
+    (f) => (r[f] as string | null | undefined) || null,
+  );
+  const earliest = dates.every(Boolean) ? (dates as string[]).sort()[0] : null;
+  return { pimsValidity: (r.pimsExpiryDate as string | null | undefined) ?? earliest };
+}
+
 const DERIVE: Record<string, (row: Row) => Json> = {
+  "/api/hse/manpower": pimsValidity,
+  "/api/hse/manpower-database": pimsValidity,
   "/api/hse/risks": (r) => {
     const initial = riskBand(r.likelihood, r.severity);
     const residual = riskBand(r.residualLikelihood, r.residualSeverity);
