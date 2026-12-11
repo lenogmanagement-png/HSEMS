@@ -177,3 +177,54 @@ INSERT INTO hse_sw_incidents (incident_date, type, location, sw_code, quantity_k
 INSERT INTO hse_sw_actions (source, reference, raised_date, finding, action, pic, due_date, closed_date) VALUES
   ('inspection', 'SW store check 28 Nov', '2026-11-28', 'Faded label on DRM-DEMO-02', 'Relabel drum', 'Demo Storekeeper', '2026-12-12', null),
   ('doe_visit', 'DOE visit DEMO', '2026-10-15', 'Storage area signage incomplete', 'Install full signage', 'Demo HSE Lead', '2026-11-15', '2026-11-10');
+
+-- HSE Training. Sessions need a recorded author, so a DEMO account that can
+-- never sign in (rejected, no usable password) is created to own them.
+INSERT INTO users (first_name, last_name, company_type, email, phone, password_hash, role, status)
+VALUES ('DEMO', 'Training Officer', 'lenog', 'demo.training.officer@example.invalid', '000', 'disabled', 'user', 'rejected');
+
+INSERT INTO hse_training_sessions (title, category, training_type, training_date, start_time, end_time, venue, project_department, trainer, organizer, description, status, planned_participants, created_by, updated_by)
+SELECT r.title, r.cat, r.ttype, r.d::date, r.st, r.et, r.venue, r.proj, r.trainer, 'Demo HSE Lead', r.descr, r.status, r.pax, u.id, u.id
+FROM (VALUES
+  ('DEMO Safety induction for new crew', 'Safety Induction', 'Internal', '2026-10-08', '08:30', '12:30', 'DEMO Teluk Plant training room', 'DEMO Turnaround Maintenance', 'Demo Safety Officer', 'Site rules, PTW and emergency response for new joiners', 'Completed', 25),
+  ('DEMO Confined space entry', 'Competency Training', 'External', '2026-11-20', '08:00', '17:00', 'DEMO Bukit Refinery training centre', 'DEMO Tank Cleaning Services', 'Demo Training Provider', 'Entry permits, gas testing and rescue drill', 'Completed', 12),
+  ('DEMO Fire extinguisher hands on', 'Emergency Response Training', 'Internal', '2026-12-17', '14:00', '16:00', 'DEMO Muara Terminal jetty office', 'DEMO Jetty Upgrade Works', 'Demo Safety Officer', 'Practical use of DCP and CO2 extinguishers', 'Scheduled', 30)
+) r(title, cat, ttype, d, st, et, venue, proj, trainer, descr, status, pax)
+CROSS JOIN (SELECT id FROM users WHERE email = 'demo.training.officer@example.invalid') u;
+
+-- HSE Matrix: two job categories, three positions and four training types,
+-- with fixed ids so the lesson can name the cell the learner ticks.
+
+INSERT INTO hse_matrix_job_categories (id, name, created_by, updated_by)
+SELECT c.id::uuid, c.name, u.id, u.id FROM (VALUES
+  ('00000000-0000-4000-8000-900000000101', 'DEMO Site Operations'),
+  ('00000000-0000-4000-8000-900000000102', 'DEMO Supervision')
+) c(id, name) CROSS JOIN (SELECT id FROM users WHERE email = 'demo.training.officer@example.invalid') u;
+
+INSERT INTO hse_matrix_positions (id, category_id, name, created_by, updated_by)
+SELECT p.id::uuid, p.cat::uuid, p.name, u.id, u.id FROM (VALUES
+  ('00000000-0000-4000-8000-900000000201', '00000000-0000-4000-8000-900000000101', 'Rigger'),
+  ('00000000-0000-4000-8000-900000000202', '00000000-0000-4000-8000-900000000101', 'Scaffolder'),
+  ('00000000-0000-4000-8000-900000000203', '00000000-0000-4000-8000-900000000102', 'Site Supervisor')
+) p(id, cat, name) CROSS JOIN (SELECT id FROM users WHERE email = 'demo.training.officer@example.invalid') u;
+
+INSERT INTO hse_matrix_training_types (id, name, category, frequency_value, frequency_unit, remarks, created_by, updated_by)
+SELECT t.id::uuid, t.name, t.cat, t.fv::numeric, t.fu, '', u.id, u.id FROM (VALUES
+  ('00000000-0000-4000-8000-900000000301', 'DEMO Site Safety Induction', 'Induction', NULL, 'no_expiry'),
+  ('00000000-0000-4000-8000-900000000302', 'DEMO Working at Height', 'External Competencies and/or Accreditation by Malaysian Authority', '2', 'years'),
+  ('00000000-0000-4000-8000-900000000303', 'DEMO Confined Space Entry', 'External Competencies and/or Accreditation by Malaysian Authority', '3', 'years'),
+  ('00000000-0000-4000-8000-900000000304', 'DEMO Fire Extinguisher Use', 'Industrial Hygiene', '12', 'months')
+) t(id, name, cat, fv, fu) CROSS JOIN (SELECT id FROM users WHERE email = 'demo.training.officer@example.invalid') u;
+
+-- Rigger has no Working at Height yet: the lesson has the learner tick it.
+INSERT INTO hse_matrix_requirements (position_id, training_type_id, updated_by)
+SELECT r.p::uuid, r.t::uuid, u.id FROM (VALUES
+  ('00000000-0000-4000-8000-900000000201', '00000000-0000-4000-8000-900000000301'),
+  ('00000000-0000-4000-8000-900000000201', '00000000-0000-4000-8000-900000000304'),
+  ('00000000-0000-4000-8000-900000000202', '00000000-0000-4000-8000-900000000301'),
+  ('00000000-0000-4000-8000-900000000202', '00000000-0000-4000-8000-900000000302'),
+  ('00000000-0000-4000-8000-900000000203', '00000000-0000-4000-8000-900000000301'),
+  ('00000000-0000-4000-8000-900000000203', '00000000-0000-4000-8000-900000000302'),
+  ('00000000-0000-4000-8000-900000000203', '00000000-0000-4000-8000-900000000303'),
+  ('00000000-0000-4000-8000-900000000203', '00000000-0000-4000-8000-900000000304')
+) r(p, t) CROSS JOIN (SELECT id FROM users WHERE email = 'demo.training.officer@example.invalid') u;

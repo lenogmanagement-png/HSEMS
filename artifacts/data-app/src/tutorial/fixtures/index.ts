@@ -5,6 +5,7 @@ import { registerToolbox } from "./toolbox";
 import { registerSiteReporting } from "./site-reporting";
 import { registerManhours } from "./manhours";
 import { registerPpe } from "./ppe";
+import { registerTraining } from "./training";
 
 /**
  * Every screen's dummy data, registered fresh for each lesson run.
@@ -131,6 +132,7 @@ export function registerFixtures(routes: Routes, ctx: SandboxContext): void {
   registerSiteReporting(routes, stores, ctx);
   registerManhours(routes, stores, ctx);
   registerPpe(routes, stores, ctx);
+  registerTraining(routes, stores, ctx);
 }
 
 /** A captured table; throws if a re-capture lost it, so the lesson test fails loudly. */

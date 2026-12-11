@@ -13,8 +13,8 @@ export const CAPTURED: Record<string, unknown> = {
    "code": "DTP",
    "sortOrder": 1,
    "active": 1,
-   "createdAt": "2026-12-11T03:41:15.755Z",
-   "updatedAt": "2026-12-11T03:41:15.755Z"
+   "createdAt": "2026-12-11T04:20:52.554Z",
+   "updatedAt": "2026-12-11T04:20:52.554Z"
   },
   {
    "id": 900002,
@@ -22,8 +22,8 @@ export const CAPTURED: Record<string, unknown> = {
    "code": "DBR",
    "sortOrder": 2,
    "active": 1,
-   "createdAt": "2026-12-11T03:41:15.755Z",
-   "updatedAt": "2026-12-11T03:41:15.755Z"
+   "createdAt": "2026-12-11T04:20:52.554Z",
+   "updatedAt": "2026-12-11T04:20:52.554Z"
   },
   {
    "id": 900003,
@@ -31,8 +31,8 @@ export const CAPTURED: Record<string, unknown> = {
    "code": "DMT",
    "sortOrder": 3,
    "active": 1,
-   "createdAt": "2026-12-11T03:41:15.755Z",
-   "updatedAt": "2026-12-11T03:41:15.755Z"
+   "createdAt": "2026-12-11T04:20:52.554Z",
+   "updatedAt": "2026-12-11T04:20:52.554Z"
   }
  ],
  "/api/hse/projects": [
@@ -41,32 +41,32 @@ export const CAPTURED: Record<string, unknown> = {
    "locationId": 900003,
    "name": "Jetty Upgrade",
    "active": 1,
-   "createdAt": "2026-12-11T03:41:15.756Z",
-   "updatedAt": "2026-12-11T03:41:15.756Z"
+   "createdAt": "2026-12-11T04:20:52.555Z",
+   "updatedAt": "2026-12-11T04:20:52.555Z"
   },
   {
    "id": 900001,
    "locationId": 900001,
    "name": "Routine Maintenance",
    "active": 1,
-   "createdAt": "2026-12-11T03:41:15.756Z",
-   "updatedAt": "2026-12-11T03:41:15.756Z"
+   "createdAt": "2026-12-11T04:20:52.555Z",
+   "updatedAt": "2026-12-11T04:20:52.555Z"
   },
   {
    "id": 900003,
    "locationId": 900002,
    "name": "Tank Cleaning",
    "active": 1,
-   "createdAt": "2026-12-11T03:41:15.756Z",
-   "updatedAt": "2026-12-11T03:41:15.756Z"
+   "createdAt": "2026-12-11T04:20:52.555Z",
+   "updatedAt": "2026-12-11T04:20:52.555Z"
   },
   {
    "id": 900002,
    "locationId": 900001,
    "name": "Turnaround 2026",
    "active": 1,
-   "createdAt": "2026-12-11T03:41:15.756Z",
-   "updatedAt": "2026-12-11T03:41:15.756Z"
+   "createdAt": "2026-12-11T04:20:52.555Z",
+   "updatedAt": "2026-12-11T04:20:52.555Z"
   }
  ],
  "/api/hse/dashboard": {
@@ -3379,8 +3379,8 @@ export const CAPTURED: Record<string, unknown> = {
    "personInCharge": "Demo HSE Lead",
    "location": "DEMO Teluk Plant",
    "manualStatus": "done",
-   "createdAt": "2026-12-11T03:41:15.763Z",
-   "updatedAt": "2026-12-11T03:41:15.763Z"
+   "createdAt": "2026-12-11T04:20:52.562Z",
+   "updatedAt": "2026-12-11T04:20:52.562Z"
   },
   {
    "id": 900002,
@@ -3391,8 +3391,8 @@ export const CAPTURED: Record<string, unknown> = {
    "personInCharge": "Demo Safety Officer",
    "location": "DEMO Teluk Plant",
    "manualStatus": null,
-   "createdAt": "2026-12-11T03:41:15.763Z",
-   "updatedAt": "2026-12-11T03:41:15.763Z"
+   "createdAt": "2026-12-11T04:20:52.562Z",
+   "updatedAt": "2026-12-11T04:20:52.562Z"
   },
   {
    "id": 900003,
@@ -3403,8 +3403,8 @@ export const CAPTURED: Record<string, unknown> = {
    "personInCharge": "Demo HSE Lead",
    "location": "DEMO Bukit Refinery",
    "manualStatus": null,
-   "createdAt": "2026-12-11T03:41:15.763Z",
-   "updatedAt": "2026-12-11T03:41:15.763Z"
+   "createdAt": "2026-12-11T04:20:52.562Z",
+   "updatedAt": "2026-12-11T04:20:52.562Z"
   },
   {
    "id": 900004,
@@ -3415,8 +3415,8 @@ export const CAPTURED: Record<string, unknown> = {
    "personInCharge": "Demo HSE Lead",
    "location": "DEMO Muara Terminal",
    "manualStatus": null,
-   "createdAt": "2026-12-11T03:41:15.763Z",
-   "updatedAt": "2026-12-11T03:41:15.763Z"
+   "createdAt": "2026-12-11T04:20:52.562Z",
+   "updatedAt": "2026-12-11T04:20:52.562Z"
   }
  ],
  "/api/hse/toolbox": [
@@ -3437,8 +3437,8 @@ export const CAPTURED: Record<string, unknown> = {
    "refNo": "TBM-DEMO-003",
    "attendanceToken": "demo-token-0000000000000003",
    "attendanceOpen": true,
-   "createdAt": "2026-12-11T03:41:15.762Z",
-   "updatedAt": "2026-12-11T03:41:15.762Z",
+   "createdAt": "2026-12-11T04:20:52.561Z",
+   "updatedAt": "2026-12-11T04:20:52.561Z",
    "attendees": [
     {
      "id": 900009,
@@ -3448,7 +3448,7 @@ export const CAPTURED: Record<string, unknown> = {
      "position": "Supervisor",
      "company": "Lenog",
      "manpowerType": "lenog_staff",
-     "registeredAt": "2026-12-11T03:41:15.762Z"
+     "registeredAt": "2026-12-11T04:20:52.562Z"
     }
    ],
    "photos": []
@@ -3471,8 +3471,8 @@ export const CAPTURED: Record<string, unknown> = {
    "refNo": "TBM-DEMO-002",
    "attendanceToken": "demo-token-0000000000000002",
    "attendanceOpen": false,
-   "createdAt": "2026-12-11T03:41:15.762Z",
-   "updatedAt": "2026-12-11T03:41:15.762Z",
+   "createdAt": "2026-12-11T04:20:52.561Z",
+   "updatedAt": "2026-12-11T04:20:52.561Z",
    "attendees": [
     {
      "id": 900005,
@@ -3482,7 +3482,7 @@ export const CAPTURED: Record<string, unknown> = {
      "position": "Rigger",
      "company": "Lenog",
      "manpowerType": "contract",
-     "registeredAt": "2026-12-11T03:41:15.762Z"
+     "registeredAt": "2026-12-11T04:20:52.562Z"
     },
     {
      "id": 900006,
@@ -3492,7 +3492,7 @@ export const CAPTURED: Record<string, unknown> = {
      "position": "Scaffolder",
      "company": "Lenog",
      "manpowerType": "contract",
-     "registeredAt": "2026-12-11T03:41:15.762Z"
+     "registeredAt": "2026-12-11T04:20:52.562Z"
     },
     {
      "id": 900007,
@@ -3502,7 +3502,7 @@ export const CAPTURED: Record<string, unknown> = {
      "position": "Welder",
      "company": "Lenog",
      "manpowerType": "freelance",
-     "registeredAt": "2026-12-11T03:41:15.762Z"
+     "registeredAt": "2026-12-11T04:20:52.562Z"
     },
     {
      "id": 900008,
@@ -3512,7 +3512,7 @@ export const CAPTURED: Record<string, unknown> = {
      "position": "Supervisor",
      "company": "Lenog",
      "manpowerType": "lenog_staff",
-     "registeredAt": "2026-12-11T03:41:15.762Z"
+     "registeredAt": "2026-12-11T04:20:52.562Z"
     }
    ],
    "photos": []
@@ -3535,8 +3535,8 @@ export const CAPTURED: Record<string, unknown> = {
    "refNo": "TBM-DEMO-001",
    "attendanceToken": "demo-token-0000000000000001",
    "attendanceOpen": false,
-   "createdAt": "2026-12-11T03:41:15.762Z",
-   "updatedAt": "2026-12-11T03:41:15.762Z",
+   "createdAt": "2026-12-11T04:20:52.561Z",
+   "updatedAt": "2026-12-11T04:20:52.561Z",
    "attendees": [
     {
      "id": 900001,
@@ -3546,7 +3546,7 @@ export const CAPTURED: Record<string, unknown> = {
      "position": "Rigger",
      "company": "Lenog",
      "manpowerType": "contract",
-     "registeredAt": "2026-12-11T03:41:15.762Z"
+     "registeredAt": "2026-12-11T04:20:52.562Z"
     },
     {
      "id": 900002,
@@ -3556,7 +3556,7 @@ export const CAPTURED: Record<string, unknown> = {
      "position": "Scaffolder",
      "company": "Lenog",
      "manpowerType": "contract",
-     "registeredAt": "2026-12-11T03:41:15.762Z"
+     "registeredAt": "2026-12-11T04:20:52.562Z"
     },
     {
      "id": 900003,
@@ -3566,7 +3566,7 @@ export const CAPTURED: Record<string, unknown> = {
      "position": "Welder",
      "company": "Lenog",
      "manpowerType": "freelance",
-     "registeredAt": "2026-12-11T03:41:15.762Z"
+     "registeredAt": "2026-12-11T04:20:52.562Z"
     },
     {
      "id": 900004,
@@ -3576,7 +3576,7 @@ export const CAPTURED: Record<string, unknown> = {
      "position": "Supervisor",
      "company": "Lenog",
      "manpowerType": "lenog_staff",
-     "registeredAt": "2026-12-11T03:41:15.762Z"
+     "registeredAt": "2026-12-11T04:20:52.562Z"
     }
    ],
    "photos": []
@@ -3609,8 +3609,8 @@ export const CAPTURED: Record<string, unknown> = {
    "preventiveActionDueDate": null,
    "caseStatus": "open",
    "caseClosedAt": null,
-   "createdAt": "2026-12-11T03:41:15.761Z",
-   "updatedAt": "2026-12-11T03:41:15.761Z"
+   "createdAt": "2026-12-11T04:20:52.560Z",
+   "updatedAt": "2026-12-11T04:20:52.560Z"
   },
   {
    "id": 900004,
@@ -3638,8 +3638,8 @@ export const CAPTURED: Record<string, unknown> = {
    "preventiveActionDueDate": null,
    "caseStatus": "closed",
    "caseClosedAt": null,
-   "createdAt": "2026-12-11T03:41:15.761Z",
-   "updatedAt": "2026-12-11T03:41:15.761Z"
+   "createdAt": "2026-12-11T04:20:52.560Z",
+   "updatedAt": "2026-12-11T04:20:52.560Z"
   },
   {
    "id": 900003,
@@ -3667,8 +3667,8 @@ export const CAPTURED: Record<string, unknown> = {
    "preventiveActionDueDate": null,
    "caseStatus": "closed",
    "caseClosedAt": null,
-   "createdAt": "2026-12-11T03:41:15.761Z",
-   "updatedAt": "2026-12-11T03:41:15.761Z"
+   "createdAt": "2026-12-11T04:20:52.560Z",
+   "updatedAt": "2026-12-11T04:20:52.560Z"
   },
   {
    "id": 900002,
@@ -3696,8 +3696,8 @@ export const CAPTURED: Record<string, unknown> = {
    "preventiveActionDueDate": null,
    "caseStatus": "closed",
    "caseClosedAt": null,
-   "createdAt": "2026-12-11T03:41:15.761Z",
-   "updatedAt": "2026-12-11T03:41:15.761Z"
+   "createdAt": "2026-12-11T04:20:52.560Z",
+   "updatedAt": "2026-12-11T04:20:52.560Z"
   }
  ],
  "/api/hse/awareness-programs": [
@@ -3715,8 +3715,8 @@ export const CAPTURED: Record<string, unknown> = {
    "closureReportStatus": "Pending",
    "programStatus": "Pending Proposal",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.763Z",
-   "updatedAt": "2026-12-11T03:41:15.763Z"
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z"
   },
   {
    "id": 900002,
@@ -3732,8 +3732,8 @@ export const CAPTURED: Record<string, unknown> = {
    "closureReportStatus": "Pending",
    "programStatus": "Preparation",
    "remark": "Gloves samples from supplier",
-   "createdAt": "2026-12-11T03:41:15.763Z",
-   "updatedAt": "2026-12-11T03:41:15.763Z"
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z"
   },
   {
    "id": 900001,
@@ -3749,8 +3749,8 @@ export const CAPTURED: Record<string, unknown> = {
    "closureReportStatus": "Approved",
    "programStatus": "Completed",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.763Z",
-   "updatedAt": "2026-12-11T03:41:15.763Z"
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z"
   }
  ],
  "/api/hse/uauc": [
@@ -3772,8 +3772,8 @@ export const CAPTURED: Record<string, unknown> = {
    "status": "open",
    "dateReportClosed": null,
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.760Z",
-   "updatedAt": "2026-12-11T03:41:15.760Z"
+   "createdAt": "2026-12-11T04:20:52.559Z",
+   "updatedAt": "2026-12-11T04:20:52.559Z"
   },
   {
    "id": 900001,
@@ -3793,8 +3793,8 @@ export const CAPTURED: Record<string, unknown> = {
    "status": "closed",
    "dateReportClosed": "2026-09-12",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.760Z",
-   "updatedAt": "2026-12-11T03:41:15.760Z"
+   "createdAt": "2026-12-11T04:20:52.559Z",
+   "updatedAt": "2026-12-11T04:20:52.559Z"
   },
   {
    "id": 900004,
@@ -3814,8 +3814,8 @@ export const CAPTURED: Record<string, unknown> = {
    "status": "open",
    "dateReportClosed": null,
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.760Z",
-   "updatedAt": "2026-12-11T03:41:15.760Z"
+   "createdAt": "2026-12-11T04:20:52.559Z",
+   "updatedAt": "2026-12-11T04:20:52.559Z"
   },
   {
    "id": 900002,
@@ -3835,8 +3835,8 @@ export const CAPTURED: Record<string, unknown> = {
    "status": "closed",
    "dateReportClosed": "2026-05-08",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.760Z",
-   "updatedAt": "2026-12-11T03:41:15.760Z"
+   "createdAt": "2026-12-11T04:20:52.559Z",
+   "updatedAt": "2026-12-11T04:20:52.559Z"
   },
   {
    "id": 900007,
@@ -3856,8 +3856,8 @@ export const CAPTURED: Record<string, unknown> = {
    "status": "closed",
    "dateReportClosed": "2026-03-20",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.760Z",
-   "updatedAt": "2026-12-11T03:41:15.760Z"
+   "createdAt": "2026-12-11T04:20:52.559Z",
+   "updatedAt": "2026-12-11T04:20:52.559Z"
   },
   {
    "id": 900005,
@@ -3877,8 +3877,8 @@ export const CAPTURED: Record<string, unknown> = {
    "status": "closed",
    "dateReportClosed": "2026-02-11",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.760Z",
-   "updatedAt": "2026-12-11T03:41:15.760Z"
+   "createdAt": "2026-12-11T04:20:52.559Z",
+   "updatedAt": "2026-12-11T04:20:52.559Z"
   },
   {
    "id": 900003,
@@ -3898,8 +3898,8 @@ export const CAPTURED: Record<string, unknown> = {
    "status": "closed",
    "dateReportClosed": "2026-01-17",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.760Z",
-   "updatedAt": "2026-12-11T03:41:15.760Z"
+   "createdAt": "2026-12-11T04:20:52.559Z",
+   "updatedAt": "2026-12-11T04:20:52.559Z"
   }
  ],
  "/api/hse/incidents": [
@@ -3927,8 +3927,8 @@ export const CAPTURED: Record<string, unknown> = {
    "deletedAt": null,
    "deletedBy": null,
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.759Z",
-   "updatedAt": "2026-12-11T03:41:15.759Z",
+   "createdAt": "2026-12-11T04:20:52.558Z",
+   "updatedAt": "2026-12-11T04:20:52.558Z",
    "occurrenceRate": 7.78,
    "occurrenceScore": 4,
    "occurrenceManhours": 12850,
@@ -3959,8 +3959,8 @@ export const CAPTURED: Record<string, unknown> = {
    "deletedAt": null,
    "deletedBy": null,
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.759Z",
-   "updatedAt": "2026-12-11T03:41:15.759Z",
+   "createdAt": "2026-12-11T04:20:52.558Z",
+   "updatedAt": "2026-12-11T04:20:52.558Z",
    "occurrenceRate": 4.23,
    "occurrenceScore": 3,
    "occurrenceManhours": 23636,
@@ -3991,8 +3991,8 @@ export const CAPTURED: Record<string, unknown> = {
    "deletedAt": null,
    "deletedBy": null,
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.759Z",
-   "updatedAt": "2026-12-11T03:41:15.759Z",
+   "createdAt": "2026-12-11T04:20:52.558Z",
+   "updatedAt": "2026-12-11T04:20:52.558Z",
    "occurrenceRate": 10.91,
    "occurrenceScore": 5,
    "occurrenceManhours": 9166,
@@ -4023,8 +4023,8 @@ export const CAPTURED: Record<string, unknown> = {
    "deletedAt": null,
    "deletedBy": null,
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.759Z",
-   "updatedAt": "2026-12-11T03:41:15.759Z",
+   "createdAt": "2026-12-11T04:20:52.558Z",
+   "updatedAt": "2026-12-11T04:20:52.558Z",
    "occurrenceRate": 8.21,
    "occurrenceScore": 4,
    "occurrenceManhours": 12184,
@@ -4055,8 +4055,8 @@ export const CAPTURED: Record<string, unknown> = {
    "deletedAt": null,
    "deletedBy": null,
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.759Z",
-   "updatedAt": "2026-12-11T03:41:15.759Z",
+   "createdAt": "2026-12-11T04:20:52.558Z",
+   "updatedAt": "2026-12-11T04:20:52.558Z",
    "occurrenceRate": 4.48,
    "occurrenceScore": 3,
    "occurrenceManhours": 22304,
@@ -4082,8 +4082,8 @@ export const CAPTURED: Record<string, unknown> = {
    "caseStatus": "open",
    "caseClosedAt": null,
    "locationId": null,
-   "createdAt": "2026-12-11T03:41:15.762Z",
-   "updatedAt": "2026-12-11T03:41:15.762Z"
+   "createdAt": "2026-12-11T04:20:52.561Z",
+   "updatedAt": "2026-12-11T04:20:52.561Z"
   },
   {
    "id": 900002,
@@ -4102,8 +4102,8 @@ export const CAPTURED: Record<string, unknown> = {
    "caseStatus": "closed",
    "caseClosedAt": null,
    "locationId": null,
-   "createdAt": "2026-12-11T03:41:15.762Z",
-   "updatedAt": "2026-12-11T03:41:15.762Z"
+   "createdAt": "2026-12-11T04:20:52.561Z",
+   "updatedAt": "2026-12-11T04:20:52.561Z"
   },
   {
    "id": 900001,
@@ -4122,8 +4122,8 @@ export const CAPTURED: Record<string, unknown> = {
    "caseStatus": "closed",
    "caseClosedAt": null,
    "locationId": null,
-   "createdAt": "2026-12-11T03:41:15.762Z",
-   "updatedAt": "2026-12-11T03:41:15.762Z"
+   "createdAt": "2026-12-11T04:20:52.561Z",
+   "updatedAt": "2026-12-11T04:20:52.561Z"
   }
  ],
  "/api/hse/external-projects": [
@@ -4142,8 +4142,8 @@ export const CAPTURED: Record<string, unknown> = {
    "subLocation": "Jetty 2",
    "projectStatus": "completed",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.757Z",
-   "updatedAt": "2026-12-11T03:41:15.757Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900001,
@@ -4160,8 +4160,8 @@ export const CAPTURED: Record<string, unknown> = {
    "subLocation": "Utilities",
    "projectStatus": "ongoing",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.757Z",
-   "updatedAt": "2026-12-11T03:41:15.757Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900003,
@@ -4178,8 +4178,8 @@ export const CAPTURED: Record<string, unknown> = {
    "subLocation": "Tank Farm",
    "projectStatus": "ongoing",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.757Z",
-   "updatedAt": "2026-12-11T03:41:15.757Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900002,
@@ -4196,8 +4196,8 @@ export const CAPTURED: Record<string, unknown> = {
    "subLocation": "Unit 100",
    "projectStatus": "ongoing",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.757Z",
-   "updatedAt": "2026-12-11T03:41:15.757Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   }
  ],
  "/api/hse/manpower": [
@@ -4222,8 +4222,8 @@ export const CAPTURED: Record<string, unknown> = {
    "wahValidity": "2027-04-01",
    "shocValidity": null,
    "archivedAt": null,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z",
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z",
    "pimsValidity": "2027-04-01"
   },
   {
@@ -4247,8 +4247,8 @@ export const CAPTURED: Record<string, unknown> = {
    "wahValidity": "2026-12-28",
    "shocValidity": null,
    "archivedAt": null,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z",
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z",
    "pimsValidity": "2026-12-20"
   },
   {
@@ -4272,8 +4272,8 @@ export const CAPTURED: Record<string, unknown> = {
    "wahValidity": null,
    "shocValidity": null,
    "archivedAt": null,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z",
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z",
    "pimsValidity": "2027-09-09"
   },
   {
@@ -4297,8 +4297,8 @@ export const CAPTURED: Record<string, unknown> = {
    "wahValidity": null,
    "shocValidity": null,
    "archivedAt": null,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z",
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z",
    "pimsValidity": "2027-10-10"
   }
  ],
@@ -4323,8 +4323,8 @@ export const CAPTURED: Record<string, unknown> = {
    "wahValidity": null,
    "shocValidity": null,
    "archivedAt": null,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z",
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z",
    "pimsValidity": null
   },
   {
@@ -4347,8 +4347,8 @@ export const CAPTURED: Record<string, unknown> = {
    "wahValidity": null,
    "shocValidity": null,
    "archivedAt": null,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z",
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z",
    "pimsValidity": null
   },
   {
@@ -4371,8 +4371,8 @@ export const CAPTURED: Record<string, unknown> = {
    "wahValidity": null,
    "shocValidity": null,
    "archivedAt": null,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z",
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z",
    "pimsValidity": null
   },
   {
@@ -4395,8 +4395,8 @@ export const CAPTURED: Record<string, unknown> = {
    "wahValidity": null,
    "shocValidity": null,
    "archivedAt": null,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z",
+   "createdAt": "2026-12-11T04:20:52.563Z",
+   "updatedAt": "2026-12-11T04:20:52.563Z",
    "pimsValidity": null
   }
  ],
@@ -4492,8 +4492,8 @@ export const CAPTURED: Record<string, unknown> = {
    "sortOrder": 1,
    "active": 1,
    "stockRevision": 0,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z"
+   "createdAt": "2026-12-11T04:20:52.564Z",
+   "updatedAt": "2026-12-11T04:20:52.564Z"
   },
   {
    "id": 900002,
@@ -4509,8 +4509,8 @@ export const CAPTURED: Record<string, unknown> = {
    "sortOrder": 2,
    "active": 1,
    "stockRevision": 0,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z"
+   "createdAt": "2026-12-11T04:20:52.564Z",
+   "updatedAt": "2026-12-11T04:20:52.564Z"
   },
   {
    "id": 900003,
@@ -4526,8 +4526,8 @@ export const CAPTURED: Record<string, unknown> = {
    "sortOrder": 3,
    "active": 1,
    "stockRevision": 0,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z"
+   "createdAt": "2026-12-11T04:20:52.564Z",
+   "updatedAt": "2026-12-11T04:20:52.564Z"
   },
   {
    "id": 900004,
@@ -4543,8 +4543,8 @@ export const CAPTURED: Record<string, unknown> = {
    "sortOrder": 4,
    "active": 1,
    "stockRevision": 0,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z"
+   "createdAt": "2026-12-11T04:20:52.564Z",
+   "updatedAt": "2026-12-11T04:20:52.564Z"
   },
   {
    "id": 900005,
@@ -4560,8 +4560,8 @@ export const CAPTURED: Record<string, unknown> = {
    "sortOrder": 5,
    "active": 1,
    "stockRevision": 0,
-   "createdAt": "2026-12-11T03:41:15.764Z",
-   "updatedAt": "2026-12-11T03:41:15.764Z"
+   "createdAt": "2026-12-11T04:20:52.564Z",
+   "updatedAt": "2026-12-11T04:20:52.564Z"
   }
  ],
  "/api/hse/ppe/issuance": [
@@ -4788,8 +4788,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3157.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900002,
@@ -4800,8 +4800,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5957.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900003,
@@ -4812,8 +4812,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1657.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900004,
@@ -4824,8 +4824,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3194.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900005,
@@ -4836,8 +4836,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5994.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900006,
@@ -4848,8 +4848,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1694.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900007,
@@ -4860,8 +4860,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3231.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900008,
@@ -4872,8 +4872,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6031.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900009,
@@ -4884,8 +4884,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1731.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900010,
@@ -4896,8 +4896,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3268.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900011,
@@ -4908,8 +4908,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6068.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900012,
@@ -4920,8 +4920,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1768.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900013,
@@ -4932,8 +4932,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3305.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900014,
@@ -4944,8 +4944,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6105.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900015,
@@ -4956,8 +4956,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1805.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900016,
@@ -4968,8 +4968,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3342.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900017,
@@ -4980,8 +4980,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6142.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900018,
@@ -4992,8 +4992,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1842.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900019,
@@ -5004,8 +5004,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3379.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900020,
@@ -5016,8 +5016,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6179.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900021,
@@ -5028,8 +5028,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1879.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900022,
@@ -5040,8 +5040,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3416.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900023,
@@ -5052,8 +5052,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6216.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900024,
@@ -5064,8 +5064,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1916.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900025,
@@ -5076,8 +5076,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3453.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900026,
@@ -5088,8 +5088,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6253.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900027,
@@ -5100,8 +5100,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1953.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900028,
@@ -5112,8 +5112,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3490.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900029,
@@ -5124,8 +5124,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6290.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900030,
@@ -5136,8 +5136,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1990.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900031,
@@ -5148,8 +5148,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3527.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900032,
@@ -5160,8 +5160,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6327.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900033,
@@ -5172,8 +5172,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2027.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900034,
@@ -5184,8 +5184,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3337.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900035,
@@ -5196,8 +5196,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6137.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900036,
@@ -5208,8 +5208,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1837.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900037,
@@ -5220,8 +5220,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3374.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900038,
@@ -5232,8 +5232,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6174.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900039,
@@ -5244,8 +5244,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1874.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900040,
@@ -5256,8 +5256,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3411.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900041,
@@ -5268,8 +5268,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6211.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900042,
@@ -5280,8 +5280,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1911.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900043,
@@ -5292,8 +5292,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3448.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900044,
@@ -5304,8 +5304,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6248.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900045,
@@ -5316,8 +5316,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1948.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900046,
@@ -5328,8 +5328,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3485.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900047,
@@ -5340,8 +5340,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6285.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900048,
@@ -5352,8 +5352,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1985.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900049,
@@ -5364,8 +5364,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3522.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900050,
@@ -5376,8 +5376,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6322.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900051,
@@ -5388,8 +5388,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2022.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900052,
@@ -5400,8 +5400,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3559.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900053,
@@ -5412,8 +5412,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6359.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900054,
@@ -5424,8 +5424,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2059.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900055,
@@ -5436,8 +5436,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3596.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900056,
@@ -5448,8 +5448,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6396.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900057,
@@ -5460,8 +5460,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2096.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900058,
@@ -5472,8 +5472,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3633.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900059,
@@ -5484,8 +5484,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6433.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900060,
@@ -5496,8 +5496,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2133.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900061,
@@ -5508,8 +5508,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3670.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900062,
@@ -5520,8 +5520,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6470.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900063,
@@ -5532,8 +5532,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2170.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900064,
@@ -5544,8 +5544,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3707.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900065,
@@ -5556,8 +5556,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6507.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900066,
@@ -5568,8 +5568,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2207.00",
    "locationId": 900001,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900067,
@@ -5580,8 +5580,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3517.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900068,
@@ -5592,8 +5592,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6317.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900069,
@@ -5604,8 +5604,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2017.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900070,
@@ -5616,8 +5616,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3554.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900071,
@@ -5628,8 +5628,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6354.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900072,
@@ -5640,8 +5640,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2054.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900073,
@@ -5652,8 +5652,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3591.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900074,
@@ -5664,8 +5664,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6391.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900075,
@@ -5676,8 +5676,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2091.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900076,
@@ -5688,8 +5688,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3628.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900077,
@@ -5700,8 +5700,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6428.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900078,
@@ -5712,8 +5712,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2128.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900079,
@@ -5724,8 +5724,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3665.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900080,
@@ -5736,8 +5736,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6465.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900081,
@@ -5748,8 +5748,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2165.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900082,
@@ -5760,8 +5760,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3702.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900083,
@@ -5772,8 +5772,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6502.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900084,
@@ -5784,8 +5784,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2202.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900085,
@@ -5796,8 +5796,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3739.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900086,
@@ -5808,8 +5808,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6539.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900087,
@@ -5820,8 +5820,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2239.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900088,
@@ -5832,8 +5832,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3776.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900089,
@@ -5844,8 +5844,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6576.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900090,
@@ -5856,8 +5856,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2276.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900091,
@@ -5868,8 +5868,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3813.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900092,
@@ -5880,8 +5880,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6613.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900093,
@@ -5892,8 +5892,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2313.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900094,
@@ -5904,8 +5904,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3850.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900095,
@@ -5916,8 +5916,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6650.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900096,
@@ -5928,8 +5928,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2350.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900097,
@@ -5940,8 +5940,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "3887.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900098,
@@ -5952,8 +5952,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "6687.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900099,
@@ -5964,8 +5964,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "2387.00",
    "locationId": 900002,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900100,
@@ -5976,8 +5976,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "2437.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900101,
@@ -5988,8 +5988,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5237.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900102,
@@ -6000,8 +6000,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "937.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900103,
@@ -6012,8 +6012,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "2474.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900104,
@@ -6024,8 +6024,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5274.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900105,
@@ -6036,8 +6036,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "974.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900106,
@@ -6048,8 +6048,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "2511.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900107,
@@ -6060,8 +6060,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5311.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900108,
@@ -6072,8 +6072,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1011.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900109,
@@ -6084,8 +6084,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "2548.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900110,
@@ -6096,8 +6096,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5348.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900111,
@@ -6108,8 +6108,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1048.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900112,
@@ -6120,8 +6120,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "2585.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900113,
@@ -6132,8 +6132,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5385.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900114,
@@ -6144,8 +6144,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1085.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900115,
@@ -6156,8 +6156,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "2622.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900116,
@@ -6168,8 +6168,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5422.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900117,
@@ -6180,8 +6180,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1122.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900118,
@@ -6192,8 +6192,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "2659.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900119,
@@ -6204,8 +6204,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5459.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900120,
@@ -6216,8 +6216,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1159.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900121,
@@ -6228,8 +6228,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "2696.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900122,
@@ -6240,8 +6240,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5496.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900123,
@@ -6252,8 +6252,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1196.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900124,
@@ -6264,8 +6264,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "full_time",
    "manhours": "2733.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900125,
@@ -6276,8 +6276,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "contract",
    "manhours": "5533.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900126,
@@ -6288,8 +6288,8 @@ export const CAPTURED: Record<string, unknown> = {
    "workforceType": "freelance",
    "manhours": "1233.00",
    "locationId": 900003,
-   "createdAt": "2026-12-11T03:41:15.758Z",
-   "updatedAt": "2026-12-11T03:41:15.758Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   }
  ],
  "/api/hse/safe-manhours/projects": [
@@ -6308,8 +6308,8 @@ export const CAPTURED: Record<string, unknown> = {
    "subLocation": "Utilities",
    "projectStatus": "ongoing",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.757Z",
-   "updatedAt": "2026-12-11T03:41:15.757Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900002,
@@ -6326,8 +6326,8 @@ export const CAPTURED: Record<string, unknown> = {
    "subLocation": "Unit 100",
    "projectStatus": "ongoing",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.757Z",
-   "updatedAt": "2026-12-11T03:41:15.757Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900003,
@@ -6344,8 +6344,8 @@ export const CAPTURED: Record<string, unknown> = {
    "subLocation": "Tank Farm",
    "projectStatus": "ongoing",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.757Z",
-   "updatedAt": "2026-12-11T03:41:15.757Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   },
   {
    "id": 900004,
@@ -6362,8 +6362,8 @@ export const CAPTURED: Record<string, unknown> = {
    "subLocation": "Jetty 2",
    "projectStatus": "completed",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.757Z",
-   "updatedAt": "2026-12-11T03:41:15.757Z"
+   "createdAt": "2026-12-11T04:20:52.556Z",
+   "updatedAt": "2026-12-11T04:20:52.556Z"
   }
  ],
  "/api/hse/release-letters/config": {
@@ -6432,8 +6432,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 20,
    "riskLevel": "Critical",
    "residualScore": 10,
@@ -6457,8 +6457,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 15,
    "riskLevel": "High",
    "residualScore": 5,
@@ -6482,8 +6482,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 12,
    "riskLevel": "High",
    "residualScore": 8,
@@ -6507,8 +6507,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 12,
    "riskLevel": "High",
    "residualScore": 4,
@@ -6532,8 +6532,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 6,
    "riskLevel": "Medium",
    "residualScore": 2,
@@ -6559,8 +6559,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 20,
    "riskLevel": "Critical",
    "residualScore": 10,
@@ -6584,8 +6584,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 15,
    "riskLevel": "High",
    "residualScore": 5,
@@ -6609,8 +6609,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 12,
    "riskLevel": "High",
    "residualScore": 8,
@@ -6636,8 +6636,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 12,
    "riskLevel": "High",
    "residualScore": 4,
@@ -6661,8 +6661,8 @@ export const CAPTURED: Record<string, unknown> = {
    "owner": "Demo HSE Lead",
    "reviewDate": "2027-03-31",
    "status": "active",
-   "createdAt": "2026-12-11T03:41:15.766Z",
-   "updatedAt": "2026-12-11T03:41:15.766Z",
+   "createdAt": "2026-12-11T04:20:52.566Z",
+   "updatedAt": "2026-12-11T04:20:52.566Z",
    "riskScore": 6,
    "riskLevel": "Medium",
    "residualScore": 2,
@@ -6679,15 +6679,15 @@ export const CAPTURED: Record<string, unknown> = {
    "refNo": "MTG-DEMO-001",
    "status": "open",
    "closedAt": null,
-   "createdAt": "2026-12-11T03:41:15.767Z",
-   "updatedAt": "2026-12-11T03:41:15.767Z",
+   "createdAt": "2026-12-11T04:20:52.567Z",
+   "updatedAt": "2026-12-11T04:20:52.567Z",
    "attendance": [],
    "items": []
   }
  ],
  "/api/hse/meetings/people": [
   {
-   "id": 900001,
+   "id": 900002,
    "name": "Developer (dev)",
    "position": null,
    "department": "Operation"
@@ -6719,8 +6719,8 @@ export const CAPTURED: Record<string, unknown> = {
    "preventiveActionDueDate": null,
    "status": "open",
    "closedAt": null,
-   "createdAt": "2026-12-11T03:41:15.768Z",
-   "updatedAt": "2026-12-11T03:41:15.768Z",
+   "createdAt": "2026-12-11T04:20:52.568Z",
+   "updatedAt": "2026-12-11T04:20:52.568Z",
    "overdue": true,
    "assigneeNames": [
     "Demo Maintenance Lead"
@@ -6752,8 +6752,8 @@ export const CAPTURED: Record<string, unknown> = {
    "preventiveActionDueDate": null,
    "status": "open",
    "closedAt": null,
-   "createdAt": "2026-12-11T03:41:15.768Z",
-   "updatedAt": "2026-12-11T03:41:15.768Z",
+   "createdAt": "2026-12-11T04:20:52.568Z",
+   "updatedAt": "2026-12-11T04:20:52.568Z",
    "overdue": false,
    "assigneeNames": [
     "Demo Storekeeper"
@@ -6785,8 +6785,8 @@ export const CAPTURED: Record<string, unknown> = {
    "preventiveActionDueDate": null,
    "status": "closed",
    "closedAt": null,
-   "createdAt": "2026-12-11T03:41:15.768Z",
-   "updatedAt": "2026-12-11T03:41:15.768Z",
+   "createdAt": "2026-12-11T04:20:52.568Z",
+   "updatedAt": "2026-12-11T04:20:52.568Z",
    "overdue": false,
    "assigneeNames": [
     "Demo Safety Officer"
@@ -6818,8 +6818,8 @@ export const CAPTURED: Record<string, unknown> = {
    "preventiveActionDueDate": null,
    "status": "open",
    "closedAt": null,
-   "createdAt": "2026-12-11T03:41:15.767Z",
-   "updatedAt": "2026-12-11T03:41:15.767Z",
+   "createdAt": "2026-12-11T04:20:52.567Z",
+   "updatedAt": "2026-12-11T04:20:52.567Z",
    "overdue": false,
    "assigneeNames": [
     "Demo Supervisor A"
@@ -6843,8 +6843,8 @@ export const CAPTURED: Record<string, unknown> = {
    "signedByName": null,
    "signedByPosition": null,
    "signedAt": null,
-   "createdAt": "2026-12-11T03:41:15.768Z",
-   "updatedAt": "2026-12-11T03:41:15.768Z",
+   "createdAt": "2026-12-11T04:20:52.568Z",
+   "updatedAt": "2026-12-11T04:20:52.568Z",
    "photos": []
   },
   {
@@ -6862,9 +6862,223 @@ export const CAPTURED: Record<string, unknown> = {
    "signedByName": null,
    "signedByPosition": null,
    "signedAt": null,
-   "createdAt": "2026-12-11T03:41:15.768Z",
-   "updatedAt": "2026-12-11T03:41:15.768Z",
+   "createdAt": "2026-12-11T04:20:52.568Z",
+   "updatedAt": "2026-12-11T04:20:52.568Z",
    "photos": []
+  }
+ ],
+ "/api/hse/training/permissions": {
+  "canWrite": true,
+  "canArchive": true
+ },
+ "/api/hse/training?year=2026&archived=false": [
+  {
+   "id": "c0e72feb-a8fd-4066-8b1c-6fa6a92562ab",
+   "referenceNo": "HSE-TR-00900003",
+   "title": "DEMO Fire extinguisher hands on",
+   "category": "Emergency Response Training",
+   "trainingType": "Internal",
+   "trainingDate": "2026-12-17",
+   "startTime": "14:00",
+   "endTime": "16:00",
+   "venue": "DEMO Muara Terminal jetty office",
+   "projectDepartment": "DEMO Jetty Upgrade Works",
+   "trainer": "Demo Safety Officer",
+   "organizer": "Demo HSE Lead",
+   "description": "Practical use of DCP and CO2 extinguishers",
+   "status": "Scheduled",
+   "plannedParticipants": 30,
+   "remarks": "",
+   "version": 1,
+   "archivedAt": null,
+   "createdBy": 900001,
+   "updatedBy": 900001,
+   "createdAt": "2026-12-11T04:20:52.571Z",
+   "updatedAt": "2026-12-11T04:20:52.571Z"
+  },
+  {
+   "id": "0d2e1f94-f2fd-4795-9323-b1be4bc504f8",
+   "referenceNo": "HSE-TR-00900002",
+   "title": "DEMO Confined space entry",
+   "category": "Competency Training",
+   "trainingType": "External",
+   "trainingDate": "2026-11-20",
+   "startTime": "08:00",
+   "endTime": "17:00",
+   "venue": "DEMO Bukit Refinery training centre",
+   "projectDepartment": "DEMO Tank Cleaning Services",
+   "trainer": "Demo Training Provider",
+   "organizer": "Demo HSE Lead",
+   "description": "Entry permits, gas testing and rescue drill",
+   "status": "Completed",
+   "plannedParticipants": 12,
+   "remarks": "",
+   "version": 1,
+   "archivedAt": null,
+   "createdBy": 900001,
+   "updatedBy": 900001,
+   "createdAt": "2026-12-11T04:20:52.571Z",
+   "updatedAt": "2026-12-11T04:20:52.571Z"
+  },
+  {
+   "id": "2fa1c530-60a5-4985-93ce-94207861f257",
+   "referenceNo": "HSE-TR-00900001",
+   "title": "DEMO Safety induction for new crew",
+   "category": "Safety Induction",
+   "trainingType": "Internal",
+   "trainingDate": "2026-10-08",
+   "startTime": "08:30",
+   "endTime": "12:30",
+   "venue": "DEMO Teluk Plant training room",
+   "projectDepartment": "DEMO Turnaround Maintenance",
+   "trainer": "Demo Safety Officer",
+   "organizer": "Demo HSE Lead",
+   "description": "Site rules, PTW and emergency response for new joiners",
+   "status": "Completed",
+   "plannedParticipants": 25,
+   "remarks": "",
+   "version": 1,
+   "archivedAt": null,
+   "createdBy": 900001,
+   "updatedBy": 900001,
+   "createdAt": "2026-12-11T04:20:52.571Z",
+   "updatedAt": "2026-12-11T04:20:52.571Z"
+  }
+ ],
+ "/api/hse/training/statistics?year=2026&archived=false": {
+  "total": 3,
+  "completed": 2,
+  "upcoming": 1,
+  "cancelled": 0,
+  "trainingHours": 13,
+  "incompleteDurations": 0,
+  "totalAttendances": 0,
+  "uniqueParticipants": 0,
+  "recent": [
+   {
+    "id": "c0e72feb-a8fd-4066-8b1c-6fa6a92562ab",
+    "referenceNo": "HSE-TR-00900003",
+    "title": "DEMO Fire extinguisher hands on",
+    "category": "Emergency Response Training",
+    "trainingType": "Internal",
+    "trainingDate": "2026-12-17",
+    "startTime": "14:00",
+    "endTime": "16:00",
+    "venue": "DEMO Muara Terminal jetty office",
+    "projectDepartment": "DEMO Jetty Upgrade Works",
+    "trainer": "Demo Safety Officer",
+    "organizer": "Demo HSE Lead",
+    "description": "Practical use of DCP and CO2 extinguishers",
+    "status": "Scheduled",
+    "plannedParticipants": 30,
+    "remarks": "",
+    "version": 1,
+    "archivedAt": null,
+    "createdBy": 900001,
+    "updatedBy": 900001,
+    "createdAt": "2026-12-11T04:20:52.571Z",
+    "updatedAt": "2026-12-11T04:20:52.571Z"
+   },
+   {
+    "id": "2fa1c530-60a5-4985-93ce-94207861f257",
+    "referenceNo": "HSE-TR-00900001",
+    "title": "DEMO Safety induction for new crew",
+    "category": "Safety Induction",
+    "trainingType": "Internal",
+    "trainingDate": "2026-10-08",
+    "startTime": "08:30",
+    "endTime": "12:30",
+    "venue": "DEMO Teluk Plant training room",
+    "projectDepartment": "DEMO Turnaround Maintenance",
+    "trainer": "Demo Safety Officer",
+    "organizer": "Demo HSE Lead",
+    "description": "Site rules, PTW and emergency response for new joiners",
+    "status": "Completed",
+    "plannedParticipants": 25,
+    "remarks": "",
+    "version": 1,
+    "archivedAt": null,
+    "createdBy": 900001,
+    "updatedBy": 900001,
+    "createdAt": "2026-12-11T04:20:52.571Z",
+    "updatedAt": "2026-12-11T04:20:52.571Z"
+   },
+   {
+    "id": "0d2e1f94-f2fd-4795-9323-b1be4bc504f8",
+    "referenceNo": "HSE-TR-00900002",
+    "title": "DEMO Confined space entry",
+    "category": "Competency Training",
+    "trainingType": "External",
+    "trainingDate": "2026-11-20",
+    "startTime": "08:00",
+    "endTime": "17:00",
+    "venue": "DEMO Bukit Refinery training centre",
+    "projectDepartment": "DEMO Tank Cleaning Services",
+    "trainer": "Demo Training Provider",
+    "organizer": "Demo HSE Lead",
+    "description": "Entry permits, gas testing and rescue drill",
+    "status": "Completed",
+    "plannedParticipants": 12,
+    "remarks": "",
+    "version": 1,
+    "archivedAt": null,
+    "createdBy": 900001,
+    "updatedBy": 900001,
+    "createdAt": "2026-12-11T04:20:52.571Z",
+    "updatedAt": "2026-12-11T04:20:52.571Z"
+   }
+  ],
+  "upcomingSessions": [
+   {
+    "id": "c0e72feb-a8fd-4066-8b1c-6fa6a92562ab",
+    "referenceNo": "HSE-TR-00900003",
+    "title": "DEMO Fire extinguisher hands on",
+    "category": "Emergency Response Training",
+    "trainingType": "Internal",
+    "trainingDate": "2026-12-17",
+    "startTime": "14:00",
+    "endTime": "16:00",
+    "venue": "DEMO Muara Terminal jetty office",
+    "projectDepartment": "DEMO Jetty Upgrade Works",
+    "trainer": "Demo Safety Officer",
+    "organizer": "Demo HSE Lead",
+    "description": "Practical use of DCP and CO2 extinguishers",
+    "status": "Scheduled",
+    "plannedParticipants": 30,
+    "remarks": "",
+    "version": 1,
+    "archivedAt": null,
+    "createdBy": 900001,
+    "updatedBy": 900001,
+    "createdAt": "2026-12-11T04:20:52.571Z",
+    "updatedAt": "2026-12-11T04:20:52.571Z"
+   }
+  ]
+ },
+ "/api/hse/training/calendar?year=2026&month=12&archived=false": [
+  {
+   "id": "c0e72feb-a8fd-4066-8b1c-6fa6a92562ab",
+   "referenceNo": "HSE-TR-00900003",
+   "title": "DEMO Fire extinguisher hands on",
+   "category": "Emergency Response Training",
+   "trainingType": "Internal",
+   "trainingDate": "2026-12-17",
+   "startTime": "14:00",
+   "endTime": "16:00",
+   "venue": "DEMO Muara Terminal jetty office",
+   "projectDepartment": "DEMO Jetty Upgrade Works",
+   "trainer": "Demo Safety Officer",
+   "organizer": "Demo HSE Lead",
+   "description": "Practical use of DCP and CO2 extinguishers",
+   "status": "Scheduled",
+   "plannedParticipants": 30,
+   "remarks": "",
+   "version": 1,
+   "archivedAt": null,
+   "createdBy": 900001,
+   "updatedBy": 900001,
+   "createdAt": "2026-12-11T04:20:52.571Z",
+   "updatedAt": "2026-12-11T04:20:52.571Z"
   }
  ],
  "/api/hse/sw/inventory": [
@@ -6888,8 +7102,8 @@ export const CAPTURED: Record<string, unknown> = {
    "cnClosedDate": null,
    "disposalCostRm": null,
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.769Z",
-   "updatedAt": "2026-12-11T03:41:15.769Z"
+   "createdAt": "2026-12-11T04:20:52.569Z",
+   "updatedAt": "2026-12-11T04:20:52.569Z"
   },
   {
    "id": 900001,
@@ -6911,8 +7125,8 @@ export const CAPTURED: Record<string, unknown> = {
    "cnClosedDate": "2026-11-02",
    "disposalCostRm": "1200.00",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.769Z",
-   "updatedAt": "2026-12-11T03:41:15.769Z"
+   "createdAt": "2026-12-11T04:20:52.569Z",
+   "updatedAt": "2026-12-11T04:20:52.569Z"
   },
   {
    "id": 900003,
@@ -6934,8 +7148,8 @@ export const CAPTURED: Record<string, unknown> = {
    "cnClosedDate": null,
    "disposalCostRm": null,
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.769Z",
-   "updatedAt": "2026-12-11T03:41:15.769Z"
+   "createdAt": "2026-12-11T04:20:52.569Z",
+   "updatedAt": "2026-12-11T04:20:52.569Z"
   }
  ],
  "/api/hse/sw/inspections": [
@@ -6947,8 +7161,8 @@ export const CAPTURED: Record<string, unknown> = {
    "items": [],
    "findings": "Label on DRM-DEMO-02 faded",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.769Z",
-   "updatedAt": "2026-12-11T03:41:15.769Z"
+   "createdAt": "2026-12-11T04:20:52.569Z",
+   "updatedAt": "2026-12-11T04:20:52.569Z"
   }
  ],
  "/api/hse/sw/contractors": [
@@ -6962,8 +7176,8 @@ export const CAPTURED: Record<string, unknown> = {
    "contactPerson": "Demo Contact Two",
    "phone": "03-0000002",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.768Z",
-   "updatedAt": "2026-12-11T03:41:15.768Z"
+   "createdAt": "2026-12-11T04:20:52.568Z",
+   "updatedAt": "2026-12-11T04:20:52.568Z"
   },
   {
    "id": 900001,
@@ -6975,8 +7189,8 @@ export const CAPTURED: Record<string, unknown> = {
    "contactPerson": "Demo Contact One",
    "phone": "03-0000001",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.768Z",
-   "updatedAt": "2026-12-11T03:41:15.768Z"
+   "createdAt": "2026-12-11T04:20:52.568Z",
+   "updatedAt": "2026-12-11T04:20:52.568Z"
   }
  ],
  "/api/hse/sw/personnel": [
@@ -6990,8 +7204,8 @@ export const CAPTURED: Record<string, unknown> = {
    "certificateNo": null,
    "certificateExpiry": null,
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.769Z",
-   "updatedAt": "2026-12-11T03:41:15.769Z"
+   "createdAt": "2026-12-11T04:20:52.570Z",
+   "updatedAt": "2026-12-11T04:20:52.570Z"
   },
   {
    "id": 900001,
@@ -7003,8 +7217,8 @@ export const CAPTURED: Record<string, unknown> = {
    "certificateNo": "CePSWaM-DEMO-01",
    "certificateExpiry": "2027-03-10",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.769Z",
-   "updatedAt": "2026-12-11T03:41:15.769Z"
+   "createdAt": "2026-12-11T04:20:52.570Z",
+   "updatedAt": "2026-12-11T04:20:52.570Z"
   }
  ],
  "/api/hse/sw/incidents": [
@@ -7019,8 +7233,8 @@ export const CAPTURED: Record<string, unknown> = {
    "actionTaken": "Spill kit used, waste stored as SW409",
    "reportedBy": "Demo Supervisor C",
    "status": "closed",
-   "createdAt": "2026-12-11T03:41:15.770Z",
-   "updatedAt": "2026-12-11T03:41:15.770Z"
+   "createdAt": "2026-12-11T04:20:52.570Z",
+   "updatedAt": "2026-12-11T04:20:52.570Z"
   }
  ],
  "/api/hse/sw/actions": [
@@ -7035,8 +7249,8 @@ export const CAPTURED: Record<string, unknown> = {
    "dueDate": "2026-12-12",
    "closedDate": null,
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.770Z",
-   "updatedAt": "2026-12-11T03:41:15.770Z"
+   "createdAt": "2026-12-11T04:20:52.571Z",
+   "updatedAt": "2026-12-11T04:20:52.571Z"
   },
   {
    "id": 900002,
@@ -7049,26 +7263,31 @@ export const CAPTURED: Record<string, unknown> = {
    "dueDate": "2026-11-15",
    "closedDate": "2026-11-10",
    "remark": null,
-   "createdAt": "2026-12-11T03:41:15.770Z",
-   "updatedAt": "2026-12-11T03:41:15.770Z"
+   "createdAt": "2026-12-11T04:20:52.571Z",
+   "updatedAt": "2026-12-11T04:20:52.571Z"
   }
  ],
- "/api/hse/training/permissions": {
-  "canWrite": true,
-  "canArchive": true
- },
  "/api/hse/training/dashboard-summary?year=2026": {
   "filters": {
    "year": 2026
   },
   "asOf": "2026-12-11",
   "kpis": {
-   "planned": 0,
-   "conducted": 0,
-   "trainingHours": 0,
+   "planned": 3,
+   "conducted": 2,
+   "trainingHours": 13,
    "totalAttendances": 0
   },
-  "categories": [],
+  "categories": [
+   {
+    "name": "Competency Training",
+    "sessions": 1
+   },
+   {
+    "name": "Safety Induction",
+    "sessions": 1
+   }
+  ],
   "monthly": [
    {
     "month": "Jan",
@@ -7126,76 +7345,180 @@ export const CAPTURED: Record<string, unknown> = {
    },
    {
     "month": "Oct",
-    "planned": 0,
-    "conducted": 0,
+    "planned": 1,
+    "conducted": 1,
     "attendances": 0
    },
    {
     "month": "Nov",
-    "planned": 0,
-    "conducted": 0,
+    "planned": 1,
+    "conducted": 1,
     "attendances": 0
    },
    {
     "month": "Dec",
-    "planned": 0,
+    "planned": 1,
     "conducted": 0,
     "attendances": 0
    }
   ],
-  "upcoming": [],
+  "upcoming": [
+   {
+    "id": "c0e72feb-a8fd-4066-8b1c-6fa6a92562ab",
+    "title": "DEMO Fire extinguisher hands on",
+    "category": "Emergency Response Training",
+    "trainingType": "Internal",
+    "scheduledDate": "2026-12-17",
+    "venue": "DEMO Muara Terminal jetty office",
+    "status": "Scheduled"
+   }
+  ],
   "quality": {
-   "scheduledDateFallbacks": 0,
-   "completionDateFallbacks": 0,
-   "durationFallbacks": 0,
+   "scheduledDateFallbacks": 3,
+   "completionDateFallbacks": 2,
+   "durationFallbacks": 2,
    "missingDurations": 0,
-   "completedWithoutAttendance": 0
+   "completedWithoutAttendance": 2
   },
-  "projects": []
+  "projects": [
+   "DEMO Jetty Upgrade Works",
+   "DEMO Tank Cleaning Services",
+   "DEMO Turnaround Maintenance"
+  ]
  },
- "/api/hse/training/statistics?year=2026&archived=false": {
-  "total": 0,
-  "completed": 0,
-  "upcoming": 0,
-  "cancelled": 0,
-  "trainingHours": 0,
-  "incompleteDurations": 0,
-  "totalAttendances": 0,
-  "uniqueParticipants": 0,
-  "recent": [],
-  "upcomingSessions": []
- },
- "/api/hse/training?year=2026&archived=false": [],
- "/api/hse/training/calendar?year=2026&month=12&archived=false": [],
  "/api/hse/training/matrix": {
   "canManage": true,
-  "categories": [],
-  "positions": [],
-  "trainingTypes": [],
-  "requirements": []
+  "categories": [
+   {
+    "id": "00000000-0000-4000-8000-900000000101",
+    "name": "DEMO Site Operations",
+    "version": 1
+   },
+   {
+    "id": "00000000-0000-4000-8000-900000000102",
+    "name": "DEMO Supervision",
+    "version": 1
+   }
+  ],
+  "positions": [
+   {
+    "id": "00000000-0000-4000-8000-900000000201",
+    "name": "Rigger",
+    "version": 1,
+    "categoryId": "00000000-0000-4000-8000-900000000101"
+   },
+   {
+    "id": "00000000-0000-4000-8000-900000000202",
+    "name": "Scaffolder",
+    "version": 1,
+    "categoryId": "00000000-0000-4000-8000-900000000101"
+   },
+   {
+    "id": "00000000-0000-4000-8000-900000000203",
+    "name": "Site Supervisor",
+    "version": 1,
+    "categoryId": "00000000-0000-4000-8000-900000000102"
+   }
+  ],
+  "trainingTypes": [
+   {
+    "id": "00000000-0000-4000-8000-900000000303",
+    "name": "DEMO Confined Space Entry",
+    "version": 1,
+    "category": "External Competencies and/or Accreditation by Malaysian Authority",
+    "frequencyValue": 3,
+    "frequencyUnit": "years",
+    "remarks": ""
+   },
+   {
+    "id": "00000000-0000-4000-8000-900000000304",
+    "name": "DEMO Fire Extinguisher Use",
+    "version": 1,
+    "category": "Industrial Hygiene",
+    "frequencyValue": 12,
+    "frequencyUnit": "months",
+    "remarks": ""
+   },
+   {
+    "id": "00000000-0000-4000-8000-900000000301",
+    "name": "DEMO Site Safety Induction",
+    "version": 1,
+    "category": "Induction",
+    "frequencyValue": null,
+    "frequencyUnit": "no_expiry",
+    "remarks": ""
+   },
+   {
+    "id": "00000000-0000-4000-8000-900000000302",
+    "name": "DEMO Working at Height",
+    "version": 1,
+    "category": "External Competencies and/or Accreditation by Malaysian Authority",
+    "frequencyValue": 2,
+    "frequencyUnit": "years",
+    "remarks": ""
+   }
+  ],
+  "requirements": [
+   {
+    "positionId": "00000000-0000-4000-8000-900000000201",
+    "trainingTypeId": "00000000-0000-4000-8000-900000000301"
+   },
+   {
+    "positionId": "00000000-0000-4000-8000-900000000201",
+    "trainingTypeId": "00000000-0000-4000-8000-900000000304"
+   },
+   {
+    "positionId": "00000000-0000-4000-8000-900000000202",
+    "trainingTypeId": "00000000-0000-4000-8000-900000000301"
+   },
+   {
+    "positionId": "00000000-0000-4000-8000-900000000202",
+    "trainingTypeId": "00000000-0000-4000-8000-900000000302"
+   },
+   {
+    "positionId": "00000000-0000-4000-8000-900000000203",
+    "trainingTypeId": "00000000-0000-4000-8000-900000000301"
+   },
+   {
+    "positionId": "00000000-0000-4000-8000-900000000203",
+    "trainingTypeId": "00000000-0000-4000-8000-900000000302"
+   },
+   {
+    "positionId": "00000000-0000-4000-8000-900000000203",
+    "trainingTypeId": "00000000-0000-4000-8000-900000000303"
+   },
+   {
+    "positionId": "00000000-0000-4000-8000-900000000203",
+    "trainingTypeId": "00000000-0000-4000-8000-900000000304"
+   }
+  ]
  },
  "/api/hse/training/analytics?year=2026": {
   "filters": {
    "year": 2026
   },
   "asOf": "2026-12-11",
-  "projects": [],
+  "projects": [
+   "DEMO Jetty Upgrade Works",
+   "DEMO Tank Cleaning Services",
+   "DEMO Turnaround Maintenance"
+  ],
   "kpis": {
-   "total": 0,
-   "completed": 0,
-   "upcoming": 0,
+   "total": 3,
+   "completed": 2,
+   "upcoming": 1,
    "cancelled": 0,
    "totalAttendances": 0,
    "uniqueParticipants": 0,
-   "trainingHours": 0,
-   "manHours": 0,
-   "completionRate": null
+   "trainingHours": 13,
+   "manHours": null,
+   "completionRate": 66.6667
   },
   "quality": {
    "missingSessionDurations": 0,
    "missingAttendedDurations": 0,
    "unreliableIdentities": 0,
-   "sessionsWithoutAttendanceRecords": 0,
+   "sessionsWithoutAttendanceRecords": 3,
    "qrAttendances": 0,
    "importedAttendances": 0,
    "manualAttendances": 0
@@ -7275,23 +7598,23 @@ export const CAPTURED: Record<string, unknown> = {
    },
    {
     "month": "Oct",
-    "planned": 0,
-    "completed": 0,
+    "planned": 1,
+    "completed": 1,
     "attendances": 0,
-    "trainingHours": 0,
-    "manHours": 0
+    "trainingHours": 4,
+    "manHours": null
    },
    {
     "month": "Nov",
-    "planned": 0,
-    "completed": 0,
+    "planned": 1,
+    "completed": 1,
     "attendances": 0,
-    "trainingHours": 0,
-    "manHours": 0
+    "trainingHours": 9,
+    "manHours": null
    },
    {
     "month": "Dec",
-    "planned": 0,
+    "planned": 1,
     "completed": 0,
     "attendances": 0,
     "trainingHours": 0,
@@ -7305,11 +7628,11 @@ export const CAPTURED: Record<string, unknown> = {
    },
    {
     "name": "Competency Training",
-    "sessions": 0
+    "sessions": 1
    },
    {
     "name": "Safety Induction",
-    "sessions": 0
+    "sessions": 1
    },
    {
     "name": "Refresher Training",
@@ -7317,7 +7640,7 @@ export const CAPTURED: Record<string, unknown> = {
    },
    {
     "name": "Emergency Response Training",
-    "sessions": 0
+    "sessions": 1
    },
    {
     "name": "External Training",
@@ -7328,15 +7651,31 @@ export const CAPTURED: Record<string, unknown> = {
     "sessions": 0
    }
   ],
-  "projectsBreakdown": [],
+  "projectsBreakdown": [
+   {
+    "name": "DEMO Jetty Upgrade Works",
+    "sessions": 1,
+    "attendances": 0
+   },
+   {
+    "name": "DEMO Tank Cleaning Services",
+    "sessions": 1,
+    "attendances": 0
+   },
+   {
+    "name": "DEMO Turnaround Maintenance",
+    "sessions": 1,
+    "attendances": 0
+   }
+  ],
   "statuses": [
    {
     "name": "Completed",
-    "sessions": 0
+    "sessions": 2
    },
    {
     "name": "Scheduled",
-    "sessions": 0
+    "sessions": 1
    },
    {
     "name": "Planned",
@@ -7351,7 +7690,56 @@ export const CAPTURED: Record<string, unknown> = {
     "sessions": 0
    }
   ],
-  "topics": [],
-  "records": []
+  "topics": [
+   {
+    "name": "DEMO Confined space entry",
+    "sessions": 1
+   },
+   {
+    "name": "DEMO Safety induction for new crew",
+    "sessions": 1
+   }
+  ],
+  "records": [
+   {
+    "id": "2fa1c530-60a5-4985-93ce-94207861f257",
+    "reference": "HSE-TR-00900001",
+    "title": "DEMO Safety induction for new crew",
+    "date": "2026-10-08",
+    "category": "Safety Induction",
+    "project": "DEMO Turnaround Maintenance",
+    "status": "Completed",
+    "plannedParticipants": 25,
+    "confirmedAttendances": 0,
+    "trainingHours": 4,
+    "manHours": null
+   },
+   {
+    "id": "0d2e1f94-f2fd-4795-9323-b1be4bc504f8",
+    "reference": "HSE-TR-00900002",
+    "title": "DEMO Confined space entry",
+    "date": "2026-11-20",
+    "category": "Competency Training",
+    "project": "DEMO Tank Cleaning Services",
+    "status": "Completed",
+    "plannedParticipants": 12,
+    "confirmedAttendances": 0,
+    "trainingHours": 9,
+    "manHours": null
+   },
+   {
+    "id": "c0e72feb-a8fd-4066-8b1c-6fa6a92562ab",
+    "reference": "HSE-TR-00900003",
+    "title": "DEMO Fire extinguisher hands on",
+    "date": "2026-12-17",
+    "category": "Emergency Response Training",
+    "project": "DEMO Jetty Upgrade Works",
+    "status": "Scheduled",
+    "plannedParticipants": 30,
+    "confirmedAttendances": 0,
+    "trainingHours": null,
+    "manHours": 0
+   }
+  ]
  }
 };

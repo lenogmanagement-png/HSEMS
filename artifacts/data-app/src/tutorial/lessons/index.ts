@@ -12,6 +12,7 @@ import { activityAwarenessLesson } from "./activity-awareness";
 import { ppeLesson } from "./ppe";
 import { manpowerLesson } from "./manpower";
 import { scheduledWasteLesson } from "./scheduled-waste";
+import { trainingLesson } from "./training";
 
 /** Built lessons, in the order the picker suggests them. */
 export const LESSONS: Lesson[] = [
@@ -21,6 +22,7 @@ export const LESSONS: Lesson[] = [
   ppeLesson,
   manpowerLesson,
   activityAwarenessLesson,
+  trainingLesson,
   uaucIncidentsLesson,
   toolboxLesson,
   siteReportingLesson,
@@ -34,7 +36,6 @@ export const LESSONS: Lesson[] = [
  * "Coming soon", so nobody else is offered a lesson they cannot start.
  */
 export const PLANNED_LESSONS: PlannedLesson[] = [
-  { id: "training", module: "training", title: t("HSE Training: plan, attend, matrix", "HSE Training: rancang, hadir, matriks"), phase: 2 },
   { id: "release-letters", module: "hse_admin", title: t("Release letters and approval", "Surat pelepasan dan kelulusan"), phase: 2 },
 ];
 

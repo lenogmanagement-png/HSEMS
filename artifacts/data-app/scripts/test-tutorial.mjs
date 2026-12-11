@@ -477,6 +477,61 @@ const PLAYS = {
     "read-incomplete": (p) => card(p).getByTestId("tutorial-choice-1").click(),
     "wrap-up": next,
   },
+  training: {
+    intro: next,
+    "open-register": (p) => nav(p, "/hse/training/register", "HSE Training"),
+    "new-training": (p) => p.getByRole("button", { name: "Add training" }).first().click(),
+    "save-training": async (p) => {
+      const d = formDialog(p, "Save training");
+      await d.locator("#form-title").fill("DEMO Working at Height refresher");
+      await d.locator("#form-trainingDate").fill(localDate(0));
+      await d.locator("#form-startTime").fill("09:00");
+      await d.locator("#form-endTime").fill("12:00");
+      await d.locator("#form-venue").fill("DEMO Kemaman Yard training room");
+      await d.locator("#form-trainer").fill("Tutorial Tester");
+      await d.locator("#form-category").selectOption("Refresher Training");
+      await d.locator("#form-status").selectOption("Scheduled");
+      await d.locator("#form-plannedParticipants").fill("12");
+      await d.getByRole("button", { name: "Save training" }).click();
+    },
+    "open-planner": (p) => p.locator('nav[aria-label="HSE Training sections"] a', { hasText: "Training Planner" }).click(),
+    "open-session": (p) => p.locator('button[title^="DEMO Working at Height refresher"]').first().click(),
+    "open-attendance": (p) => p.getByRole("button", { name: "Attendance & QR" }).click(),
+    "open-manual": (p) => p.getByRole("button", { name: "Add Manual Attendance" }).click(),
+    "save-attendance": async (p) => {
+      const d = formDialog(p, "Manual attendance");
+      await d.locator("#manual-participant-name").fill("DEMO Worker Chong");
+      await d.locator("#manual-participant-identification").fill("900101-01-0003");
+      await d.locator("#manual-participant-company").fill("Demo Contractor Sdn Bhd");
+      await d.getByLabel("Contract Manpower").check();
+      await d.locator("#manual-attendance-status").selectOption("Present");
+      await d.getByRole("button", { name: "Save attendance" }).click();
+    },
+    complete: async (p) => {
+      await formDialog(p, "Attendance & QR").getByText("DEMO Worker Chong").first().waitFor();
+      await formDialog(p, "Attendance & QR").locator("> button.absolute.right-4").click();
+      await formDialog(p, "Attendance & QR").waitFor({ state: "hidden" });
+      await p.locator('button[title^="DEMO Working at Height refresher"]').first().click();
+      await p.locator("#detail-status").selectOption("Completed");
+    },
+    "read-final": async (p) => {
+      await formDialog(p, "Update training status").getByText("Completed", { exact: true }).first().waitFor();
+      await card(p).getByTestId("tutorial-choice-0").click();
+      await card(p).getByTestId("tutorial-errors").waitFor();
+      await card(p).getByTestId("tutorial-choice-2").click();
+    },
+    "read-hours": async (p) => {
+      await formDialog(p, "Update training status").locator("> button.absolute.right-4").click();
+      await card(p).getByTestId("tutorial-choice-1").click();
+    },
+    "open-matrix": (p) => p.locator('nav[aria-label="HSE Training sections"] a', { hasText: "HSE Matrix" }).click(),
+    "tick-requirement": (p) => p.locator('button[aria-label="Rigger — DEMO Working at Height"]').click(),
+    "read-frequency": async (p) => {
+      await p.locator('button[aria-label="Rigger — DEMO Working at Height"][aria-checked="true"]').waitFor();
+      await card(p).getByTestId("tutorial-choice-1").click();
+    },
+    "wrap-up": next,
+  },
   "scheduled-waste": {
     intro: next,
     "open-dashboard": (p) => nav(p, "/hse/sw/dashboard", "Scheduled Waste"),
