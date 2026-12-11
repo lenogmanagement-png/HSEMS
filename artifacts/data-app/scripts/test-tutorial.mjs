@@ -334,6 +334,49 @@ const PLAYS = {
     },
     "wrap-up": next,
   },
+  "safe-manhours": {
+    intro: next,
+    "open-locations": (p) => nav(p, "/hse/locations", "HSE Admin"),
+    "new-site": (p) => p.getByRole("button", { name: "Register site" }).first().click(),
+    "save-site": async (p) => {
+      const d = formDialog(p, "Register a site");
+      await d.getByPlaceholder("e.g. Kertih Petrochemical Complex").fill("DEMO Kemaman Yard");
+      await d.getByPlaceholder("e.g. KPC").fill("DKY");
+      await d.getByRole("button", { name: "Register site" }).click();
+    },
+    "read-unattached": (p) => card(p).getByTestId("tutorial-choice-1").click(),
+    "open-projects": (p) => nav(p, "/hse/external-projects", "HSE Admin"),
+    "new-project": (p) => p.getByRole("button", { name: "Register project" }).first().click(),
+    "save-project": async (p) => {
+      const d = formDialog(p, "Project Description");
+      await d.locator("#name").fill("DEMO Yard Fabrication");
+      await d.locator("#plant").fill("DKY");
+      await d.locator("#client").fill("Demo Petrochem Sdn Bhd");
+      await d.locator("#projectReference").fill("CTR-DEMO-0005");
+      await d.locator("#contractStartDate").fill(`${localDate(0).slice(0, 8)}01`);
+      await d.locator("#contractEndDate").fill(`${new Date().getFullYear() + 1}-06-30`);
+      await d.getByRole("button", { name: "Register project" }).click();
+    },
+    "open-grid": async (p) => {
+      await nav(p, "/hse/safe-manhours", "HSE Admin");
+      await p.getByRole("tab", { name: /manhour grid/i }).click();
+    },
+    "attach-site": async (p) => {
+      await p.locator('[data-tour^="manhour-row:p990"][data-tour$=":full_time"] [data-tour="manhour-location-site"]').click();
+      await p.getByRole("option", { name: "DEMO Kemaman Yard", exact: true }).click();
+    },
+    "key-in": async (p) => {
+      const month = new Date().getMonth() + 1;
+      const cell = p.locator(`[data-tour^="manhour-row:p990"][data-tour$=":contract"] [data-tour="manhour-cell:${month}:contract"]`);
+      await cell.fill("1200");
+      await cell.press("Tab");
+    },
+    "read-attached": async (p) => {
+      await nav(p, "/hse/locations", "HSE Admin");
+      await card(p).getByTestId("tutorial-choice-0").click();
+    },
+    "wrap-up": next,
+  },
   toolbox: {
     intro: next,
     "open-toolbox": (p) => nav(p, "/hse/toolbox", "Site Reporting"),

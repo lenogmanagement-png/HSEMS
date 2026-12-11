@@ -6,11 +6,13 @@ import { dashboardLesson } from "./dashboard";
 import { riskActionsLesson } from "./risk-actions";
 import { siteReportingLesson } from "./site-reporting";
 import { bocLesson } from "./boc";
+import { safeManhoursLesson } from "./safe-manhours";
 
 /** Built lessons, in the order the picker suggests them. */
 export const LESSONS: Lesson[] = [
   basicsLesson,
   dashboardLesson,
+  safeManhoursLesson,
   uaucIncidentsLesson,
   toolboxLesson,
   siteReportingLesson,

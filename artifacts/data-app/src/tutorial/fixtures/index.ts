@@ -3,6 +3,7 @@ import type { SandboxRequest } from "../types";
 import { CAPTURED } from "./captured";
 import { registerToolbox } from "./toolbox";
 import { registerSiteReporting } from "./site-reporting";
+import { registerManhours } from "./manhours";
 
 /**
  * Every screen's dummy data, registered fresh for each lesson run.
@@ -86,7 +87,10 @@ function registerCaptured(routes: Routes): Stores {
     if (!byPath.has(path)) byPath.set(path, []);
     byPath.get(path)!.push({ query, body });
   }
-  for (const [path, variants] of byPath) {
+  // Longest paths first: a collection answers `base/:id`, which would
+  // otherwise swallow a deeper captured path such as /safe-manhours/projects.
+  const ordered = [...byPath].sort(([a], [b]) => b.length - a.length);
+  for (const [path, variants] of ordered) {
     const plain = variants.find((v) => v.query === "");
     if (plain && isRecordList(plain.body)) {
       const filter = LIST_FILTERS[path];
@@ -113,6 +117,7 @@ export function registerFixtures(routes: Routes, ctx: SandboxContext): void {
   // Screen-specific behaviour, checked before the captured answers.
   registerToolbox(routes, stores, ctx);
   registerSiteReporting(routes, stores, ctx);
+  registerManhours(routes, stores, ctx);
 }
 
 /** A captured table; throws if a re-capture lost it, so the lesson test fails loudly. */
