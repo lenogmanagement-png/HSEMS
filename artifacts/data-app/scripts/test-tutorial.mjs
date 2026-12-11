@@ -254,6 +254,86 @@ const PLAYS = {
     },
     "wrap-up": next,
   },
+  "site-reporting": {
+    intro: next,
+    "open-register": (p) => nav(p, "/hse/inspections", "Site Reporting"),
+    "read-overdue": (p) => card(p).getByTestId("tutorial-choice-1").click(),
+    "choose-form": async (p) => {
+      await p.getByRole("button", { name: "Record inspection" }).click();
+      await formDialog(p, "Record inspection").locator("button").filter({ hasText: "Site Inspection" }).click();
+    },
+    details: async (p) => {
+      const d = formDialog(p, "Site Inspection");
+      await d.locator("#si-date").fill(localDate(0));
+      await d.locator("#si-time").fill("0900");
+      await d.locator("#si-location").fill("DEMO Teluk Plant");
+      await d.locator("#si-ledby").fill("Tutorial Tester");
+      await d.locator("#si-project-title").fill("DEMO Turnaround Maintenance");
+      await d.getByRole("button", { name: "Next" }).click();
+    },
+    checklist: async (p) => {
+      const d = formDialog(p, "Site Inspection");
+      const row = d.locator("div.flex.items-start").filter({ hasText: "Fire extinguisher available at the work site" });
+      await row.getByRole("combobox").click();
+      await p.getByRole("option", { name: "No", exact: true }).click();
+      await row.getByPlaceholder("Remark").fill("None at hot work area");
+      await d.getByRole("button", { name: "Next" }).click();
+    },
+    complete: async (p) => {
+      const d = formDialog(p, "Site Inspection");
+      await d.getByRole("button", { name: "Add audit finding" }).click();
+      const field = (label) => d.locator("div.space-y-1\\.5").filter({ has: p.locator("label", { hasText: label }) });
+      await field(/^Finding$/).locator("textarea").fill("No fire extinguisher at hot work area");
+      await field(/^Corrective action$/).locator("textarea").fill("Place a 9 kg extinguisher before work resumes");
+      await d.getByRole("button", { name: "Complete form" }).click();
+    },
+    "read-result": async (p) => {
+      // A wrong answer first: the card explains how the result is worked out.
+      await card(p).getByTestId("tutorial-choice-0").click();
+      await card(p).getByTestId("tutorial-errors").waitFor();
+      await card(p).getByTestId("tutorial-choice-1").click();
+    },
+    "close-case": (p) => p.locator("tr").filter({ hasText: "Fire watch absent" }).locator('button[title="Close case"]').click(),
+    "read-cascade": async (p) => {
+      await p.locator('[data-tour="nav:/hse/open-action-items"]').click();
+      await p.getByText("Fire watch absent for 20 minutes").first().waitFor();
+      await card(p).getByTestId("tutorial-choice-1").click();
+    },
+    "wrap-up": next,
+  },
+  boc: {
+    intro: next,
+    "open-boc": (p) => nav(p, "/hse/boc", "Site Reporting"),
+    "new-boc": (p) => p.getByRole("button", { name: "Record BOC" }).first().click(),
+    "save-boc": async (p) => {
+      const d = formDialog(p, "Name of BOC's worker");
+      await d.locator("#bocDate").fill(localDate(0));
+      await d.locator("#bocTime").fill("10:30");
+      await d.locator("#workerName").fill("DEMO Worker Dinesh");
+      await d.locator("#workerIc").fill("900101-01-0004");
+      await d.locator("#area").fill("Pipe Rack");
+      await d.locator("#unit").fill("Unit 200");
+      await d.locator("#location").fill("DEMO Teluk Plant");
+      await selectIn(p, d, "Category", "WAH");
+      await selectIn(p, d, "Rate", "Major");
+      await d.locator("#findings").fill("Harness not tied off at height");
+      await d.locator("#action").fill("Work stopped, harness tied off");
+      await d.getByRole("button", { name: "Record BOC" }).click();
+    },
+    "raise-action": async (p) => {
+      await p.locator("tr").filter({ hasText: "Dinesh" }).locator('button[title="Create Open Action Item"]').click();
+      const d = formDialog(p, "Create Open Action Item");
+      await d.locator("textarea").first().fill("Harness refresher for the Unit 200 crew");
+      await d.locator('input[type="date"]').first().fill(localDate(7));
+      await d.getByRole("button", { name: "Create" }).click();
+    },
+    "read-item": async (p) => {
+      await p.locator('[data-tour="nav:/hse/open-action-items"]').click();
+      await p.getByText("Undesired behaviour observed at DEMO Teluk Plant").first().waitFor();
+      await card(p).getByTestId("tutorial-choice-1").click();
+    },
+    "wrap-up": next,
+  },
   toolbox: {
     intro: next,
     "open-toolbox": (p) => nav(p, "/hse/toolbox", "Site Reporting"),

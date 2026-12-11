@@ -4,9 +4,19 @@ import { uaucIncidentsLesson } from "./uauc-incidents";
 import { toolboxLesson } from "./toolbox";
 import { dashboardLesson } from "./dashboard";
 import { riskActionsLesson } from "./risk-actions";
+import { siteReportingLesson } from "./site-reporting";
+import { bocLesson } from "./boc";
 
 /** Built lessons, in the order the picker suggests them. */
-export const LESSONS: Lesson[] = [basicsLesson, dashboardLesson, uaucIncidentsLesson, toolboxLesson, riskActionsLesson];
+export const LESSONS: Lesson[] = [
+  basicsLesson,
+  dashboardLesson,
+  uaucIncidentsLesson,
+  toolboxLesson,
+  siteReportingLesson,
+  bocLesson,
+  riskActionsLesson,
+];
 
 /**
  * Lessons still to build. Only super admins see them in the picker, marked

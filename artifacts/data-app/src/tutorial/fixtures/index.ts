@@ -2,6 +2,7 @@ import { ok, type Collection, type Json, type Routes, type SandboxContext } from
 import type { SandboxRequest } from "../types";
 import { CAPTURED } from "./captured";
 import { registerToolbox } from "./toolbox";
+import { registerSiteReporting } from "./site-reporting";
 
 /**
  * Every screen's dummy data, registered fresh for each lesson run.
@@ -111,6 +112,7 @@ export function registerFixtures(routes: Routes, ctx: SandboxContext): void {
   const stores = registerCaptured(routes);
   // Screen-specific behaviour, checked before the captured answers.
   registerToolbox(routes, stores, ctx);
+  registerSiteReporting(routes, stores, ctx);
 }
 
 /** A captured table; throws if a re-capture lost it, so the lesson test fails loudly. */
