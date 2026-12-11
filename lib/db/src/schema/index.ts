@@ -39,3 +39,4 @@ export * from "./hseTrainingMatrix";
 
 export * from "./hseMatrixPhase1";
 export * from "./hsePimsReminders";
+export * from "./tutorialProgress";

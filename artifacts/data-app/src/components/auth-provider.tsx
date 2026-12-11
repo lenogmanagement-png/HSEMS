@@ -5,7 +5,7 @@ type AuthStatus = "checking" | "signed-out" | "signed-in";
 
 // There is no login() here: sessions are only created by the Lenog redirect
 // flow on the server, and the app picks the result up through refresh().
-interface AuthContextValue {
+export interface AuthContextValue {
   user: PublicUser | null;
   status: AuthStatus;
   logout: () => Promise<void>;
@@ -15,7 +15,8 @@ interface AuthContextValue {
 // Keep the provider and its consumers on the same context during Vite updates.
 // Replacing the context while React retains the mounted provider can otherwise
 // make useAuth() see null even though an AuthProvider is still mounted.
-const AuthContext: Context<AuthContextValue | null> =
+// Exported so the tutorial can present its own account to the screens below it.
+export const AuthContext: Context<AuthContextValue | null> =
   import.meta.hot?.data.authContext ?? createContext<AuthContextValue | null>(null);
 if (import.meta.hot) {
   import.meta.hot.data.authContext = AuthContext;

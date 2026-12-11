@@ -14,6 +14,7 @@ import { AppLayout } from "@/components/layout";
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { ModuleScope } from "@/components/module-scope";
 import Login from "@/pages/login";
+import { TutorialProvider } from "@/tutorial/tutorial-provider";
 
 // Each page is its own chunk, so the first load (and the public QR pages
 // crews open on site, often on mobile data) only downloads what it shows.
@@ -158,7 +159,10 @@ window.addEventListener("load", () => {
 });
 
 function AuthenticatedRouter() {
+  // The tutorial sits above the layout: during a lesson it presents its own
+  // account and remounts every screen on dummy data (see src/tutorial/).
   return (
+    <TutorialProvider>
     <AppLayout>
       <Suspense fallback={<PageLoading />}>
         <Switch>
@@ -268,6 +272,7 @@ function AuthenticatedRouter() {
         </Switch>
       </Suspense>
     </AppLayout>
+    </TutorialProvider>
   );
 }
 

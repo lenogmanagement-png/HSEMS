@@ -4,6 +4,7 @@ import trainingPerformanceRouter from "./trainingPerformance";
 import trainingAnalyticsRouter from "./trainingAnalytics";
 import { publicTrainingAttendanceRouter, trainingAttendanceRouter } from "./trainingAttendance";
 import hseTrainingRouter from "./hseTraining";
+import tutorialRouter from "./tutorial";
 import { Router, type IRouter } from "express";
 import authRouter from "./auth";
 import ssoAuthRouter from "./ssoAuth";
@@ -61,6 +62,8 @@ router.use(publicPpeQrRouter);
 // Preserve incident-specific 401/403 responses before the general login gate.
 router.delete("/hse/incidents/:id", requireIncidentDeletion);
 router.use(requireAuth);
+// Every signed-in user, view-only ones included: progress is their own.
+router.use(tutorialRouter);
 router.use(enforceViewOnly);
 router.use(adminUsersRouter);
 // "Test HSEMS -> Lenog" — gated to super admins inside the router itself.

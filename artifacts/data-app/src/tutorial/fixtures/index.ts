@@ -1,0 +1,71 @@
+import { ok, type Json, type Routes, type SandboxContext } from "../sandbox-kit";
+import type { SandboxRequest } from "../types";
+import { CAPTURED } from "./captured";
+
+/**
+ * Every screen's dummy data, registered fresh for each lesson run.
+ *
+ * Most of it is CAPTURED: real HSEMS API answers recorded from a throwaway
+ * database loaded with `scripts/tutorial-capture/seed.sql`, so the screens
+ * get exactly the shapes they expect. A captured list of records becomes an
+ * in-memory collection (list, read, create, update, delete), so saves work
+ * on screen and show in the list; everything else is a fixed answer.
+ *
+ * Endpoints a lesson needs to behave in a particular way are registered
+ * before the captured ones in `registerFixtures`, so they win.
+ */
+
+type Row = Json & { id: number };
+
+function isRecordList(v: unknown): v is Row[] {
+  return Array.isArray(v) && v.length > 0 && v.every((r) => r && typeof r === "object" && "id" in r);
+}
+
+function splitKey(key: string): { path: string; query: string } {
+  const [path, query = ""] = key.split("?");
+  return { path, query };
+}
+
+function sameQuery(a: URLSearchParams, b: string): boolean {
+  const want = new URLSearchParams(b);
+  const keys = new Set([...a.keys(), ...want.keys()]);
+  for (const k of keys) if ((a.get(k) ?? "") !== (want.get(k) ?? "")) return false;
+  return true;
+}
+
+/** Lists filtered by a query parameter on the real server, e.g. `?type=hirarc`. */
+const LIST_FILTERS: Record<string, (rows: Row[], req: SandboxRequest) => Row[]> = {
+  "/api/hse/risks": (rows, req) => {
+    const type = req.query.get("type");
+    return type ? rows.filter((r) => r.assessmentType === type) : rows;
+  },
+};
+
+function registerCaptured(routes: Routes): void {
+  const byPath = new Map<string, { query: string; body: unknown }[]>();
+  for (const [key, body] of Object.entries(CAPTURED)) {
+    const { path, query } = splitKey(key);
+    if (!byPath.has(path)) byPath.set(path, []);
+    byPath.get(path)!.push({ query, body });
+  }
+  for (const [path, variants] of byPath) {
+    const plain = variants.find((v) => v.query === "");
+    if (plain && isRecordList(plain.body)) {
+      const filter = LIST_FILTERS[path];
+      routes.collection<Row>(path, plain.body, {
+        list: (rows, req) => (filter ? filter(rows, req) : rows),
+      });
+      continue;
+    }
+    // Fixed answers: the exact query first, then any capture of the path.
+    routes.add("GET", new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), (req) => {
+      const exact = variants.find((v) => sameQuery(req.query, v.query));
+      return ok(structuredClone((exact ?? plain ?? variants[0]).body));
+    });
+  }
+}
+
+export function registerFixtures(routes: Routes, ctx: SandboxContext): void {
+  void ctx;
+  registerCaptured(routes);
+}
