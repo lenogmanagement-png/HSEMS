@@ -8,12 +8,14 @@ import { siteReportingLesson } from "./site-reporting";
 import { bocLesson } from "./boc";
 import { safeManhoursLesson } from "./safe-manhours";
 import { activityAwarenessLesson } from "./activity-awareness";
+import { ppeLesson } from "./ppe";
 
 /** Built lessons, in the order the picker suggests them. */
 export const LESSONS: Lesson[] = [
   basicsLesson,
   dashboardLesson,
   safeManhoursLesson,
+  ppeLesson,
   activityAwarenessLesson,
   uaucIncidentsLesson,
   toolboxLesson,

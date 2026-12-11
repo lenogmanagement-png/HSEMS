@@ -61,6 +61,37 @@ function useTargetRect(spec: TargetSpec | undefined): Rect | null {
   return rect;
 }
 
+/**
+ * The open app dialog, if any. Its own buttons sit at its bottom right, which
+ * is where the card lives, so the card steps aside while one is open there.
+ */
+function useAppDialogRect(active: boolean): Rect | null {
+  const [rect, setRect] = useState<Rect | null>(null);
+  useEffect(() => {
+    if (!active) {
+      setRect(null);
+      return;
+    }
+    const tick = () => {
+      const open = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]'))
+        .filter((el) => !el.closest("[data-tutorial-ui]"))
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0);
+      const r = open[open.length - 1];
+      setRect((prev) => {
+        if (!r) return prev === null ? prev : null;
+        if (prev && prev.top === r.top && prev.left === r.left && prev.width === r.width && prev.height === r.height)
+          return prev;
+        return { top: r.top, left: r.left, width: r.width, height: r.height };
+      });
+    };
+    tick();
+    const t = setInterval(tick, 250);
+    return () => clearInterval(t);
+  }, [active]);
+  return rect;
+}
+
 function LangToggle({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
   return (
     <div className="flex rounded-md border border-border overflow-hidden text-[10px] font-semibold">
@@ -86,6 +117,7 @@ export function TutorialOverlay() {
   const step = run && !run.finished ? run.lesson.steps[run.index] : undefined;
   const spec = step?.target ? (typeof step.target === "function" ? step.target(memory) : step.target) : undefined;
   const rect = useTargetRect(spec);
+  const dialogRect = useAppDialogRect(!!run && !run.finished);
   const targetMissing = useSustained(!!spec && !rect, 1500);
   const [minimised, setMinimised] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -119,8 +151,9 @@ export function TutorialOverlay() {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
   const vh = typeof window !== "undefined" ? window.innerHeight : 900;
   // Move the card to the left when the highlighted control sits under it.
-  const overlapsRight =
-    !!rect && rect.left + rect.width > vw - CARD_W - 32 && rect.top + rect.height > vh - 380;
+  // An open app dialog counts too: its Save button sits at its bottom right.
+  const under = (r: Rect | null) => !!r && r.left + r.width > vw - CARD_W - 32 && r.top + r.height > vh - 380;
+  const overlapsRight = under(rect) || under(dialogRect);
   const nextLesson = LESSONS.find(
     (l) => l.id !== run.lesson.id && !progress.some((p) => p.lessonId === l.id),
   );

@@ -415,6 +415,43 @@ const PLAYS = {
     },
     "wrap-up": next,
   },
+  ppe: {
+    intro: next,
+    "open-ppe": (p) => nav(p, "/hse/ppe", "HSE Admin"),
+    "new-issue": (p) => p.getByRole("button", { name: "Issue PPE" }).first().click(),
+    "save-issue": async (p) => {
+      const d = formDialog(p, "Items taken");
+      const field = (label) => d.locator("div.space-y-1").filter({ has: p.locator("label", { hasText: label }) });
+      await field(/^Name$/).locator("input").fill("DEMO Worker Chong");
+      await d.getByPlaceholder("e.g. 900101-01-5555").fill("900101-01-0003");
+      await field(/^Date$/).locator("input").fill(localDate(0));
+      await d.getByPlaceholder("e.g. Syahmi").fill("Tutorial Tester");
+      await searchPick(p, d, "Select an item…", "Ear Plug");
+      await field(/^Quantity$/).locator("input").fill("3");
+      await d.getByRole("button", { name: "Issue", exact: true }).click();
+    },
+    "read-reorder": async (p) => {
+      await card(p).getByTestId("tutorial-choice-0").click();
+      await card(p).getByTestId("tutorial-errors").waitFor();
+      await card(p).getByTestId("tutorial-choice-1").click();
+    },
+    "new-receipt": (p) => p.getByRole("button", { name: "Record Receipt" }).first().click(),
+    "save-receipt": async (p) => {
+      const d = formDialog(p, "Record Stock Receipt");
+      const field = (label) => d.locator("div.space-y-1").filter({ has: p.locator("label", { hasText: label }) });
+      await field(/^Item$/).getByRole("combobox").click();
+      await p.getByRole("option", { name: "Ear Plug", exact: true }).click();
+      await field(/^Quantity$/).locator("input").fill("20");
+      await field(/^Received date$/).locator("input").fill(localDate(0));
+      await field(/^Supplier$/).locator("input").fill("Demo Safety Supplies");
+      await d.getByRole("button", { name: "Record", exact: true }).click();
+    },
+    "read-on-hand": async (p) => {
+      await p.getByText("251", { exact: true }).first().waitFor();
+      await card(p).getByTestId("tutorial-choice-1").click();
+    },
+    "wrap-up": next,
+  },
   toolbox: {
     intro: next,
     "open-toolbox": (p) => nav(p, "/hse/toolbox", "Site Reporting"),
