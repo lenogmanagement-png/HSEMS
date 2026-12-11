@@ -1,9 +1,10 @@
 import type { Lesson, PlannedLesson } from "../types";
 import { basicsLesson } from "./basics";
 import { uaucIncidentsLesson } from "./uauc-incidents";
+import { toolboxLesson } from "./toolbox";
 
 /** Built lessons, in the order the picker suggests them. */
-export const LESSONS: Lesson[] = [basicsLesson, uaucIncidentsLesson];
+export const LESSONS: Lesson[] = [basicsLesson, uaucIncidentsLesson, toolboxLesson];
 
 /**
  * Lessons still to build. Only super admins see them in the picker, marked

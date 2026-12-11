@@ -205,6 +205,39 @@ const PLAYS = {
     "count-open": (p) => card(p).getByTestId("tutorial-choice-2").click(),
     "wrap-up": next,
   },
+  toolbox: {
+    intro: next,
+    "open-toolbox": (p) => nav(p, "/hse/toolbox", "Site Reporting"),
+    "new-meeting": (p) => p.getByRole("button", { name: "Register Toolbox Meeting" }).first().click(),
+    "save-meeting": async (p) => {
+      const d = formDialog(p, "Register Toolbox Meeting");
+      await d.locator('input[type="date"]').fill(localDate(0));
+      await d.getByPlaceholder("e.g. 0700").fill("0730");
+      await d.getByPlaceholder("e.g. PCMSB Plant 1").fill("DEMO Muara Terminal");
+      await d.getByPlaceholder("e.g. Workshop").fill("Jetty 2");
+      await d.getByPlaceholder("What the briefing covered").fill("Lifting with tag lines");
+      await d.getByRole("button", { name: "Add topic" }).click();
+      await d.getByPlaceholder("Another topic").fill("Heat stress");
+      await d.locator("div.space-y-1").filter({ has: p.locator("label", { hasText: "Led By" }) }).locator("input").fill("Tutorial Tester");
+      await d.getByRole("button", { name: "Save & show QR" }).click();
+    },
+    qr: next,
+    refresh: async (p) => {
+      await p.waitForTimeout(3200);
+      await p.locator('button[title="Check for new sign-ins"]').click();
+    },
+    "add-by-hand": async (p) => {
+      const d = formDialog(p, "Add participants by hand");
+      await d.getByPlaceholder("Name").last().fill("DEMO Visitor Farah");
+      await d.getByPlaceholder("Company (optional)").last().fill("Demo Petrochem");
+      await d.getByRole("combobox", { name: "Attendee Category" }).last().click();
+      await p.getByRole("option", { name: "Visitor", exact: true }).click();
+      await d.getByRole("button", { name: /to attendance/ }).click();
+    },
+    "close-attendance": (p) => p.locator('[data-tour="toolbox-attendance-toggle"]').click(),
+    count: (p) => card(p).getByTestId("tutorial-choice-1").click(),
+    "wrap-up": next,
+  },
 };
 
 async function shot(page, lesson, name) {
@@ -318,7 +351,8 @@ async function main() {
         const log = await page.evaluate(() => window.__hsemsTutorialSandbox);
         if (log?.unknown?.length)
           failures.push(`${lesson.id}: screens called endpoints the sandbox has no data for: ${[...new Set(log.unknown)].join(", ")}`);
-        await card(page).getByRole("button", { name: /Back to work/ }).click();
+        // By test id: an open app dialog hides the card from the accessibility tree.
+        await card(page).getByTestId("tutorial-back-to-work").click();
         await page.waitForTimeout(500);
         const cookieLeft = await page.evaluate(() => document.cookie.includes("hsems_tutorial=1"));
         if (cookieLeft) failures.push(`${lesson.id}: tutorial cookie still set after leaving the lesson`);

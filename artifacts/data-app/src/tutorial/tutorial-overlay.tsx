@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { CheckCircle2, ChevronDown, ChevronUp, GraduationCap, Lightbulb, X, XCircle } from "lucide-react";
@@ -88,6 +88,23 @@ export function TutorialOverlay() {
   const rect = useTargetRect(spec);
   const targetMissing = useSustained(!!spec && !rect, 1500);
   const [minimised, setMinimised] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // The card floats over the app's own dialogs and menus. Those close on any
+  // press outside themselves, so pressing Next would shut the form the lesson
+  // is about. Presses and focus on the card stop here, never reaching the
+  // document listeners that do the closing (the card's own buttons still work:
+  // they act on click, which is left alone).
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const stop = (e: Event) => e.stopPropagation();
+    const kinds = ["pointerdown", "mousedown", "touchstart", "focusin", "focusout"] as const;
+    for (const k of kinds) el.addEventListener(k, stop);
+    return () => {
+      for (const k of kinds) el.removeEventListener(k, stop);
+    };
+  });
 
   useEffect(() => setConfirmExit(false), [run?.index, run?.lesson.id]);
   // A new step, a mistake or the end of the lesson always opens the card.
@@ -109,7 +126,9 @@ export function TutorialOverlay() {
   );
 
   return createPortal(
-    <div data-tutorial-ui="" style={{ pointerEvents: "none" }}>
+    // aria-live keeps the card readable while an app dialog is open: Radix
+    // hides everything else from screen readers then, except live regions.
+    <div data-tutorial-ui="" aria-live="polite" style={{ pointerEvents: "none" }}>
       {/* The frame: the whole screen is dummy data while it shows. */}
       <div
         className="fixed inset-0 border-[3px] border-amber-500/90"
@@ -129,6 +148,7 @@ export function TutorialOverlay() {
         />
       )}
       <div
+        ref={cardRef}
         role="dialog"
         aria-label="Tutorial"
         data-testid="tutorial-card"
@@ -223,7 +243,7 @@ export function TutorialOverlay() {
               </div>
               <p className="text-sm text-justify">{t("lessonCompleteBody")}</p>
               <div className="flex gap-2 justify-end">
-                <Button size="sm" variant="outline" onClick={exit}>
+                <Button size="sm" variant="outline" onClick={exit} data-testid="tutorial-back-to-work">
                   {t("backToWork")}
                 </Button>
                 {nextLesson && (

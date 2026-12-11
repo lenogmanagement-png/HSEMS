@@ -1,6 +1,7 @@
-import { ok, type Json, type Routes, type SandboxContext } from "../sandbox-kit";
+import { ok, type Collection, type Json, type Routes, type SandboxContext } from "../sandbox-kit";
 import type { SandboxRequest } from "../types";
 import { CAPTURED } from "./captured";
+import { registerToolbox } from "./toolbox";
 
 /**
  * Every screen's dummy data, registered fresh for each lesson run.
@@ -15,7 +16,10 @@ import { CAPTURED } from "./captured";
  * before the captured ones in `registerFixtures`, so they win.
  */
 
-type Row = Json & { id: number };
+export type Row = Json & { id: number };
+
+/** The in-memory tables built from captured lists, by API path. */
+export type Stores = Map<string, Collection<Row>>;
 
 function isRecordList(v: unknown): v is Row[] {
   return Array.isArray(v) && v.length > 0 && v.every((r) => r && typeof r === "object" && "id" in r);
@@ -45,7 +49,8 @@ const LIST_FILTERS: Record<string, (rows: Row[], req: SandboxRequest) => Row[]> 
   },
 };
 
-function registerCaptured(routes: Routes): void {
+function registerCaptured(routes: Routes): Stores {
+  const stores: Stores = new Map();
   const byPath = new Map<string, { query: string; body: unknown }[]>();
   for (const [key, body] of Object.entries(CAPTURED)) {
     const { path, query } = splitKey(key);
@@ -56,9 +61,12 @@ function registerCaptured(routes: Routes): void {
     const plain = variants.find((v) => v.query === "");
     if (plain && isRecordList(plain.body)) {
       const filter = LIST_FILTERS[path];
-      routes.collection<Row>(path, plain.body, {
-        list: (rows, req) => (filter ? filter(rows, req) : rows),
-      });
+      stores.set(
+        path,
+        routes.collection<Row>(path, plain.body, {
+          list: (rows, req) => (filter ? filter(rows, req) : rows),
+        }),
+      );
       continue;
     }
     // Fixed answers: the exact query first, then any capture of the path.
@@ -67,9 +75,18 @@ function registerCaptured(routes: Routes): void {
       return ok(structuredClone((exact ?? plain ?? variants[0]).body));
     });
   }
+  return stores;
 }
 
 export function registerFixtures(routes: Routes, ctx: SandboxContext): void {
-  void ctx;
-  registerCaptured(routes);
+  const stores = registerCaptured(routes);
+  // Screen-specific behaviour, checked before the captured answers.
+  registerToolbox(routes, stores, ctx);
+}
+
+/** A captured table; throws if a re-capture lost it, so the lesson test fails loudly. */
+export function store(stores: Stores, path: string): Collection<Row> {
+  const s = stores.get(path);
+  if (!s) throw new Error(`Tutorial dummy data has no records for ${path}`);
+  return s;
 }

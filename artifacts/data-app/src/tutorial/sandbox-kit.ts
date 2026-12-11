@@ -128,6 +128,12 @@ export class Routes {
     return this;
   }
 
+  /** Like `add`, but checked before everything registered so far. */
+  addFirst(method: string, path: string | RegExp, handle: Handler): this {
+    this.routes.unshift({ method, path: toRegex(path), handle });
+    return this;
+  }
+
   /** A fixed answer to a GET (a fresh copy each time). */
   json(path: string | RegExp, body: unknown): this {
     return this.add("GET", path, () => ok(structuredClone(body)));
